@@ -2,6 +2,68 @@
 
 > Stand: **2026-09-27**. Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
 
+## Integration in die drei Ansichten (2026-11-26) — Branch `integrate/backtesting-three-views` (lokal, nicht gepusht)
+
+**Basis:** `feature/backtesting-cleanup` (`3b9c9493` Cleanup, `3f31888b` Bericht).
+
+**Aufbau des Branches:**
+- **Merge #25** (`407abe2b`, Cache-Fix).
+- **Merge #24** (`b7ac0741`); das enthält #22 und #23, nichts doppelt übernommen.
+- **Eigener Commit:** 4RxV-Sperre.
+- Kein Merge in `main`. Offene PRs bleiben offen.
+
+**Navigation:**
+- Weiterhin eine Leiste **Backtest | Ergebnisse | Replay**.
+- #24s Aufgaben- und Unterreihe sowie die Berichtstabs wurden **nicht** übernommen.
+
+**Funktionen aus #24, eingeordnet:**
+- **Backtest:** Strategie „MTF-Funktionstest“ (`data=mtf`), Lauf konfigurieren und starten.
+- **Ergebnisse:**
+  - MTF-Läufe stehen in der Liste; `mrun` öffnet sie mit Kennzahlen, Datenprüfung, Entscheidungsspur, Journal und
+    Beinahe-Einstiegen.
+  - Im Bericht sind „Kennzahlen kompakt“ (Profit Factor, Sharpe, Sortino, Calmar, Kurven) und „Ergebnis je Session“ neue
+    Abschnitte.
+- **Replay:** `mrun` + `trade` öffnet den Trade-Rewind mit Markern zur passenden Zeit.
+- **Altlinks:** `?view=mtf…` werden umgeschrieben.
+
+**Aus #23 und #25 erhalten:**
+- Herkunftsbanner (#23).
+- `DayReplay` und `useTickReplay` für Marktdaten → Aufzeichnung.
+- Cache-Fix (#25).
+
+**4RxV:**
+- `RangeXvBarBuilder.VerifiedAgainstAtas = false`.
+- Die Datenprüfung sperrt Strategien, die `rangeXV` brauchen, auf Aufnahmen und nennt den Grund.
+- Synthetischer Funktionstest:
+  - Er bleibt lauffähig.
+  - Die Bars heißen dort „Range-Modell (vorläufig)“, nicht „4RxV“.
+- Im Replay der Aufnahmen bleibt Range gesperrt.
+- Benötigter Referenzexport: siehe [MTF_BACKTEST.md](MTF_BACKTEST.md#4rxv).
+
+**Geprüft im Browser** (Produktionsbuild, Chromium):
+- **London + New York über den Startknopf.**
+  - Isoliertes Backend mit zwei synthetischen Aufnahmen vom 17.11.2026; eigener Datenordner, `artifacts/` im Worktree.
+  - Ein Klick ergibt genau einen Lauf mit beiden Sessions: London 3, New York 4 Trades.
+  - Übergang: Konto flach, 10.066,16 → 10.066,16; 0 Trades in der Pause.
+  - Lauf unter Ergebnisse sichtbar und im Replay geöffnet.
+  - Wechsel 1 Min/5 Min bei gleicher Uhr; der gespeicherte Lauf bleibt identisch.
+  - Haupt-Ergebnisliste unverändert: 5 Session-Läufe, 23 Berichte.
+- **Verlusttrade-Rückweg mit vorhandenem Bericht** (nur lesend):
+  - Filter „Nur Verlusttrades“, Replay bei 17:10 vor dem Einstieg.
+  - Zurück: gleicher Filter, gleiche Zeile, 0 px Abweichung.
+- **MTF-Weg in den drei Ansichten:** auf Aufnahme gesperrt, synthetisch Start → Ergebnis → Replay → zurück.
+
+**Tests auf dem integrierten Stand:**
+- `dotnet test` 857/857.
+- `npm test` 96/96.
+- `npm run build` ok.
+
+**Offen:**
+- 4RxV-Referenzexport fehlt.
+- Für MTF-Läufe sind keine Robustheitsprüfungen angebunden.
+- Pytest des Audit-Skripts (#22) nicht ausgeführt.
+- Push, Review und Merge-Reihenfolge brauchen deine Freigabe.
+
 ## Bericht bedienbar + 4RxV-Bestandsaufnahme (2026-11-26) — Branch `feature/backtesting-cleanup`, Commit über `3b9c9493` (lokal)
 
 - **Berichtskopf:** Strategie, Instrument, Zeitraum, Sessions; Netto nach Kosten, max. Drawdown, Trades (bei Berichten zusätzlich

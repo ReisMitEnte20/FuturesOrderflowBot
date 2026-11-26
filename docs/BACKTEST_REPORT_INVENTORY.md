@@ -3,6 +3,11 @@
 Grundlage sind Code, API-Modelle und gespeicherte Berichte. Die Spalte „neuer Anzeigeort“ bezieht sich auf den Umbau:
 Übersicht · Ansicht **E** = „Ergebnis & Risiko“ · **R** = „Robustheit“ · **T** = „Trades & Replay“.
 
+> **Stand nach der Integration (Branch `integrate/backtesting-three-views`):** Die Berichtsansichten E/R/T wurden **nicht**
+> als Tabs übernommen. Alle Abschnitte stehen untereinander und sind über „Zum Abschnitt“ erreichbar, das Journal über
+> „Zum Journal“. Die Spalte zeigt nur noch, zu welcher Frage ein Wert gehört. Die Kennzahlen-Übersicht und „Ergebnis je
+> Session“ sind eigene Abschnitte in der Sprungliste.
+
 **Abkürzungen der Codestellen**
 
 | Kürzel | Datei |
