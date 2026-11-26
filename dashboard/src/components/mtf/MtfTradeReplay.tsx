@@ -16,7 +16,9 @@ export function MtfTradeReplay({ run, trade, onClose, onTrade }: { run: MtfRunRe
   const [w, setW] = useState<MtfReplayWindow | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [cursor, setCursor] = useState(0);
-  const [view, setView] = useState<ViewKey>("rangeXV");
+  // Range-Modell nur bei synthetischen Funktionstests zeigen; auf Aufnahmen bleibt Range gesperrt (nicht gegen ATAS-4RxV geprüft).
+  const rangeAllowed = run.request?.dataset === "synthetic";
+  const [view, setView] = useState<ViewKey>(rangeAllowed ? "rangeXV" : "1m");
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(5);
   const t = run.trades[trade];
@@ -95,7 +97,9 @@ export function MtfTradeReplay({ run, trade, onClose, onTrade }: { run: MtfRunRe
           <span className="mx-1 h-4 w-px bg-[var(--line-2)]" />
           {jumps.map(([l, e]) => <button key={l} className={btn} disabled={e == null} onClick={() => { setPlaying(false); if (e != null) setCursor(e); }} data-testid={`mtf-jump-${l}`}>→ {l}</button>)}
           <span className="mx-1 h-4 w-px bg-[var(--line-2)]" />
-          {(["rangeXV", "1m", "5m"] as ViewKey[]).map((v) => <button key={v} className={view === v ? btnOn : btn} onClick={() => setView(v)} data-testid={`mtf-view-${v}`}>{v === "rangeXV" ? "4RxV" : v}</button>)}
+          {(["rangeXV", "1m", "5m"] as ViewKey[]).map((v) => <button key={v} className={view === v ? btnOn : btn} onClick={() => setView(v)} data-testid={`mtf-view-${v}`}
+            disabled={v === "rangeXV" && !rangeAllowed} title={v === "rangeXV" ? (rangeAllowed ? "Vorläufiges Range-Modell – kein ATAS-4RxV" : "Gesperrt: Range-Modell nicht gegen ATAS-4RxV geprüft") : undefined}>
+            {v === "rangeXV" ? "Range-Modell (vorläufig)" : v}</button>)}
         </div>
         <input type="range" className="w-full" min={w.fromEvent} max={w.toEvent} value={cursor} onChange={(e) => { setPlaying(false); setCursor(+e.target.value); }} data-testid="mtf-slider" />
         <div className="flex flex-wrap gap-3 text-[11px]">
@@ -126,7 +130,7 @@ function ThreeViews({ st }: { st: any[] | null }) {
   return (
     <div className="space-y-1 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2 text-[11px]" data-testid="mtf-three-views">
       <b className="text-[var(--fg)]">Was der Bot bei Ereignis {st[0]} sah (offene Bars = bisherige Werte)</b>
-      <BarLine label="5m offen" b={st[1]} /><BarLine label="1m offen" b={st[2]} /><BarLine label="4RxV offen" b={st[3]} />
+      <BarLine label="5m offen" b={st[1]} /><BarLine label="1m offen" b={st[2]} /><BarLine label="Range-Modell offen" b={st[3]} />
       <div className="mt-1 grid grid-cols-2 gap-x-2 font-mono text-[var(--fg-dim)]">
         <span>VWAP {n(st[4])}</span><span>CVD {n(st[5], 0)}</span>
         <span>Vol-POC {n(st[6])}</span><span>VAH/VAL {n(st[7])} / {n(st[8])}</span>

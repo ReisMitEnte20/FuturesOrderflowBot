@@ -212,6 +212,25 @@ public sealed class MultiTimeframeTests
         var c = svc.Check(new MtfRunRequest { Dataset = "synthetic" });
         c.Statements.Should().Contain(s => s.Category == "vorläufig" && s.Text.Contains("rangeXV"));
         c.Requirements.Should().OnlyContain(x => x.Status == "nur_demonstration");
+        c.Requirements.Should().Contain(x => x.Need == "rangeXV" && x.Availability.StartsWith("vorläufiges Range-Modell"));
         c.Runnable.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_strategy_that_needs_rangeXV_is_blocked_on_recordings_while_the_model_is_not_verified_against_ATAS()
+    {
+        RangeXvBarBuilder.VerifiedAgainstAtas.Should().BeFalse("bis der Referenzexport des ATAS-4RxV-Charts geprüft ist");
+        // Synthetische Aufnahme (keine Marktdaten) mit Ereignissen: blockiert wird wegen 4RxV, nicht wegen fehlender Daten.
+        var root = SessionFixtures.NewRoot();
+        var s = SessionFixtures.Utc("2026-11-17T14:30:00Z"); var e = SessionFixtures.Utc("2026-11-17T17:00:00Z");
+        var collections = SessionFixtures.WriteCollection(root, "ny", "NewYork", "America/New_York",
+            new[] { new SessionFixtures.JobSpec("NewYork", s, e, "rec-ny", SessionFixtures.Ticks(s, e, 600, 3)) });
+        var replay = TickReplayService.ForCollectionsRoot(collections, Path.Combine(root, "cache"));
+        var svc = new MtfRunService(new BacktestApiService(SessionFixtures.RepoRoot()), replay, null, Path.Combine(root, "runs"));
+        var c = svc.Check(new MtfRunRequest { Dataset = "recording", Day = "2026-11-17", Sessions = "NewYork" });
+        c.Segments.Should().ContainSingle(x => x.Events == 600);
+        c.Runnable.Should().BeFalse();
+        c.Requirements.Should().Contain(x => x.Need == "rangeXV" && x.Status == "blockiert" && x.Text.Contains("kein Ersatz durch gewöhnliche Range-Bars"));
+        c.Blockers.Should().Contain(b => b.StartsWith("Start gesperrt") && b.Contains("4RxV"));
     }
 }

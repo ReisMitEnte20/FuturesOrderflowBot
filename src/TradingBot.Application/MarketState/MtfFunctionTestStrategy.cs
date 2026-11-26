@@ -28,7 +28,7 @@ public sealed class MtfFunctionTestStrategy : IMultiTimeframeStrategy
         ["context5m"] = "Close letzte geschlossene 5m-Bar vs. Session-VWAP",
         ["trigger"] = "Richtung der gerade geschlossenen rangeXV-Bar",
     };
-    public IReadOnlyList<string> Requires => new[] { "trades", "aggressor" };
+    public IReadOnlyList<string> Requires => new[] { "trades", "aggressor", "rangeXV" };
     public void Reset() { }
 
     private static string N(decimal? d) => d is { } v ? v.ToString("0.####", CultureInfo.InvariantCulture) : "–";

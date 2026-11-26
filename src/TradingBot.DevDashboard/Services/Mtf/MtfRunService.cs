@@ -173,20 +173,30 @@ public sealed class MtfRunService
         var req = new List<MtfRequirement>();
         foreach (var need in strat.Requires)
         {
-            string avail = synthetic ? "synthetisch" : need switch
+            string avail = need == "rangeXV"
+                ? (RangeXvBarBuilder.VerifiedAgainstAtas ? "gegen ATAS-4RxV geprüft" : synthetic ? "vorläufiges Range-Modell (synthetisch)" : "nicht gegen ATAS-4RxV geprüft")
+                : synthetic ? "synthetisch" : need switch
             {
                 "trades" or "aggressor" => generated ? "generiert (aus ATAS-Minutenkerzen)" : "beobachtet/ungeklärt",
                 "dom_historisch" or "quotes_historisch" => "fehlt",
                 _ => "ungeklärt"
             };
-            string status = avail == "fehlt" ? "blockiert" : avail.StartsWith("generiert") || avail == "synthetisch" ? "nur_demonstration" : "ok";
-            req.Add(new MtfRequirement(need, avail, status, status switch
+            string status = avail == "fehlt" || avail == "nicht gegen ATAS-4RxV geprüft" ? "blockiert"
+                : avail.StartsWith("generiert") || avail == "synthetisch" || avail.StartsWith("vorläufiges") ? "nur_demonstration" : "ok";
+            req.Add(new MtfRequirement(need, avail, status, (need, status) switch
             {
-                "blockiert" => $"Regel braucht „{need}“ – die Quelle liefert es nicht. Kein Ersatzwert.",
-                "nur_demonstration" => $"„{need}“ ist {avail} – Lauf nur als ausdrücklich gewählter Demonstrations-/Funktionslauf.",
-                _ => $"„{need}“ verfügbar."
+                ("rangeXV", "blockiert") => $"Regel entscheidet auf ATAS-4RxV (rangeXV, Periode {r.RangePeriod}). Unser Range-Modell ist nicht gegen originale ATAS-4RxV-Bars geprüft – kein Ersatz durch gewöhnliche Range-Bars oder einen anderen Zeitrahmen.",
+                ("rangeXV", "nur_demonstration") => "Range-Bars aus unserem vorläufigen Modell (kein ATAS-4RxV) – nur als technischer Funktionstest auf synthetischen Ereignissen.",
+                (_, var x) => x switch
+                {
+                    "blockiert" => $"Regel braucht „{need}“ – die Quelle liefert es nicht. Kein Ersatzwert.",
+                    "nur_demonstration" => $"„{need}“ ist {avail} – Lauf nur als ausdrücklich gewählter Demonstrations-/Funktionslauf.",
+                    _ => $"„{need}“ verfügbar."
+                },
             }));
         }
+        if (req.Any(x => x.Need == "rangeXV" && x.Status == "blockiert"))
+            blockers.Add("Start gesperrt: Die Strategie braucht verifiziertes ATAS-4RxV. Das Range-Modell ist nicht gegen originale 4RxV-Bars geprüft – es fehlt der Referenzexport des 4RxV-Charts (siehe docs/MTF_BACKTEST.md).");
         if (req.Any(x => x.Status == "blockiert")) blockers.Add("Datenbedarf der Strategie nicht gedeckt.");
         if (segs.All(s => s.Info.Events == 0)) blockers.Add("Keine Ereignisse im gewählten Datensatz.");
         bool demo = req.Any(x => x.Status == "nur_demonstration") && !synthetic;

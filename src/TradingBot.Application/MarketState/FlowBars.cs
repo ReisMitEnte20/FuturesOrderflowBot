@@ -150,6 +150,9 @@ public sealed class TimeBarBuilder : BarBuilder
 public sealed class RangeXvBarBuilder : BarBuilder
 {
     public const string SemanticsNote = "vorläufig – rangeXV-Semantik nicht mit ATAS bestätigt (Annahme: Spanne = Period×TickSize, auslösender Trade eröffnet neue Bar zu seinem Preis, keine Zwischenbars)";
+    /// <summary>Erst true, wenn das Modell gegen originale ATAS-4RxV-Bars (Referenzexport) geprüft ist. Bis dahin darf keine
+    /// Strategie auf Marktaufnahmen mit diesen Bars entscheiden – kein stiller Ersatz durch gewöhnliche Range-Bars.</summary>
+    public static bool VerifiedAgainstAtas => false;
     private readonly decimal _range;
     public int Period { get; }
     public decimal TickSize { get; }
