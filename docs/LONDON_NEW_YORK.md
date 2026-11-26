@@ -5,7 +5,8 @@ Simulation/Research only. Keine Live-Orders, keine Broker-Verbindung.
 ## Klickweg
 
 - **Backtest:** Backtesting → **London + New York** → Zeitraum (Von/Bis) → **Start** → **Trades im Chart**.
-- **Replay:** Backtesting → Chart & Replay → **London + New York** (Lauf und Handelstag wählen, optional „Folgetag anschließen“).
+- **Start:** Backtesting → Backtest → Daten „ATAS-Aufnahmen · London + New York“.
+- **Replay:** Backtesting → Replay → Session **Beide** (Tag wählen); einen Lauf über Ergebnisse → Bericht → „Im Replay ansehen“ bzw. Journal → „Im Replay“.
 - **Einzelne Session:** „Handelstag abspielen“ hat jetzt eine Sessionwahl (London / New York). London und New York am selben Tag
   sind zwei Sessions und keine Fassungen voneinander.
 

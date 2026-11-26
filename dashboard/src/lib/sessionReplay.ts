@@ -95,6 +95,22 @@ export function sessionDeltaCvd(slots: { seg: number; candle: { buyVolume: numbe
   return { delta, cvd };
 }
 
+/** Kerzenraster der Charttypen in 100-ns-Einheiten. Range (ATAS „4RxV“) fehlt bewusst: die Bar-Regel ist nicht belegt. */
+export const CHART_BUCKET_UNITS = { "1m": 60_000 * UNITS_PER_MS, "5m": 5 * 60_000 * UNITS_PER_MS } as const;
+export type ChartKind = "1m" | "5m" | "range";
+
+/** Minimal benötigte Engine-Schnittstelle (TickReplayEngine). */
+interface Positioned { p: number; seek(target: number): void; advanceTo(target: number): void; }
+
+/**
+ * Darstellung in einem anderen Kerzenraster: eine zweite Engine auf DEMSELBEN Tick-Speicher folgt exakt der Position p der
+ * Replay-Engine (vor- oder rückwärts). Sie liest nur Ticks [0, p) – keine Zukunftsdaten, keine neue Uhr, kein Neustart.
+ */
+export function followPosition(view: Positioned, p: number): void {
+  if (view.p > p) view.seek(p);
+  else if (view.p < p) view.advanceTo(p);
+}
+
 /** Session-VWAP aus angewandten Ticks [from, toExcl) (startet je Session neu). */
 export function vwap(store: { price: Float64Array; vol: Int32Array }, from: number, toExcl: number): number | null {
   let pv = 0, v = 0;

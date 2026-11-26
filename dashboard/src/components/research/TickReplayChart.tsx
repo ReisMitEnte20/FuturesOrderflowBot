@@ -26,6 +26,8 @@ export interface ReplayMarker {
   price: number;
   side: string;
   label: string;
+  /** Gewählter Journal-Trade: größer und beschriftet (false = gedämpft, ohne Beschriftung; undefined = bisheriges Verhalten). */
+  focus?: boolean;
 }
 
 interface Props {
@@ -50,10 +52,13 @@ const markerPoint = (k: ReplayMarker) => {
     : k.kind === "entry"
       ? { symbol: "triangle", symbolSize: 13, color: long ? UP : DOWN, labelPos: long ? "bottom" : "top", rotate: long ? 0 : 180 }
       : { symbol: "rect", symbolSize: 10, color: "#7fc4b4", labelPos: "right" };
+  const dim = k.focus === false;
   return {
-    name: k.kind, coord: [k.slot, k.price], value: k.label, symbol: style.symbol, symbolSize: style.symbolSize,
-    symbolRotate: (style as any).rotate ?? 0, itemStyle: { color: style.color, borderColor: "#0a0a0a", borderWidth: 1 },
-    label: { show: true, position: style.labelPos, formatter: k.label, color: style.color, fontSize: 10, fontFamily: MONO },
+    name: k.kind, coord: [k.slot, k.price], value: k.label, symbol: style.symbol,
+    symbolSize: dim ? Math.round(style.symbolSize * 0.6) : k.focus ? style.symbolSize + 5 : style.symbolSize,
+    symbolRotate: (style as any).rotate ?? 0,
+    itemStyle: { color: style.color, borderColor: k.focus ? "#eefcf6" : "#0a0a0a", borderWidth: k.focus ? 2 : 1, opacity: dim ? 0.55 : 1 },
+    label: { show: !dim, position: style.labelPos, formatter: k.label, color: style.color, fontSize: k.focus ? 11 : 10, fontWeight: k.focus ? "bold" : "normal", fontFamily: MONO },
   };
 };
 

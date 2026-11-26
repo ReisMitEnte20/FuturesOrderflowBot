@@ -1,16 +1,21 @@
-// Gespeicherter Lauf → alle Trades im Chart. Liest NUR den gespeicherten Bericht (Trades = simulierte Fills) und die
-// Kerzen der EIGENEN Datenquelle des Laufs (candleRequest des Berichts) – kein neuer Strategielauf, keine neue Engine.
-// Tagesübersicht: alle Kerzen und Trades des gewählten Tages. Replay: Kerze für Kerze, nur bis zur Position Bekanntes
-// (OHLC-Daten → nur Kerzen-Replay). Journal ↔ Chart: Klick auf eine Zeile wechselt den Tag und springt zum Einstieg,
-// Klick auf einen Marker markiert die Zeile. Offene Positionen bekommen keinen erfundenen Ausstieg.
+// Backtesting → Replay eines gespeicherten Berichts: alle Trades im Chart. Liest NUR den gespeicherten Bericht (Trades =
+// simulierte Fills) und die Kerzen der EIGENEN Datenquelle des Laufs (candleRequest des Berichts) – kein neuer Strategielauf.
+// Replay: Kerze für Kerze, nur bis zur Position Bekanntes. Berichte mit OHLC-Kerzen haben keine Ticks: es gibt nur ihre eigene
+// Auflösung – keine 1-Minuten- oder Range-Historie wird erfunden. Journal ↔ Chart: Klick auf eine Zeile wechselt den Tag und
+// springt kurz vor den Einstieg, Klick auf einen Marker markiert die Zeile. Offene Positionen bekommen keinen erfundenen Ausstieg.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { BacktestChart } from "@/components/backtest/BacktestChart";
 import { backtestApi, type Candle, type LoadedDataInfo } from "@/lib/backtestApi";
 import { backtestingApi, money, type ReportRun, type ReportSummary, type TradeRow } from "@/lib/backtestingApi";
 import { dayTrades, dayTradesAt, fillInBar, reachability, sessionRange, type SessionSpan, type StoredTrade } from "@/lib/chartReplay";
+import { deDay } from "@/lib/backtestingNav";
+import { RANGE_NOTE, Seg } from "./replayParts";
+
 
 const SPEEDS = [1, 2, 5, 10];
+/** Ein Journal-Trade öffnet so viele Kerzen VOR seiner Einstiegskerze. */
+const LEAD_BARS = 3;
 const fmtUtc = (ms: number) => new Date(ms).toISOString().replace("T", " ").replace(/\.000Z$/, "Z").replace(/Z$/, " UTC");
 const etFmt = new Intl.DateTimeFormat("de-DE", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
 const fillIso = (t: TradeRow, kind: "entry" | "exit") => (kind === "entry" ? t.entryTimeUtc : t.exitTimeUtc) ?? new Date(kind === "entry" ? t.entryT : t.exitT).toISOString();
@@ -28,9 +33,8 @@ function sessionsOf(run: ReportRun | null, candles: Candle[]): { spans: SessionS
   return { spans: [...by.values()], fromReport: false };
 }
 
-export function SavedRunChart({ runId, onRun, initialTrade, onOpenDayReplay }: {
-  runId: string | null; onRun: (id: string | null) => void; initialTrade?: number | null;
-  onOpenDayReplay?: (day: string, runId: string) => void;
+export function SavedRunChart({ runId, initialTrade, onSelectTrade, onBack }: {
+  runId: string; initialTrade?: number | null; onSelectTrade?: (trade: number) => void; onBack?: () => void;
 }) {
   const [reports, setReports] = useState<ReportSummary[] | null>(null);
   const [run, setRun] = useState<ReportRun | null>(null);
@@ -40,7 +44,7 @@ export function SavedRunChart({ runId, onRun, initialTrade, onOpenDayReplay }: {
   const [candleErr, setCandleErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [dayKey, setDayKey] = useState<string | null>(null);
-  const [view, setView] = useState<"overview" | "replay">("overview");
+  const [view, setView] = useState<"overview" | "replay">(initialTrade != null ? "replay" : "overview");
   const [selected, setSelected] = useState<number | null>(initialTrade ?? null);
   const [focusKey, setFocusKey] = useState(0);
   const [pos, setPos] = useState(0);
@@ -102,8 +106,13 @@ export function SavedRunChart({ runId, onRun, initialTrade, onOpenDayReplay }: {
     if (!spans.length || dayKey) return;
     const sel = selected != null ? rows.find((t) => t.index === selected) : null;
     setDayKey(sel?.session ?? spans.find((s) => tradeDays.has(s.key))?.key ?? spans[0].key);
-    if (sel) setFocusKey((k) => k + 1);
-  }, [spans, dayKey, rows, selected, tradeDays]);
+    if (sel) {
+      setFocusKey((k) => k + 1);
+      const s = spans.find((x) => x.key === sel.session);
+      const r = s ? sessionRange(candles, s) : null;
+      if (r) setPos(Math.max(0, sel.entryBar - r.i0 - LEAD_BARS));
+    }
+  }, [spans, dayKey, rows, selected, tradeDays, candles]);
 
   const span = spans.find((s) => s.key === dayKey) ?? null;
   const range = span ? sessionRange(candles, span) : null;
@@ -129,25 +138,24 @@ export function SavedRunChart({ runId, onRun, initialTrade, onOpenDayReplay }: {
     const t = rows.find((x) => x.index === idx);
     if (!t) return;
     setSelected(idx);
+    onSelectTrade?.(idx);
     if (!fromChart) {
       if (t.session !== dayKey) setDayKey(t.session);
       setFocusKey((k) => k + 1);
       const s = spans.find((x) => x.key === t.session);
       const r = s ? sessionRange(candles, s) : null;
-      if (r) setPos(Math.max(0, t.entryBar - r.i0)); // Replay: genau die Einstiegskerze (Ausstieg noch unbekannt)
+      if (r) setPos(Math.max(0, t.entryBar - r.i0 - LEAD_BARS)); // Replay: kurz vor der Einstiegskerze (Einstieg/Ausstieg folgen)
       setPlaying(false);
     } else {
       window.setTimeout(() => rowRefs.current[idx]?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 30);
     }
-  }, [rows, dayKey, spans, candles]);
+  }, [rows, dayKey, spans, candles, onSelectTrade]);
 
   const sel = selected != null ? rows.find((t) => t.index === selected) ?? null : null;
   const selDay = sel ? day.find((d) => d.trade.index === sel.index) ?? null : null;
   const dayIdx = spans.findIndex((s) => s.key === dayKey);
   const tradeDayKeys = spans.filter((s) => tradeDays.has(s.key)).map((s) => s.key);
-  const atasDay = req?.dataSourceId?.startsWith("atas-collection:") ? req.dataSourceId.slice("atas-collection:".length) : null;
   const journal = onlyDay ? rows.filter((t) => t.session === dayKey) : rows;
-  const runs = (reports ?? []).filter((r) => r.status === "Completed");
 
   // Abnahme-/Prüfschnittstelle: Werte des ausgewählten Trades aus Journal und aus dem gezeichneten Marker.
   const check = sel && selDay?.chart && range ? (() => {
@@ -169,24 +177,30 @@ export function SavedRunChart({ runId, onRun, initialTrade, onOpenDayReplay }: {
   return (
     <div className="space-y-3" data-testid="saved-run-chart" data-reach={reach ? JSON.stringify({ total: reach.total, closed: reach.closed, open: reach.open, reachable: reach.reachable }) : ""}
       data-selected-check={check ? JSON.stringify(check) : ""}>
-      {/* ---- Laufwahl + Herkunft ---- */}
+      {/* ---- Kontext + Herkunft ---- */}
       <section className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] text-[var(--fg-faint)]">Gespeicherter Lauf</span>
-          <select value={runId ?? ""} onChange={(e) => { setSelected(null); onRun(e.target.value || null); }} data-testid="run-select"
-            className="h-8 min-w-[320px] max-w-full rounded-md border border-[var(--line-2)] bg-[var(--bg-2)] px-2 text-xs text-[var(--fg)]">
-            <option value="">– Lauf wählen –</option>
-            {runs.map((r) => (
-              <option key={r.runId} value={r.runId}>
-                {r.strategyName} · {r.symbol}{r.instrumentNote ? " ⚠" : ""} · {r.dataFrom ? r.dataFrom.slice(0, 10) : "?"}–{r.dataTo ? r.dataTo.slice(0, 10) : "?"} · {r.runId}
-              </option>
-            ))}
-          </select>
-          {!runId && <span className="text-[11px] text-[var(--fg-dim)]">Im Bericht führt „Trades im Chart“ direkt hierher.</span>}
+        <div className="flex flex-wrap items-center gap-3" data-testid="replay-context">
+          {onBack && <button onClick={onBack} className="h-8 rounded-md border border-[var(--cyan)] px-3 text-[12px] font-medium text-[var(--cyan)]" data-testid="back-to-report">← Zurück zum Bericht</button>}
+          <span className="text-[14px] font-semibold text-[var(--fg)]">
+            {prov?.strategyName ?? summary?.strategyName ?? run?.config?.run?.strategy ?? "Bericht"} · {prov?.symbol ?? run?.config?.run?.symbol ?? "–"} · {deDay(dayKey)}{sel ? ` · Trade #${sel.index + 1}` : ""}
+          </span>
+          {prov && (
+            <span className="ml-auto">
+              {tfMs ? (
+                <Seg label="Chart" value={prov.timeframeMinutes === 1 ? "1m" : "5m"} onChange={() => {}} testid="replay-chart"
+                  options={[
+                    { key: "1m", label: "1 Min", disabled: prov.timeframeMinutes !== 1, title: prov.timeframeMinutes !== 1 ? `Der Bericht enthält nur ${prov.timeframeMinutes}-Minuten-Kerzen – keine feinere Historie wird erfunden.` : undefined },
+                    { key: "5m", label: prov.timeframeMinutes === 5 || prov.timeframeMinutes === 1 ? "5 Min" : `${prov.timeframeMinutes} Min`, disabled: prov.timeframeMinutes === 1 },
+                    { key: "range", label: "Range", disabled: true, title: RANGE_NOTE },
+                  ]} />
+              ) : <span className="rounded-md border border-[var(--line-2)] px-2 py-1 text-[12px] text-[var(--fg-dim)]" data-testid="replay-chart-native">Tick-Bars des Laufs</span>}
+            </span>
+          )}
         </div>
         {runErr && <p className="text-xs text-[var(--red)]">{runErr}</p>}
         {run && (
-          <div className="grid gap-x-4 gap-y-0.5 text-[11px] md:grid-cols-2" data-testid="run-provenance">
+          <details className="text-[11px]"><summary className="cursor-pointer select-none text-[var(--fg-faint)]">Datenquelle</summary>
+          <div className="mt-1 grid gap-x-4 gap-y-0.5 text-[11px] md:grid-cols-2" data-testid="run-provenance">
             <div><span className="text-[var(--fg-faint)]">Lauf-ID</span> <span className="mono text-[var(--fg)]">{run.runId}</span></div>
             <div><span className="text-[var(--fg-faint)]">Strategie</span> <b className="text-[var(--fg)]">{prov?.strategyName ?? summary?.strategyName ?? run.config?.run?.strategy ?? "–"}</b>
               <span className="text-[var(--fg-dim)]"> {Object.entries(prov?.parameters ?? run.config?.run?.params ?? {}).map(([k, v]) => `${k}=${v}`).join(", ")}</span></div>
@@ -196,6 +210,7 @@ export function SavedRunChart({ runId, onRun, initialTrade, onOpenDayReplay }: {
             <div><span className="text-[var(--fg-faint)]">Zeitraum</span> <span className="text-[var(--fg)]">{run.dataFrom ? fmtUtc(Date.parse(run.dataFrom)) : "–"} – {run.dataTo ? fmtUtc(Date.parse(run.dataTo)) : "–"}</span></div>
             <div><span className="text-[var(--fg-faint)]">Datenart</span> <span className="text-[var(--fg-dim)]">{prov?.dataKind ?? "–"}</span></div>
           </div>
+          </details>
         )}
         {summary?.instrumentNote && <p className="text-[11px] font-medium text-[var(--red)]" data-testid="instrument-note">⚠ {summary.instrumentNote} – der Chart zeigt die Kerzen DIESER Laufquelle, nichts wird untergelegt oder umgedeutet.</p>}
         {run && !req && (
@@ -229,7 +244,7 @@ export function SavedRunChart({ runId, onRun, initialTrade, onOpenDayReplay }: {
               {(["overview", "replay"] as const).map((v) => (
                 <button key={v} role="tab" aria-selected={view === v} data-testid={`run-view-${v}`} onClick={() => { setView(v); setPlaying(false); }}
                   className={cn("h-7 rounded px-3 text-[12px]", view === v ? "bg-grad-brand font-semibold text-[var(--bg)]" : "text-[var(--fg-dim)] hover:text-[var(--fg)]")}>
-                  {v === "overview" ? "Tagesübersicht" : "Replay (Kerze für Kerze)"}
+                  {v === "overview" ? "Tagesübersicht" : "Replay"}
                 </button>
               ))}
             </div>
@@ -241,9 +256,6 @@ export function SavedRunChart({ runId, onRun, initialTrade, onOpenDayReplay }: {
             </select>
             <button className="h-7 rounded border border-[var(--line-2)] px-2 text-xs text-[var(--fg)] disabled:opacity-40" disabled={dayIdx < 0 || dayIdx >= spans.length - 1} onClick={() => { setDayKey(spans[dayIdx + 1].key); setPos(0); }}>Tag ▶</button>
             <span className="text-[10px] text-[var(--fg-faint)]">{tradeDayKeys.length} Tage mit Trades</span>
-            {atasDay && onOpenDayReplay && (
-              <button onClick={() => onOpenDayReplay(atasDay, run.runId)} className="ml-auto h-7 rounded-md border border-[var(--cyan)] px-2 text-[11px] text-[var(--cyan)]">Diesen Tag Tick für Tick abspielen →</button>
-            )}
           </div>
 
           {view === "replay" && (
@@ -263,18 +275,13 @@ export function SavedRunChart({ runId, onRun, initialTrade, onOpenDayReplay }: {
           <BacktestChart
             candles={view === "overview" ? dayCandles : replayCandles}
             trades={view === "overview" ? dayChart : replayTrades}
-            selected={view === "overview" ? selected : null}
+            selected={selected}
             focusKey={focusKey}
             follow={view === "replay" ? 90 : null}
             onSelectTrade={(i) => selectTrade(i, true)}
             status={loading ? { kind: "loading", text: "Kerzen der Laufquelle werden geladen …" } : candleErr ? { kind: "error", text: candleErr } : !n && candles.length ? { kind: "empty", text: "Für diesen Tag keine Kerzen in der Laufquelle." } : null}
             className="h-[420px]"
           />
-          <p className="text-[10px] text-[var(--fg-faint)]">
-            {view === "overview"
-              ? "Tagesübersicht: alle Kerzen und gespeicherten Trades dieses Tages. ▲/▼ Einstiegs-Fill, ◆ Ausstiegs-Fill (Preis = simulierter Fill inkl. Slippage). Zeiten UTC."
-              : "Replay: nur vollständige Kerzen bis zur Position; Einstieg ab seiner Kerze, Ausstieg erst ab der Ausstiegskerze. OHLC-Daten enthalten keine Ticks – daher nur Kerzen-Replay."}
-          </p>
 
           {sel && <TradeDetail t={sel} qty={qty} d={selDay} check={check} />}
         </section>
@@ -283,8 +290,7 @@ export function SavedRunChart({ runId, onRun, initialTrade, onOpenDayReplay }: {
       {run && rows.length > 0 && (
         <section className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-[13px] font-medium text-[var(--fg)]">Trade-Journal</h3>
-            <span className="text-[11px] text-[var(--fg-faint)]">{rows.length} Trades des Laufs · Klick wechselt den Tag und springt zum Einstieg</span>
+            <h3 className="text-[13px] font-medium text-[var(--fg)]">Journal · {rows.length} Trades</h3>
             <label className="ml-auto flex items-center gap-1 text-[11px] text-[var(--fg-dim)]">
               <input type="checkbox" checked={onlyDay} onChange={(e) => setOnlyDay(e.target.checked)} /> nur gewählter Tag
             </label>

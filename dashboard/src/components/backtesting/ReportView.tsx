@@ -1,6 +1,6 @@
 // Gespeicherter Ein-Knopf-Bericht: oben die Übersicht (jede Zahl mit Herkunft), darunter die zwölf Abschnitte.
 // Kein Gesamtscore, kein „bestanden“ — Status je Abschnitt: fertig / nicht anwendbar / zu wenig Daten / abgebrochen / fehlgeschlagen.
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import {
   STATUS_TEXT, day, dt, money, num, pct,
@@ -83,12 +83,16 @@ function Notes({ items }: { items?: (string | null | undefined)[] }) {
   return <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-[var(--fg-dim)]">{list.map((n, i) => <li key={i}>{n}</li>)}</ul>;
 }
 
-function Tbl({ head, rows, className }: { head: ReactNode[]; rows: ReactNode[][]; className?: string }) {
+type RowAttrs = { className?: string; [attr: `data-${string}` | `aria-${string}`]: string | number | boolean | undefined };
+function Tbl({ head, rows, className, rowAttrs }: { head: ReactNode[]; rows: ReactNode[][]; className?: string; rowAttrs?: (i: number) => RowAttrs }) {
   return (
     <div className={cn("overflow-x-auto", className)}>
       <table className="w-full text-[11px] mono">
         <thead><tr className="text-left text-[var(--fg-faint)]">{head.map((h, i) => <th key={i} className="pr-3 py-1 font-normal whitespace-nowrap">{h}</th>)}</tr></thead>
-        <tbody>{rows.map((r, i) => <tr key={i} className="border-t border-[var(--line)] align-top">{r.map((c, j) => <td key={j} className="pr-3 py-1 whitespace-nowrap">{c}</td>)}</tr>)}</tbody>
+        <tbody>{rows.map((r, i) => {
+          const { className: rc, ...attrs } = rowAttrs?.(i) ?? {};
+          return <tr key={i} {...attrs} className={cn("border-t border-[var(--line)] align-top", rc)}>{r.map((c, j) => <td key={j} className="pr-3 py-1 whitespace-nowrap">{c}</td>)}</tr>;
+        })}</tbody>
       </table>
     </div>
   );
@@ -100,7 +104,11 @@ const Grid = ({ children, cols = 4 }: { children: ReactNode; cols?: number }) =>
 
 // ---------------------------------------------------------------------------------------------
 
-export function ReportView({ run, onOpenHoldout, onOpenChart }: { run: ReportRun; onOpenHoldout: () => void; onOpenChart?: (trade?: number) => void }) {
+export function ReportView({ run, onOpenHoldout, onOpenChart, selectedTrade = null }: {
+  run: ReportRun; onOpenHoldout: () => void; onOpenChart?: (trade?: number) => void;
+  /** Journalzeile, die markiert und sichtbar sein soll (z. B. nach „Zurück zum Bericht“ aus dem Replay). */
+  selectedTrade?: number | null;
+}) {
   const rep = run.report;
   const step = (k: string) => run.steps.find((s) => s.key === k);
   if (!rep) return <p className="text-xs text-[var(--fg-faint)]">Für diesen Lauf ist (noch) kein Bericht gespeichert.</p>;
@@ -129,7 +137,7 @@ export function ReportView({ run, onOpenHoldout, onOpenChart }: { run: ReportRun
       <StabilitySection rep={rep} step={step("stability")} />
       <ConcentrationSection rep={rep} step={step("concentration")} />
       <ControlSection rep={rep} step={step("controls")} />
-      <TradeSection rep={rep} step={step("trades")} onOpenChart={onOpenChart} />
+      <TradeSection rep={rep} step={step("trades")} onOpenChart={onOpenChart} selectedTrade={selectedTrade} />
       <HoldoutSection run={run} step={step("holdout")} onOpen={onOpenHoldout} />
     </div>
   );
@@ -739,19 +747,25 @@ function ControlSection({ rep, step }: { rep: BacktestReport; step?: ResearchSte
 }
 
 // ---- 12 ----
-function TradeSection({ rep, step, onOpenChart }: { rep: BacktestReport; step?: ResearchStepState; onOpenChart?: (trade?: number) => void }) {
+function TradeSection({ rep, step, onOpenChart, selectedTrade = null }: { rep: BacktestReport; step?: ResearchStepState; onOpenChart?: (trade?: number) => void; selectedTrade?: number | null }) {
   const t = rep.trades;
   const [focus, setFocus] = useState<number | null>(null);
   const [filter, setFilter] = useState<"all" | "win" | "loss" | "amb">("all");
+  const tableRef = useRef<HTMLDivElement | null>(null);
+  // Zurück aus dem Replay: dieselbe Journalzeile sichtbar (Abschnitt und Tabelle scrollen zu ihr).
+  useEffect(() => {
+    if (selectedTrade == null) return;
+    const h = window.setTimeout(() => tableRef.current?.querySelector(`[data-trade-row="${selectedTrade}"]`)?.scrollIntoView({ block: "center" }), 120);
+    return () => clearTimeout(h);
+  }, [selectedTrade]);
   const measured = (t?.trades ?? []).some((r) => r.excursionMeasured);
   const rows = (t?.trades ?? []).filter((r) => filter === "all" || (filter === "win" ? r.net > 0 : filter === "loss" ? r.net < 0 : r.ambiguous));
   return (
     <Section id="trades" step={step} title={`12 Einzeltrade-Prüfung — Journal, Replay, MAE/MFE-${(t?.trades ?? []).some((r) => r.excursionMeasured) ? "Messung aus Ticks" : "Schätzung"}`} basis={t?.basis}>
       {t && <>
         {onOpenChart && t.trades.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 rounded-md border border-[var(--cyan)] bg-[rgba(34,184,240,0.06)] px-2 py-1.5">
-            <button onClick={() => onOpenChart()} data-testid="report-trades-chart" className="h-7 rounded-md bg-grad-brand px-3 text-[12px] font-semibold text-[var(--bg)]">Trades im Chart</button>
-            <span className="text-[11px] text-[var(--fg-dim)]">Alle {t.trades.length} gespeicherten Trades dieses Laufs mit Ein- und Ausstieg im Chart der Laufquelle – ohne neue Auswahl, ohne neuen Lauf.</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button onClick={() => onOpenChart()} data-testid="report-trades-chart" className="h-7 rounded-md bg-grad-brand px-3 text-[12px] font-semibold text-[var(--bg)]">Im Replay ansehen</button>
           </div>
         )}
         {measured
@@ -769,15 +783,19 @@ function TradeSection({ rep, step, onOpenChart }: { rep: BacktestReport; step?: 
             </button>
           ))}
         </div>
-        <div className="max-h-[420px] overflow-y-auto">
+        <div className="max-h-[420px] overflow-y-auto" ref={tableRef} data-testid="report-journal">
           <Tbl head={["#", "Tag", "Seite", "Einstieg (UTC)", "Ausstieg", "Grund", "Netto", measured ? "MAE (gemessen)" : "MAE (Schätzung)", measured ? "MFE (gemessen)" : "MFE (Schätzung)", ""]} rows={rows.slice(0, 1500).map((r) => [
             r.index + 1, r.session, r.side,
             <span title={r.entrySignalUtc ? `Signal ${r.entrySignalDirection} ${r.entrySignalUtc} · Fill ${r.entryTimeUtc}` : ""}>{dt(r.entryT)}</span>,
             <span title={r.exitSignalUtc ? `Signal ${r.exitSignalDirection} ${r.exitSignalUtc} · Fill ${r.exitTimeUtc}` : ""}>{dt(r.exitT)}</span>, r.exitReason + (r.ambiguous ? " ⚠" : "") + (r.closedAtEnd ? " (bewertet)" : ""),
             <span className={r.net >= 0 ? "text-[var(--key)]" : "text-[var(--red)]"}>{money(r.net)}</span>,
             <span title={r.excursionBasis}>{money(r.mae ?? null)}{r.excursionLowerBound ? "≥" : ""}</span>, <span title={r.excursionBasis}>{money(r.mfe ?? null)}{r.excursionLowerBound ? "≥" : ""}</span>,
-            <button className="rounded border border-[var(--line-2)] px-1.5 text-[var(--cyan)]" onClick={() => setFocus(r.index)}>Im Replay ansehen</button>,
-          ])} />
+            <button className="rounded border border-[var(--line-2)] px-1.5 text-[var(--cyan)]" data-testid={`report-trade-replay-${r.index}`}
+              onClick={() => (onOpenChart ? onOpenChart(r.index) : setFocus(r.index))}>Im Replay</button>,
+          ])} rowAttrs={(i) => {
+            const r = rows[i];
+            return r ? { "data-trade-row": r.index, "aria-selected": r.index === selectedTrade, className: r.index === selectedTrade ? "bg-[rgba(34,184,240,0.14)] ring-1 ring-inset ring-[var(--cyan)]" : undefined } : {};
+          }} />
         </div>
         <p className="text-[10px] text-[var(--fg-faint)]">„≥“ = Untergrenze (Ausstiegskerze nur teilweise gehalten). ⚠ = Stop und Ziel in derselben Kerze, konservativ als Stop gewertet.</p>
       </>}

@@ -35,9 +35,6 @@ import {
 import { HeadlineStat, MetricList, NoteBlock, Unavailable } from "@/components/research/MetricList";
 import { EquityDrawdownChart } from "@/components/backtest/EquityDrawdownChart";
 import { BacktestChart } from "@/components/backtest/BacktestChart";
-import { ResearchWorkspace } from "@/components/research/ResearchWorkspace";
-import { TickReplayPanel } from "@/components/research/TickReplayPanel";
-import type { ReplayFocus } from "@/lib/tradeReplay";
 import {
   CostHeatmap,
   DistributionChart,
@@ -168,14 +165,13 @@ const isTerminal = (s: ResearchStepStatus) => s === "Completed" || s === "Failed
 
 // ==============================================================================================
 
-export function Research({ hideWorkspace = false }: { hideWorkspace?: boolean } = {}) {
+export function Research() {
   const [sources, setSources] = useState<DataSourceDef[]>([]);
   const [instruments, setInstruments] = useState<InstrumentDef[]>([]);
   const [benchmarks, setBenchmarks] = useState<string[]>([]);
   const [cfg, setCfg] = useState<ResearchConfig>(DEFAULT_CONFIG);
   const [evalOpts] = useState<QuantEvaluationOptions>({ ...defaultEvaluationOptions, frequency: "Daily" });
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [replayFocus, setReplayFocus] = useState<ReplayFocus | null>(null); // Journal-Trade -> Tick-Replay
   const [showConfig, setShowConfig] = useState(false); // „Neuen Lauf konfigurieren" bei der Analyse standardmaessig geschlossen
 
   const [run, setRun] = useState<ResearchRunRecord | null>(null);
@@ -423,11 +419,6 @@ export function Research({ hideWorkspace = false }: { hideWorkspace?: boolean } 
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {error && <div className="rounded-lg border border-[var(--red)] bg-[var(--panel)] p-3 text-xs text-[var(--red)]">{error}</div>}
 
-        {/* Orderflow-Arbeitsfläche auf AUFGENOMMENEN ATAS-Daten (technischer Test; Reuse ECharts-Komponenten) */}
-        {!hideWorkspace && <ResearchWorkspace onOpenInReplay={setReplayFocus} />}
-
-        {/* Tick-Replay: 5-Minuten-Kerzen bauen sich aus ALLEN echten Trades einer Session auf (read-only, /api/tickreplay) */}
-        {!hideWorkspace && <TickReplayPanel focus={replayFocus} onClearFocus={() => setReplayFocus(null)} />}
 
         {/* Konfiguration — einklappbar; bei der Analyse standardmäßig geschlossen (ändert kein geladenes Ergebnis) */}
         <button

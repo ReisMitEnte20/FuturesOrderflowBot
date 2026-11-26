@@ -118,7 +118,10 @@ public sealed record SessionRunResult
     public double ElapsedSeconds { get; init; }
 }
 
-public sealed record SessionRunIndexEntry(string RunId, string CreatedUtc, string Status, string From, string To, int Days, int Trades, decimal NetPnL, string StrategyName);
+/// <summary>Eintrag der Laufliste. Symbol und Sessions (Bezeichnungen der gelaufenen Sessions in Börsenreihenfolge) dienen der
+/// Identifikation in „Ergebnisse“; beides stammt aus dem gespeicherten Lauf, nichts wird ergänzt.</summary>
+public sealed record SessionRunIndexEntry(string RunId, string CreatedUtc, string Status, string From, string To, int Days, int Trades, decimal NetPnL, string StrategyName,
+    string? Symbol = null, IReadOnlyList<string>? Sessions = null);
 
 /// <summary>
 /// Gemeinsamer Lauf „London + New York“: EINE Strategieinstanz, EIN Konto, EIN Lauf der bestehenden tick-getriebenen
@@ -548,7 +551,8 @@ public sealed class SessionRunService
                 var r = JsonSerializer.Deserialize<SessionRunResult>(File.ReadAllText(f), Json);
                 if (r is null) continue;
                 list.Add(new SessionRunIndexEntry(r.RunId, r.CreatedUtc, r.Status, r.Request.From, r.Request.To,
-                    r.Segments.Select(s => s.Day).Distinct().Count(), r.Trades.Count, r.Total?.NetPnL ?? 0m, r.StrategyName));
+                    r.Segments.Select(s => s.Day).Distinct().Count(), r.Trades.Count, r.Total?.NetPnL ?? 0m, r.StrategyName,
+                    r.Symbol, r.Segments.OrderBy(s => s.WindowStartUtc, StringComparer.Ordinal).Select(s => s.Label).Distinct().ToList()));
             }
             catch (JsonException) { /* unlesbare Datei überspringen */ }
         }

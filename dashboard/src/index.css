@@ -194,6 +194,13 @@ input, select, textarea { accent-color: var(--key) }
   50% { opacity: 1 }
 }
 .brand-breathe { animation: brand-breathe 7s ease-in-out infinite }
+/* Kurzer, ruhiger Übergang für Panelwechsel, Auswahl und Sessionwechsel – keine Bewegung von Kurswerten. */
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(3px) }
+  to { opacity: 1; transform: none }
+}
+.fade-in { animation: fade-in 160ms ease-out both }
 @media (prefers-reduced-motion: reduce) {
   .brand-breathe { animation: none }
+  .fade-in { animation: none }
 }

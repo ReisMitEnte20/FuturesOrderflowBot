@@ -2,6 +2,32 @@
 
 > Stand: **2026-09-27**. Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
 
+## Backtesting aufgeräumt (2026-11-26) — Branch `feature/backtesting-cleanup` (von `main` b8890bc2), lokaler Commit, nicht gepusht
+
+Backtesting hat genau drei Hauptansichten: **Backtest | Ergebnisse | Replay** (eine Tab-Leiste, kein zweiter Reiter-Satz).
+
+- **Backtest:** Strategie, Daten, Zeitraum. Der London+New-York-Lauf ist als Datenquelle „ATAS-Aufnahmen · London + New York“
+  wählbar (nur bei DeltaFlow; bestehende Engine `/api/backtest/sessions/run`), dann nur seine Einstellungen. Eine Aktion: „Backtest starten“.
+- **Ergebnisse:** eine Liste für Berichte und Session-Läufe (Datum, Strategie, Instrument, Sessions, Netto, Status). Klick → Bericht
+  mit Kennzahlen und Journal (alle 12 Abschnitte unverändert). Zwei fertige Berichte ankreuzen → „Vergleichen“. Expertenansicht (Holdout,
+  klassische Läufe) unter Ergebnisse.
+- **Replay:** Datum, Session **London | New York | Beide**, Chart **1 Min | 5 Min | Range**. Player unverändert `useSessionsReplay`;
+  1 Min ist eine zweite Engine auf demselben Tick-Speicher (`followPosition`). **Range gesperrt:** die ATAS-Regel „rangeXV Period 4“ ist
+  nicht belegt.
+- **Trade nachvollziehen:** Journal → „Im Replay“ öffnet 15 s vor dem Einstieg (Session-Läufe, Tick für Tick) bzw. 3 Kerzen vor der
+  Einstiegskerze (Berichte, nur deren eigene Auflösung). „Zurück zum Bericht“ markiert dieselbe Journalzeile.
+- **Entfernt (UI):** Chart & Replay mit Orderflow-Lauf-Dateien und Schnelltest, `DayReplay`, `useTickReplay`, `pages/Backtest.tsx`,
+  `ResearchWorkspace`, `TickReplayPanel` und deren nur dort genutzte Bausteine. Bibliotheken (`lib/workspace`, `tradeReplay`, `chartReplay`) und
+  alle gespeicherten Läufe/Daten bleiben. Alte Links werden in `lib/backtestingNav.ts` umgeschrieben.
+- **Backend:** `SessionRunIndexEntry` + `Symbol`, `Sessions` (nur lesend).
+- **Geprüft:**
+  - Tests: `dotnet test` 832/832, `npm test` 86/86, `npm run build` ok.
+  - Browser-Abnahme A–D am laufenden Dashboard (17.11.): Chartwechsel bei gleichem Tick, Volumen und Delta gleich; Übergang
+    London → New York; Trade #6 Einstieg/Ausstieg; Offline- und Kein-Tag-Meldung.
+  - Screenshots lokal unter `artifacts/ui-review/2026-11-26/` (nicht im Repo).
+- **Offen:** 4RxV-Regel (ATAS-Einstellung bzw. Referenzbars nötig); Konflikt mit PR #24 (Backtesting-Tab) beim späteren Zusammenführen.
+- **Nächster Schritt:** Review und Commit-Freigabe; danach PR #24 auf die neue Struktur bringen.
+
 ## London + New York (2026-11-25) — PR #21 (Draft), Branch `feature/london-newyork-combined` (von `main` 666783d6)
 
 Gemeinsamer Modus für Backtesting und Chart & Replay: ein Start, eine Strategieinstanz, ein Konto. Der Lauf geht über die bestehende
