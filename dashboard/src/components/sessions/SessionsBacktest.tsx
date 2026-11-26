@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { money, num } from "@/lib/backtestingApi";
 import type { PlannedDay, SessionPlan, SessionRunResult } from "@/lib/sessionsApi";
+import { clearReportScroll, journalFilterMatch, readReportUi, restoreReportScroll, writeReportUi, type JournalFilter } from "@/lib/reportState";
 
 const t7 = (s: string | null | undefined) => (s ? s.replace("T", " ").replace(/(\.\d{3})\d*Z$/, "$1 UTC").replace(/Z$/, " UTC") : "–");
 const DAY_STATUS: Record<PlannedDay["status"], { text: string; cls: string }> = {
@@ -62,19 +63,49 @@ function Box({ title, children, testid }: { title: string; children: ReactNode; 
   );
 }
 
-export function SessionRunReport({ run, selectedTrade = null, onOpenChart }: {
+export function SessionRunReport({ run, selectedTrade = null, onOpenChart, uiKey }: {
   run: SessionRunResult; selectedTrade?: number | null; onOpenChart: (day?: string, trade?: number) => void;
+  /** Schlüssel für den Bedienzustand (Filter, Scrollposition) dieses Laufs. */
+  uiKey?: string;
 }) {
-  const [sessFilter, setSessFilter] = useState<string>("all");
+  const ui = uiKey ? readReportUi(uiKey) : {};
+  const [sessFilter, setSessFilterState] = useState<string>(ui.sess ?? "all");
+  const [filter, setFilterState] = useState<JournalFilter>(ui.filter ?? "all");
+  const setSessFilter = (v: string) => { setSessFilterState(v); if (uiKey) writeReportUi(uiKey, { sess: v }); };
+  const setFilter = (v: JournalFilter) => { setFilterState(v); if (uiKey) writeReportUi(uiKey, { filter: v }); };
   const rowRefs = useRef<Record<number, HTMLTableRowElement | null>>({});
-  // Zurück aus dem Replay: dieselbe Journalzeile sichtbar und markiert.
-  useEffect(() => { if (selectedTrade != null) window.setTimeout(() => rowRefs.current[selectedTrade]?.scrollIntoView({ block: "center" }), 60); }, [selectedTrade]);
+  const restored = useRef(false);
+  // Zurück aus dem Replay: gemerkte Lage von Zeile und Journal wiederherstellen; sonst die gewählte Zeile zentrieren.
+  useEffect(() => {
+    if (!uiKey) return;
+    const a = window.setTimeout(() => { restored.current = restoreReportScroll(uiKey) || restored.current; }, 60);
+    const b = window.setTimeout(() => { if (restoreReportScroll(uiKey)) clearReportScroll(uiKey); }, 400);
+    return () => { clearTimeout(a); clearTimeout(b); };
+  }, [uiKey]);
+  useEffect(() => { if (selectedTrade != null) window.setTimeout(() => { if (!restored.current) rowRefs.current[selectedTrade]?.scrollIntoView({ block: "center" }); }, 140); }, [selectedTrade]);
+  const toJournal = () => document.querySelector('[data-testid="ln-journal"]')?.scrollIntoView({ block: "start" });
   const rows = [...run.bySession, ...(run.total ? [run.total] : [])];
   const keys = ["London", "NewYork"];
   for (const k of keys) if (!rows.some((r) => r.key === k)) rows.splice(rows.length - 1, 0, { key: k, label: k === "NewYork" ? "New York" : k, sessions: 0, trades: 0, winners: 0, losers: 0, grossPnL: 0, fees: 0, netPnL: 0, entrySignals: 0, suppressedAfterCloseOut: 0 });
-  const trades = run.trades.filter((t) => sessFilter === "all" || t.session === sessFilter);
+  const bySess = run.trades.filter((t) => sessFilter === "all" || t.session === sessFilter);
+  const trades = bySess.filter((t) => journalFilterMatch(filter, t.netPnL));
+  const net = run.total?.netPnL ?? run.endBalance - run.startBalance;
+  const tile = (label: string, value: string, cls: string, testid: string) => (
+    <div className="min-w-[150px] rounded-md border border-[var(--line)] bg-[var(--bg-2)] px-2.5 py-1.5" data-testid={testid}>
+      <div className="text-[11px] text-[var(--fg-dim)]">{label}</div>
+      <div className={cn("font-mono text-[17px] font-semibold", cls)}>{value}</div>
+      <div className="text-[10px] text-[var(--cyan)]">gesamter Lauf · {run.byDay.length} Handelstag{run.byDay.length === 1 ? "" : "e"}</div>
+    </div>
+  );
   return (
-    <div className="space-y-3" data-testid="ln-report" data-run={run.runId}>
+    <div className="space-y-3" data-testid="ln-report" data-run={run.runId} data-report-root>
+      <div className="flex flex-wrap items-end gap-2 rounded-lg border border-[var(--line-2)] bg-[var(--panel)] p-3" data-testid="report-head">
+        {tile("Netto nach Kosten", money(net), pnlCls(net), "head-net")}
+        {tile("Max. Drawdown", money(run.maxDrawdown), "text-[var(--gold)]", "head-dd")}
+        {tile("Trades", String(run.trades.length), "text-[var(--fg)]", "head-trades")}
+        <button onClick={toJournal} disabled={run.trades.length === 0} data-testid="report-to-journal"
+          className="ml-auto h-9 rounded-md bg-grad-brand px-4 text-[13px] font-semibold text-[var(--bg)] disabled:opacity-40">Zum Journal ({run.trades.length})</button>
+      </div>
       <Box title={`Ergebnis · ${run.strategyName || "–"} · ${run.request.from} – ${run.request.to}`} testid="ln-summary">
         <div className="text-[var(--fg-dim)]">
           Lauf {run.runId} · Status <b className={run.status === "Completed" ? "text-[var(--key)]" : "text-[var(--red)]"}>{run.status}</b>{run.error ? ` – ${run.error}` : ""} ·
@@ -189,15 +220,20 @@ export function SessionRunReport({ run, selectedTrade = null, onOpenChart }: {
       )}
 
       <Box title={`Journal (${run.trades.length} Trades)`} testid="ln-journal">
-        <div className="flex gap-1">
-          {[["all", "Alle"], ["London", "London"], ["NewYork", "New York"]].map(([k, l]) => (
-            <button key={k} className={cn(btn, sessFilter === k && "border-[var(--cyan)]")} onClick={() => setSessFilter(k)}>{l}</button>))}
+        <div className="flex flex-wrap items-center gap-1">
+          {(["all", "loss", "win"] as const).map((f) => (
+            <button key={f} className={cn(btn, filter === f && "border-[var(--cyan)] bg-[rgba(34,184,240,0.12)]")} aria-pressed={filter === f} onClick={() => setFilter(f)} data-testid={`journal-filter-${f}`}>
+              {f === "all" ? "Alle" : f === "loss" ? "Nur Verlusttrades" : "Nur Gewinner"} ({bySess.filter((t) => journalFilterMatch(f, t.netPnL)).length})
+            </button>))}
+          <span className="mx-1 h-4 w-px bg-[var(--line-2)]" aria-hidden />
+          {[["all", "Beide Sessions"], ["London", "London"], ["NewYork", "New York"]].map(([k, l]) => (
+            <button key={k} className={cn(btn, sessFilter === k && "border-[var(--cyan)]")} aria-pressed={sessFilter === k} onClick={() => setSessFilter(k)}>{l}</button>))}
         </div>
-        <div className="max-h-[360px] overflow-y-auto">
+        <div className="max-h-[360px] overflow-y-auto" data-journal-scroll data-filter={filter}>
           <table className="w-full font-mono">
             <thead className="sticky top-0 bg-[var(--panel)]"><tr className="text-left text-[var(--fg-faint)]">{["#", "Tag", "Session", "Seite", "Einstieg (UTC)", "Ausstieg (UTC)", "Brutto", "Gebühren", "Netto", "Grund", "Konto", "IDs", ""].map((h) => <th key={h} className="pr-2 font-normal">{h}</th>)}</tr></thead>
             <tbody>{(selectedTrade != null && !trades.slice(0, 2000).some((t) => t.index === selectedTrade) ? trades.filter((t) => t.index === selectedTrade) : []).concat(trades.slice(0, 2000)).map((t) => (
-              <tr key={t.index} ref={(el) => { rowRefs.current[t.index] = el; }} data-testid={`ln-journal-row-${t.index}`} aria-selected={t.index === selectedTrade}
+              <tr key={t.index} ref={(el) => { rowRefs.current[t.index] = el; }} data-testid={`ln-journal-row-${t.index}`} data-trade-row={t.index} aria-selected={t.index === selectedTrade}
                 className={cn(t.crossedPause && "text-[var(--red)]", t.index === selectedTrade && "bg-[rgba(34,184,240,0.14)] ring-1 ring-inset ring-[var(--cyan)]")}>
                 <td className="pr-2">{t.index + 1}</td><td className="pr-2">{t.day}</td><td className="pr-2">{t.sessionLabel}</td><td className="pr-2">{t.side}</td>
                 <td className="pr-2">{t.entryTimeUtc.slice(11, 23)} @ {num(t.entryPrice)}</td><td className="pr-2">{t.exitTimeUtc.slice(11, 23)} @ {num(t.exitPrice)}</td>

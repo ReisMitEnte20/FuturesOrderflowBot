@@ -13,6 +13,7 @@ import {
   type BacktestingPreview, type BacktestingStartRequest, type CompareResult, type ReportRun, type ReportSummary, type StrategyDef,
 } from "@/lib/backtestingApi";
 import { checkCounts, groupChecks, isHoldout, paramSummary, plannedText, previewFacts, startDecision, testedPeriod, type CheckGroup } from "@/lib/backtestingStart";
+import { captureReportScroll } from "@/lib/reportState";
 import { MAIN_VIEWS, dePeriod, mainOf, normalizeBacktestingParams, replayLink, reportLink, type MainView, type SessionChoice, type View } from "@/lib/backtestingNav";
 import type { ChartKind } from "@/lib/sessionReplay";
 import { sessionsApi, type SessionPlan, type SessionRunIndexEntry, type SessionRunResult } from "@/lib/sessionsApi";
@@ -144,12 +145,12 @@ function ResultsView({ q, go, patch }: { q: URLSearchParams; go: (v: View, kv?: 
   if (compare) return <CompareView ids={compare.split(",").filter(Boolean)} onIds={(ids) => patch({ compare: ids.join(",") || null })} onBack={back} />;
   if (run) return (
     <ReportPage key={run} runId={run} trade={trade} onBack={back}
-      onReplay={(t) => { if (t != null) patch({ trade: String(t) }); navigate(replayLink("run", run, { trade: t ?? null })); }}
+      onReplay={(t) => { captureReportScroll(`run:${run}`, t ?? null); if (t != null) patch({ trade: String(t) }); navigate(replayLink("run", run, { trade: t ?? null })); }}
       onHoldout={() => go("research", { run })} />
   );
   if (srun) return (
     <SessionReportPage key={srun} runId={srun} trade={trade} onBack={back}
-      onReplay={(d, t) => { if (t != null) patch({ trade: String(t) }); navigate(replayLink("srun", srun, { trade: t ?? null, day: d ?? null })); }} />
+      onReplay={(d, t) => { captureReportScroll(`srun:${srun}`, t ?? null); if (t != null) patch({ trade: String(t) }); navigate(replayLink("srun", srun, { trade: t ?? null, day: d ?? null })); }} />
   );
   return (
     <ResultsList onOpen={(r) => (r.kind === "session" ? go("results", { srun: r.id }) : r.classic ? go("research", { run: r.id }) : go("results", { run: r.id }))}
@@ -300,7 +301,7 @@ function ReportPage({ runId, trade, onBack, onReplay, onHoldout }: {
   const nTrades = run.report?.trades?.trades?.length ?? 0;
   return (
     <section className="space-y-3" data-testid="report-page" data-run={run.runId}>
-      <BackBar onBack={onBack} label="← Alle Ergebnisse" title={<>{name} · {symbol} · {testedPeriod(cfg?.fromUtc, cfg?.toUtc, run.dataFrom ?? prov?.dataFrom, run.dataTo ?? prov?.dataTo)}</>}>
+      <BackBar onBack={onBack} label="← Alle Ergebnisse" title={name}>
         <StatusChip status={run.status} />
         {live && <button onClick={() => backtestingApi.cancel(run.runId).catch(() => {})} className="rounded bg-[var(--red)] px-2 py-0.5 text-[11px] font-medium text-black">Abbrechen</button>}
         {!live && nTrades > 0 && (
@@ -327,7 +328,8 @@ function ReportPage({ runId, trade, onBack, onReplay, onHoldout }: {
           </div>
         </div>
       </details>
-      <ReportView run={run} selectedTrade={trade} onOpenHoldout={onHoldout} onOpenChart={(t) => onReplay(t)} />
+      <ReportView run={run} selectedTrade={trade} onOpenHoldout={onHoldout} onOpenChart={(t) => onReplay(t)} uiKey={`run:${run.runId}`}
+        head={{ strategy: name, instrument: symbol, period: testedPeriod(cfg?.fromUtc, cfg?.toUtc, run.dataFrom ?? prov?.dataFrom, run.dataTo ?? prov?.dataTo) }} />
     </section>
   );
 }
@@ -355,7 +357,7 @@ function SessionReportPage({ runId, trade, onBack, onReplay }: {
         <StatusChip status={run.status} />
         {run.trades.length > 0 && <button onClick={() => onReplay()} data-testid="open-trades-chart" className="h-8 rounded-md bg-grad-brand px-3 text-[12px] font-semibold text-[var(--bg)]">Im Replay ansehen</button>}
       </BackBar>
-      <SessionRunReport run={run} selectedTrade={trade} onOpenChart={(d, t) => onReplay(d, t)} />
+      <SessionRunReport run={run} selectedTrade={trade} onOpenChart={(d, t) => onReplay(d, t)} uiKey={`srun:${run.runId}`} />
     </section>
   );
 }

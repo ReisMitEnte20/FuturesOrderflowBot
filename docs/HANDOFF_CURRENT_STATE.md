@@ -2,6 +2,27 @@
 
 > Stand: **2026-09-27**. Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
 
+## Bericht bedienbar + 4RxV-Bestandsaufnahme (2026-11-26) — Branch `feature/backtesting-cleanup`, Commit über `3b9c9493` (lokal)
+
+- **Berichtskopf:** Strategie, Instrument, Zeitraum, Sessions; Netto nach Kosten, max. Drawdown, Trades (bei Berichten zusätzlich
+  Netto auf Walk-forward-Testdaten). Jeder Wert nennt seine Basis („Entwicklung · ohne Holdout“, „Walk-forward-OOS“, „gesamter Zeitraum“).
+  Werte 1:1 aus der gespeicherten Übersicht – keine Kennzahlenberechnung geändert.
+- **„Zum Journal“** im Kopf, im Journal **„Nur Verlusttrades (n)“**; „Im Replay“ öffnet kurz vor dem Einstieg (Berichte: 3 Kerzen,
+  Session-Läufe: 15 s). Zurück (Knopf oder Browser) stellt Filter, markierte Zeile und Scrollposition wieder her (`lib/reportState.ts`, sessionStorage).
+- **„Zum Abschnitt“** (Auswahlliste) ersetzt die Chip-Reihe; Übersicht und große Detailtabellen (06, 07, 08, 09) starten eingeklappt. Keine neue Tab-Reihe.
+- **Fix:** Bericht-Replay startete bei langsam ladenden Kerzen bei Kerze 1 statt vor dem Einstieg (`SavedRunChart`).
+- **Nachweis:** zwei gespeicherte Berichte vorher (Commit `3b9c9493`) / nachher vollständig ausgelesen: 8.732 bzw. 1.527 Zahlen, keine fehlt;
+  Journal-Start lag 10.788 px tief, „Zum Journal“ jetzt im ersten Bildschirm. Klickweg im Browser geprüft (Abweichung beim Zurück 0 px).
+- **Startknopf:** synthetischer Lauf (DeltaFlow, „SYNTHETISCH: MNQ-Ticks, 1 Handelstag“) gegen ein isoliertes Zweit-Backend (:5035, eigener
+  artifacts-Ordner, leere Aufnahme-Ordner) – Lauf startet, landet im Bericht; Haupt-Berichtsliste unverändert (23).
+- **4RxV:** Die Aufnahmen enthalten **keine** rangeXV-Bars. `bars.ndjson` = abgeschlossene 5-Minuten-Kerzen (Abstand immer 300 s, je Bar
+  genau ein Eintrag, `cbAtFlush = bar + 2`); meta.json hat kein Chart-/Period-Feld (Recorder `proto-2c-sharedroot`). Range bleibt gesperrt.
+  Nötig: eine kurze lesende Aufnahme bzw. ein CSV-Export des 4RxV-Charts für 17.11. London ab 08:00 UTC (≥ 200 Bars).
+- **PRs:** #25 und #22/#23 lassen sich mit dem Cleanup kombinieren (Probe-Branch lokal `probe/kombi-pr22-23-25-cleanup`; `DayReplay` bleibt
+  dort für Marktdaten → Aufzeichnung): `dotnet test` 846/846, `npm test` 89/89. #24 kollidiert in `Backtesting.tsx` (zweite Aufgaben-/Unterreihe)
+  und `ReportView.tsx` (Berichts-Tabs) – vor dem Merge auf die drei Ansichten bringen, MTF-Funktionen (Lauf, Trade-Rewind) dabei erhalten.
+- **Tests:** `npm test` 88/88, `npm run build` ok; `dotnet test` (Cleanup-Commit) 832/832.
+
 ## Backtesting aufgeräumt (2026-11-26) — Branch `feature/backtesting-cleanup` (von `main` b8890bc2), lokaler Commit, nicht gepusht
 
 Backtesting hat genau drei Hauptansichten: **Backtest | Ergebnisse | Replay** (eine Tab-Leiste, kein zweiter Reiter-Satz).

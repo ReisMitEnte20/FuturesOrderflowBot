@@ -101,9 +101,11 @@ export function SavedRunChart({ runId, initialTrade, onSelectTrade, onBack }: {
     return m;
   }, [rows]);
 
-  // Start-Tag: Tag des gewählten Trades, sonst erster Tag mit Trades.
+  // Start-Tag: Tag des gewählten Trades, sonst erster Tag mit Trades. Mit gewähltem Trade erst, wenn die Kerzen da sind –
+  // sonst stünde der Tag fest, aber die Position kurz vor dem Einstieg ließe sich nicht berechnen (Start bei Kerze 1).
   useEffect(() => {
     if (!spans.length || dayKey) return;
+    if (selected != null && !candles.length && !candleErr) return;
     const sel = selected != null ? rows.find((t) => t.index === selected) : null;
     setDayKey(sel?.session ?? spans.find((s) => tradeDays.has(s.key))?.key ?? spans[0].key);
     if (sel) {
@@ -112,7 +114,7 @@ export function SavedRunChart({ runId, initialTrade, onSelectTrade, onBack }: {
       const r = s ? sessionRange(candles, s) : null;
       if (r) setPos(Math.max(0, sel.entryBar - r.i0 - LEAD_BARS));
     }
-  }, [spans, dayKey, rows, selected, tradeDays, candles]);
+  }, [spans, dayKey, rows, selected, tradeDays, candles, candleErr]);
 
   const span = spans.find((s) => s.key === dayKey) ?? null;
   const range = span ? sessionRange(candles, span) : null;
