@@ -60,6 +60,15 @@ test("Hin- und Rückweg Bericht ↔ Trade-Replay behalten Lauf und Trade", () =>
   assert.equal(reportLink("run", "r1", null), "/backtesting?view=results&run=r1");
 });
 
+test("Multi-Timeframe-Direktlinks aus PR #24 landen in den drei Ansichten (keine eigene Leiste)", () => {
+  assert.equal(norm("view=mtf").params.toString(), "view=backtest&data=mtf");
+  assert.equal(norm("view=mtf&mrun=mtf-1").params.toString(), "view=results&mrun=mtf-1");
+  assert.equal(norm("view=mtf&mrun=mtf-1&mtrade=2").params.toString(), "view=replay&mrun=mtf-1&trade=2");
+  assert.equal(norm("view=results&mrun=mtf-1&trade=2").changed, false);
+  assert.equal(replayLink("mrun", "mtf-1", { trade: 2 }), "/backtesting?view=replay&mrun=mtf-1&trade=2");
+  assert.equal(reportLink("mrun", "mtf-1", 2), "/backtesting?view=results&mrun=mtf-1&trade=2");
+});
+
 test("Datumsanzeige", () => {
   assert.equal(deDay("2026-11-17"), "17.11.2026");
   assert.equal(dePeriod("2026-11-17", "2026-11-17"), "17.11.2026");

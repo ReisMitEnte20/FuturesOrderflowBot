@@ -25,6 +25,8 @@ import { SavedRunChart } from "@/components/chartreplay/SavedRunChart";
 import { ServiceDown, isOffline } from "@/components/chartreplay/replayParts";
 import { SessionPlanTable, SessionRunReport } from "@/components/sessions/SessionsBacktest";
 import { Research } from "./Research";
+import { MTF_STRATEGY_ID, MtfReportPage, MtfReplayPage, MtfStart } from "@/components/mtf/MtfBacktest";
+import { mtfApi, type MtfRunIndexEntry } from "@/lib/mtfApi";
 
 const isTerminal = (s: string) => s === "Completed" || s === "Failed" || s === "Cancelled";
 const LAST_REPLAY_KEY = "backtesting:lastReplay";
@@ -82,7 +84,9 @@ export function Backtesting({ defaultView = "backtest" }: { defaultView?: View }
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div key={active} className="fade-in p-4">
-          {view === "backtest" && <BacktestView sessions={q.get("data") === "sessions"} onSessions={(on) => patch({ data: on ? "sessions" : null })} />}
+          {view === "backtest" && (q.get("data") === "mtf"
+            ? <MtfStart onStarted={(id) => go("results", { mrun: id })} onLeave={() => patch({ data: null })} />
+            : <BacktestView sessions={q.get("data") === "sessions"} onSessions={(on) => patch({ data: on ? "sessions" : null })} onMtf={() => patch({ data: "mtf" })} />)}
           {view === "results" && <ResultsView q={q} go={go} patch={patch} />}
           {view === "research" && (
             <div className="space-y-3">
@@ -113,9 +117,14 @@ function BackBar({ onBack, label, title, children }: { onBack: () => void; label
 
 function ReplayView({ q, patch }: { q: URLSearchParams; patch: Patch }) {
   const navigate = useNavigate();
-  const run = q.get("run"), srun = q.get("srun");
+  const run = q.get("run"), srun = q.get("srun"), mrun = q.get("mrun");
   const tradeRaw = q.get("trade");
   const trade = tradeRaw != null && /^\d+$/.test(tradeRaw) ? Number(tradeRaw) : null;
+  if (mrun) {
+    // Multi-Timeframe-Lauf: Trade-Rewind aus der gespeicherten Entscheidungsspur (Server wiederholt den Lauf, rechnet nichts neu).
+    return <MtfReplayPage key={mrun} runId={mrun} trade={trade} onTrade={(t) => patch({ trade: String(t) })}
+      onBack={() => navigate(reportLink("mrun", mrun, trade))} />;
+  }
   if (run) {
     // Bericht (OHLC- bzw. Tick-Bar-Lauf): Kerze für Kerze in der eigenen Auflösung des Berichts.
     return <SavedRunChart key={run} runId={run} initialTrade={trade} onSelectTrade={(t) => patch({ trade: String(t) })}
@@ -138,7 +147,7 @@ function ReplayView({ q, patch }: { q: URLSearchParams; patch: Patch }) {
 
 function ResultsView({ q, go, patch }: { q: URLSearchParams; go: (v: View, kv?: Record<string, string | null>) => void; patch: Patch }) {
   const navigate = useNavigate();
-  const run = q.get("run"), srun = q.get("srun"), compare = q.get("compare");
+  const run = q.get("run"), srun = q.get("srun"), mrun = q.get("mrun"), compare = q.get("compare");
   const tradeRaw = q.get("trade");
   const trade = tradeRaw != null && /^\d+$/.test(tradeRaw) ? Number(tradeRaw) : null;
   const back = () => go("results");
@@ -152,14 +161,18 @@ function ResultsView({ q, go, patch }: { q: URLSearchParams; go: (v: View, kv?: 
     <SessionReportPage key={srun} runId={srun} trade={trade} onBack={back}
       onReplay={(d, t) => { captureReportScroll(`srun:${srun}`, t ?? null); if (t != null) patch({ trade: String(t) }); navigate(replayLink("srun", srun, { trade: t ?? null, day: d ?? null })); }} />
   );
+  if (mrun) return (
+    <MtfReportPage key={mrun} runId={mrun} trade={trade} onBack={back}
+      onReplay={(t) => { patch({ trade: String(t) }); navigate(replayLink("mrun", mrun, { trade: t })); }} />
+  );
   return (
-    <ResultsList onOpen={(r) => (r.kind === "session" ? go("results", { srun: r.id }) : r.classic ? go("research", { run: r.id }) : go("results", { run: r.id }))}
+    <ResultsList onOpen={(r) => (r.kind === "session" ? go("results", { srun: r.id }) : r.kind === "mtf" ? go("results", { mrun: r.id }) : r.classic ? go("research", { run: r.id }) : go("results", { run: r.id }))}
       onCompare={(ids) => go("results", { compare: ids.join(",") })} />
   );
 }
 
 interface ResultRow {
-  kind: "report" | "session"; id: string; created: string; period: string; strategy: string; instrument: string; instrumentNote?: string | null;
+  kind: "report" | "session" | "mtf"; id: string; created: string; period: string; strategy: string; instrument: string; instrumentNote?: string | null;
   sessions: string; net: number | null; status: string; classic: boolean; comparable: boolean; jobId?: string | null; steps?: string;
 }
 
@@ -167,6 +180,8 @@ function ResultsList({ onOpen, onCompare }: { onOpen: (r: ResultRow) => void; on
   const reports = useReports();
   const [sruns, setSruns] = useState<SessionRunIndexEntry[] | null>(null);
   const [sErr, setSErr] = useState<string | null>(null);
+  const [mruns, setMruns] = useState<MtfRunIndexEntry[]>([]);
+  useEffect(() => { mtfApi.runs().then(setMruns).catch(() => setMruns([])); }, []);
   const [sel, setSel] = useState<string[]>([]);
   const [progress, setProgress] = useState<Record<string, number | null>>({});
   const loadSessions = useCallback(() => sessionsApi.runs().then((l) => { setSruns(l); setSErr(null); }).catch((e) => setSErr(String(e?.message ?? e))), []);
@@ -196,8 +211,12 @@ function ResultsList({ onOpen, onCompare }: { onOpen: (r: ResultRow) => void; on
       kind: "session", id: s.runId, created: s.createdUtc, period: dePeriod(s.from, s.to), strategy: s.strategyName, instrument: s.symbol ?? "–",
       sessions: s.sessions?.length ? s.sessions.join(" + ") : "London + New York", net: s.netPnL, status: s.status, classic: false, comparable: false,
     });
+    for (const m of mruns) out.push({
+      kind: "mtf", id: m.runId, created: m.createdUtc, period: m.dataset === "synthetic" ? "synthetisch" : "Aufnahme", strategy: `${m.strategy} · ${m.runKind}`,
+      instrument: "–", sessions: "Multi-Timeframe", net: m.status === "Completed" ? m.netPnL : null, status: m.status, classic: false, comparable: false,
+    });
     return out.sort((a, b) => b.created.localeCompare(a.created));
-  }, [reports.list, sruns]);
+  }, [reports.list, sruns, mruns]);
 
   const offline = (!!reports.err && isOffline(reports.err)) && (!sErr || isOffline(sErr));
   if (offline) return <ServiceDown detail={reports.err ?? ""} onRetry={() => { reports.load(); loadSessions(); }} />;
@@ -397,7 +416,7 @@ function toRequest(f: Form): BacktestingStartRequest {
 /** Einstellungen des London+New-York-Laufs (bestehende Tick-Engine, DeltaFlow) – nur was dieser Lauf tatsächlich unterstützt. */
 interface SessionForm { from: string; to: string; tpb: number; thr: number; bal: number; mdl: string; closeOut: number; fees: boolean; }
 
-function BacktestView({ sessions, onSessions }: { sessions: boolean; onSessions: (on: boolean) => void }) {
+function BacktestView({ sessions, onSessions, onMtf }: { sessions: boolean; onSessions: (on: boolean) => void; onMtf: () => void }) {
   const navigate = useNavigate();
   const [strategies, setStrategies] = useState<StrategyDef[]>([]);
   const [sources, setSources] = useState<DataSourceDef[]>([]);
@@ -486,6 +505,7 @@ function BacktestView({ sessions, onSessions }: { sessions: boolean; onSessions:
   const freshPreview = previewKey === requestKey ? preview : null;
 
   function chooseStrategy(id: string) {
+    if (id === MTF_STRATEGY_ID) { onMtf(); return; }
     const s = strategies.find((x) => x.id === id);
     setForm((f) => ({ ...f, strategy: id, params: Object.fromEntries((s?.params ?? []).map((p) => [p.key, p.default])) }));
     if (sessions && !supportsSessions(id)) onSessions(false);
@@ -546,7 +566,7 @@ function BacktestView({ sessions, onSessions }: { sessions: boolean; onSessions:
       )}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
         <section aria-label="Neuer Backtest" className="self-start rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 space-y-2.5">
-          <Field label="Strategie"><Select value={form.strategy} onChange={chooseStrategy} options={strategies.map((s) => ({ value: s.id, label: s.name }))} testid="bt-strategy" /></Field>
+          <Field label="Strategie"><Select value={form.strategy} onChange={chooseStrategy} options={[...strategies.map((s) => ({ value: s.id, label: s.name })), { value: MTF_STRATEGY_ID, label: "MTF-Funktionstest (5m · 1m · Range-Modell, technisch)" }]} testid="bt-strategy" /></Field>
           <Field label="Daten"><Select value={sessionMode ? SESSIONS_SOURCE : form.dataSourceId} onChange={chooseSource} options={sourceOptions} testid="bt-data" /></Field>
 
           {sessionMode ? (

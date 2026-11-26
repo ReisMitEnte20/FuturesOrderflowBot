@@ -19,6 +19,7 @@ import { sessionsApi, type SessionRunResult, type SessionTrade } from "@/lib/ses
 import { deDay, type SessionChoice } from "@/lib/backtestingNav";
 import { useSessionsReplay } from "./useSessionsReplay";
 import { FootprintLadder, RANGE_NOTE, Seg, ServiceDown, tzFormats, tzShortOf, UNITS_PER_SEC, isOffline } from "./replayParts";
+import { RecordingProvenanceBanner } from "@/components/marktdaten/RecordingProvenanceBanner";
 
 const SPEEDS = [1, 10, 100, 500];
 /** Ein Journal-Trade öffnet so viele Sekunden VOR seinem Einstieg (Play oder „Tick ›“ führt über Einstieg und Ausstieg). */
@@ -362,6 +363,7 @@ function ReplayPlayer({ ids, run, chart, trade, onTrade, onRetry }: {
                 <span key={s.id} data-testid={`ln-seg-${i}`}>
                   <b className="text-[var(--fg)]">{segName(i)}</b>{" "}
                   {n > 0 ? <span className="mono">VWAP {num(vwap(st, s.firstIdx, s.firstIdx + n))} · CVD {nf.format(cvd)}</span> : "noch nicht begonnen"}
+                  {" "}<span className="inline-block align-middle"><RecordingProvenanceBanner recordingId={metas[i]?.recordingId} compact /></span>
                 </span>
               );
             })}

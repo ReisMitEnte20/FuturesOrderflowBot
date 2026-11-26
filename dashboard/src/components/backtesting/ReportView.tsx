@@ -124,9 +124,11 @@ function Fold({ label, count, children }: { label: string; count?: number; child
 /** Sprungziele in Berichtsreihenfolge – verständliche Namen statt Abschnittsnummern allein. */
 const JUMPS: { id: string; label: string }[] = [
   { id: "overview", label: "Übersicht aller Kennzahlen (mit Herkunft)" },
+  { id: "keyfigures", label: "Kennzahlen kompakt (Profit Factor, Sharpe, Kurven)" },
   { id: "provenance", label: "Herkunft & Reproduzierbarkeit" },
   { id: "data", label: "01 Datenqualität" },
   { id: "result", label: "02 Ergebnis: Netto, Trefferquote, Profit Factor" },
+  { id: "sessions", label: "Ergebnis je Session" },
   { id: "equity", label: "03 Kapitalkurve & Drawdown" },
   { id: "risk", label: "04 Rendite zu Risiko (Sharpe, Sortino …)" },
   { id: "sensitivity", label: "05 Parameter-Sensitivität" },
@@ -173,12 +175,14 @@ export function ReportView({ run, onOpenHoldout, onOpenChart, selectedTrade = nu
   if (!rep) return <p className="text-xs text-[var(--fg-faint)]">Für diesen Lauf ist (noch) kein Bericht gespeichert.</p>;
   return (
     <JumpCtx.Provider value={jump}>
-    <div className="space-y-3" data-report-root>
+    <div className="space-y-3 report-fade" data-testid="report-view" data-report-root>
       <ReportHead rep={run.report!} run={run} facts={head} onJournal={() => go("trades")} onJump={go} />
       <Overview rep={rep} run={run} />
+      <KeyFigures rep={rep} />
       <Provenance rep={rep} />
       <DataSection rep={rep} step={step("data")} />
       <ResultSection rep={rep} step={step("result")} />
+      <SessionContribution rep={rep} />
       <EquitySection rep={rep} step={step("equity")} />
       <RiskSection rep={rep} step={step("risk")} />
       <SensitivitySection rep={rep} step={step("sensitivity")} />
@@ -242,7 +246,7 @@ function ReportHead({ rep, run, facts, onJournal, onJump }: {
             <select value="" onChange={(e) => e.target.value && onJump(e.target.value)} data-testid="report-jump"
               className="h-9 max-w-[260px] rounded-md border border-[var(--line-2)] bg-[var(--bg-2)] px-2 text-[12px] text-[var(--fg)]">
               <option value="">Abschnitt wählen …</option>
-              {JUMPS.filter((j) => j.id === "overview" || j.id === "provenance" || run.steps.some((s) => s.key === j.id)).map((j) => {
+              {JUMPS.filter((j) => j.id === "overview" || j.id === "provenance" || j.id === "keyfigures" || (j.id === "sessions" && !!rep.stability?.breakdowns.some((b) => b.dimension === "Session")) || run.steps.some((s) => s.key === j.id)).map((j) => {
                 const s = run.steps.find((x) => x.key === j.id);
                 return <option key={j.id} value={j.id}>{j.label}{s && s.status !== "Completed" ? ` · ${STATUS_TEXT[s.status] ?? s.status}` : ""}</option>;
               })}
@@ -267,6 +271,53 @@ export const stepLabel = (s: ResearchStepState) => STEP_LABELS[s.key] ?? s.label
 const FIGURE_LABELS: Record<string, string> = { oos: "Ergebnis auf Walk-forward-Testdaten", sessions: "Walk-forward-Testsessions" };
 const figureBasis = (key: string, basis: string) =>
   key === "oos" || key === "sessions" ? basis.replace(/^OOS — /, "Walk-forward-Testdaten (OOS) — ").replace(/^OOS$/, "Walk-forward-Testdaten (OOS)") : basis;
+
+/** Kompakte Übersicht: Netto nach Kosten, Trades, Profit Factor, max. Drawdown, Kapital-/Drawdown-Kurve; Sharpe, Sortino, Calmar
+ *  daneben – jeweils mit Basis bzw. Grund, wenn nicht berechenbar (kein Ersatzwert). Werte 1:1 aus den Abschnitten 02–04. */
+function KeyFigures({ rep }: { rep: BacktestReport }) {
+  const st = rep.result?.stats;
+  const dd = rep.equity?.closedTrades;
+  const mtm = rep.equity?.markToMarket;
+  const metric = (k: string) => rep.risk?.metrics.find((m) => m.key === k);
+  const m = (k: string, label: string) => {
+    const x = metric(k);
+    return <Kv label={label} value={x?.value != null ? num(x.value, 2) : <span className="text-[11px] text-[var(--fg-faint)]">nicht berechenbar</span>}
+      hint={x ? (x.value != null ? `n = ${x.sampleSize ?? "?"} · ${x.method ?? ""}` : x.unavailableReason ?? "") : "nicht im Bericht"} />;
+  };
+  return (
+    <Section id="keyfigures" title="Kennzahlen kompakt: Profit Factor, Sharpe, Sortino, Calmar, Kurven" defaultOpen={false}>
+    <div data-testid="report-keyfigures">
+      <div className="grid gap-2 grid-cols-2 md:grid-cols-4 xl:grid-cols-7">
+        <Kv label="Netto nach Kosten (Basislauf)" value={st ? money(st.netPnL) : "–"} tone={tone(st?.netPnL)} hint={st ? `Brutto ${money(st.grossPnL)} · Gebühren ${money(st.fees)}` : undefined} />
+        <Kv label="Trades" value={st ? String(st.trades) : "–"} hint={st ? `${st.longs} long / ${st.shorts} short` : undefined} />
+        <Kv label="Profit Factor" value={st ? rv(st.profitFactor, (x) => num(x, 2)) : "–"} hint={st ? rvHint(st.profitFactor) : undefined} />
+        <Kv label="Max. Drawdown (geschlossene Trades)" value={dd ? money(dd.maxDrawdown) : "–"} hint={dd ? `${pct(dd.maxDrawdownFraction)} vom Hoch · ${dd.basis}` : undefined} />
+        {m("sharpe", "Sharpe")}{m("sortino", "Sortino")}{m("calmar", "Calmar")}
+      </div>
+      {mtm && mtm.t.length > 1 && (
+        <div className="mt-2 grid gap-2 md:grid-cols-2">
+          <LineChart height={110} ariaLabel="Kapitalkurve (Mark-to-Market)" series={[{ name: "Kapital (Mark-to-Market)", x: mtm.t, y: mtm.equity, color: "#22b8f0" }]} />
+          <LineChart height={110} ariaLabel="Drawdown-Verlauf" zeroLine series={[{ name: "Drawdown", x: mtm.t, y: mtm.drawdown.map((v) => -Math.abs(v)), color: "#f0566a", area: true }]} />
+        </div>
+      )}
+      <p className="mt-1 text-[10px] text-[var(--fg-faint)]">Werte unverändert aus 02 (Ergebnis), 03 (Equity) und 04 (Risiko); Kurven: {mtm?.basis ?? "–"}. Simulierte Drawdowns stehen getrennt in 07 (Monte Carlo &amp; Bootstrap).</p>
+    </div>
+    </Section>
+  );
+}
+
+/** Sessionbeiträge (aus 09, Dimension „Session“) – Gesamtquoten stammen aus der gemeinsamen Datenbasis, nicht aus Mittelwerten. */
+function SessionContribution({ rep }: { rep: BacktestReport }) {
+  const b = rep.stability?.breakdowns.find((x) => x.dimension === "Session");
+  if (!b) return null;
+  return (
+    <Section id="sessions" title="Ergebnis je Session" basis={b.definition}>
+    <div className="text-[11px]" data-testid="report-session-contribution">
+      <Tbl head={["Session", "Trades", "Netto", "Erwartungswert", "Trefferquote"]} rows={b.rows.map((r) => [r.key, r.trades, money(r.net), r.expectancy == null ? "–" : money(r.expectancy), r.winRate == null ? "–" : pct(r.winRate)])} />
+    </div>
+    </Section>
+  );
+}
 
 function Overview({ rep, run }: { rep: BacktestReport; run: ReportRun }) {
   const figs = rep.overview.figures;

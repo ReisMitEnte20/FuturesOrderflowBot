@@ -3,9 +3,9 @@
 // Ort umgeschrieben (reine Funktion, ohne React – mit node --test prüfbar).
 //
 // URLs:
-//   ?view=backtest[&data=sessions]
-//   ?view=results[&run=<id>|&srun=<id>|&compare=<id,id>][&trade=<n>]
-//   ?view=replay[&day=YYYY-MM-DD][&sess=london|newyork|both][&chart=1m|5m|range][&srun=<id>|&run=<id>][&trade=<n>]
+//   ?view=backtest[&data=sessions|mtf]
+//   ?view=results[&run=<id>|&srun=<id>|&mrun=<id>|&compare=<id,id>][&trade=<n>]
+//   ?view=replay[&day=YYYY-MM-DD][&sess=london|newyork|both][&chart=1m|5m|range][&srun=<id>|&run=<id>|&mrun=<id>][&trade=<n>]
 //   ?view=research[&run=<id>]
 
 export type MainView = "backtest" | "results" | "replay";
@@ -22,8 +22,8 @@ export const mainOf = (v: View): MainView => (v === "research" ? "results" : v);
 
 const KEEP: Record<View, string[]> = {
   backtest: ["data"],
-  results: ["run", "srun", "compare", "trade"],
-  replay: ["day", "sess", "chart", "srun", "run", "trade"],
+  results: ["run", "srun", "mrun", "compare", "trade"],
+  replay: ["day", "sess", "chart", "srun", "run", "mrun", "trade"],
   research: ["run"],
 };
 
@@ -55,6 +55,14 @@ export function normalizeBacktestingParams(input: URLSearchParams, defaultView: 
     case "history":
       view = "results";
       break;
+    case "mtf": {
+      // Direktlinks des Multi-Timeframe-Laufs (PR #24): ?view=mtf[&mrun=<id>][&mtrade=<n>]
+      const mrun = p.get("mrun"), mtrade = p.get("mtrade");
+      if (mrun && mtrade != null) { view = "replay"; set("mrun", mrun); set("trade", mtrade); }
+      else if (mrun) { view = "results"; set("mrun", mrun); }
+      else { view = "backtest"; set("data", "mtf"); }
+      break;
+    }
     case "compare":
       view = "results";
       set("compare", p.get("ids") ?? p.get("compare"));
@@ -85,14 +93,14 @@ export function normalizeBacktestingParams(input: URLSearchParams, defaultView: 
 }
 
 /** Zurück-Ziel aus einem Trade-Replay: derselbe Bericht, dieselbe Journalzeile. */
-export function reportLink(kind: "run" | "srun", id: string, trade: number | null): string {
+export function reportLink(kind: "run" | "srun" | "mrun", id: string, trade: number | null): string {
   const q = new URLSearchParams({ view: "results", [kind]: id });
   if (trade != null) q.set("trade", String(trade));
   return `/backtesting?${q}`;
 }
 
 /** Trade eines gespeicherten Laufs im Replay öffnen. */
-export function replayLink(kind: "run" | "srun", id: string, opts: { trade?: number | null; day?: string | null } = {}): string {
+export function replayLink(kind: "run" | "srun" | "mrun", id: string, opts: { trade?: number | null; day?: string | null } = {}): string {
   const q = new URLSearchParams({ view: "replay", [kind]: id });
   if (opts.day) q.set("day", opts.day);
   if (kind === "srun") q.set("sess", "both");
