@@ -22,6 +22,9 @@ public sealed class BacktestExecutionAdapter : IBrokerExecutionAdapter
     private readonly Func<OrderRequest, bool>? _rejectPredicate;
     private readonly List<OrderRequest> _pending = new();
     private readonly int _fillDelayTicks;
+    private readonly Func<OrderRequest, decimal, string?>? _fillGuard;
+    /// <summary>Beim möglichen Fill verworfene Orders (Order-Id, Zeit, berechneter Fillpreis, Grund).</summary>
+    public List<(Guid OrderId, DateTimeOffset Time, decimal Price, string Reason)> GuardedFills { get; } = new();
     // Je offener Order: Anzahl Ticks seit Einreichung (nur relevant bei Verzögerung > 0).
     private readonly Dictionary<Guid, int> _ticksSeen = new();
 
@@ -31,13 +34,14 @@ public sealed class BacktestExecutionAdapter : IBrokerExecutionAdapter
     /// </param>
     public BacktestExecutionAdapter(
         FillModel fillModel, InstrumentProfile instrument, decimal slippageTicks,
-        Func<OrderRequest, bool>? rejectPredicate = null, int fillDelayTicks = 0)
+        Func<OrderRequest, bool>? rejectPredicate = null, int fillDelayTicks = 0, Func<OrderRequest, decimal, string?>? fillGuard = null)
     {
         _fillModel = fillModel ?? throw new ArgumentNullException(nameof(fillModel));
         _instrument = instrument ?? throw new ArgumentNullException(nameof(instrument));
         _slippageTicks = slippageTicks < 0m ? 0m : slippageTicks;
         _rejectPredicate = rejectPredicate;
         _fillDelayTicks = fillDelayTicks < 0 ? 0 : fillDelayTicks;
+        _fillGuard = fillGuard;
     }
 
     public bool IsConnected { get; private set; }
@@ -118,6 +122,12 @@ public sealed class BacktestExecutionAdapter : IBrokerExecutionAdapter
             }
             var fill = _fillModel.TryFill(order, tick, _instrument, _slippageTicks);
             if (fill is null) continue;
+            if (_fillGuard?.Invoke(order, fill.Event.FillPrice) is { } why)
+            {
+                _pending.Remove(order); _ticksSeen.Remove(order.OrderId);
+                GuardedFills.Add((order.OrderId, tick.Timestamp, fill.Event.FillPrice, why));
+                continue;
+            }
 
             _pending.Remove(order);
             _ticksSeen.Remove(order.OrderId);
