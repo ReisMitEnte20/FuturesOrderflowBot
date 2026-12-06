@@ -2,6 +2,30 @@
 
 > Stand: **2026-09-27**. Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
 
+## Smart Orderflow V2 – Adaptive POI Trader (2026-12-06) — Branch `feature/smart-orderflow-v2` (von `main` @ 25d67114), lokal committet, nicht in main
+
+- **Regeln vor dem Lauf:** [SMART_ORDERFLOW_V2_RULES.md](SMART_ORDERFLOW_V2_RULES.md) · **Ergebnis + 10 Antworten:** [SMART_ORDERFLOW_V2_RESULTS.md](SMART_ORDERFLOW_V2_RESULTS.md).
+- **Code:**
+  - Engines: `Application/Strategies/Research/OrderflowV2/{MarketRegimeEngine,OrderflowV2Engine}.cs` (Regime nur aus geschlossenen 5m-Kerzen; Zonen P1–P3 mit Quellen/Metadaten; 11 Orderflow-Merkmale mit Status ja/nein/n. a.; S2–S4).
+  - Simulator: `Backtesting/Ohlc/OrderflowV2Simulator.cs` (9 Ausstiege, RiskEngine-Simulation).
+  - Service: `DevDashboard/Services/Research/OrderflowV2Service.cs` (22 Konfigurationen, Robustheit, Replay).
+  - API: `/api/backtest/ofv2/{config,run,runs,runs/{id},…/trades,…/journal,…/replay}`.
+  - Dashboard: `lib/ofv2Api.ts`, `results/OrderflowV2{Report,Start}.tsx`, `chartreplay/OrderflowV2Replay.tsx` (1m + synchroner 5m-Chart, Overlays, Regime-Band, Kontext, Steuerung). Nav-Keys `v2,v2tab,v2c,v2acc,v2k,v2s`.
+  - Tests: `OrderflowV2Tests.cs` (12, inkl. Präfix-Invarianz), `dashboard/tests/ofv2.test.mjs` (6).
+- **Lauf `ofv2-20261206-201634`** (`:5899/backtesting?view=results&v2=ofv2-20261206-201634`):
+  - V1-Gegenprobe identisch (142 / +3 880,74).
+  - **Keine neue Konfiguration überzeugt.** Nur V1 erfüllt alle Kriterien (Holm 0,048; Historien-Bonferroni 1,0).
+  - Router −1 237; Portfolio +1 619 (DD 1 755, schlechter als V1).
+  - Regime-Filter zerstört V1 (54 % der Minuten „unklar“, dort +2 761).
+  - S2/S3/S4 brutto ≈ 0, netto negativ.
+  - Trailing für V1 +4 423 (DD 890) – nur Hypothese.
+- **Fehler gefunden/behoben:** Look-ahead `InvalidatedAt` (per Präfix-Test, vor dem ersten Lauf); doppelte Sensitivitäts-IDs; ATR fehlte für das Risikobeispiel B.
+- **Stand:**
+  - `dotnet build` 0 Fehler. `dotnet test` 999/999; öffentlich (`-p:FobNoPrivate=true`) 994 + 4 übersprungen.
+  - Dashboard: `npm test` 134/134, `tsc -b` ok, `npm run build` ok.
+  - Headless-Chromium-Klickweg: Bericht alle 8 Tabs, Journal → Replay, Schritt/Play/Pause/Speed/Overlays/nächster Trade/zurück, Formular. Keine Konsolenfehler.
+- **Nächster Schritt:** Nichts weiter auf diesen 448 Sessions optimieren. V1 auf neuen Sessions (nach 24.11.2026) validieren; Trailing, Momentum/Imbalance und ≥ 3 Quellen erst dort als vorab festgelegte Hypothesen prüfen. Kein Merge nach main und kein Push ohne Freigabe.
+
 ## Projektstand gesichert, Lizenztrennung, PaperDemo-Race behoben (2026-12-06) — Commits auf `feature/atas-workspace-bridge`, danach lokal in `main`
 
 - **Backup vor den Commits:** `A:\Projects\FOB-backups\2026-12-06-pre-smart-orderflow-v2` (Bundle aller Refs, Arbeitsbaum-Archiv, Patch, Laufergebnisse,

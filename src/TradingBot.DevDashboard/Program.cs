@@ -162,6 +162,13 @@ if (liveSchedule is not null)
         Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "nypoc-runs"),
         Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "smartpoi-runs"),
         sessionSchedule?.ContextChartScales.GetValueOrDefault("1m") ?? 4));
+// SMART ORDERFLOW V2 (docs/SMART_ORDERFLOW_V2_RULES.md): Regime, POI-Prioritäten, Strategien S1–S4, Router, Ausstiege, Risiko-Simulation. Nur Simulation – keine Orders.
+if (liveSchedule is not null)
+    builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Research.OrderflowV2Service(backtestApi, liveSchedule,
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles"),
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "footprint1m"),
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "ofv2-runs"),
+        sessionSchedule?.ContextChartScales.GetValueOrDefault("1m") ?? 4));
 // ROBUSTHEIT für Tick-/Session-Läufe und Strategiesuche: Monte Carlo auf GESPEICHERTEN Trades (dieselbe Berechnung wie im Bericht),
 // Ergebnisse unter artifacts/robustness (gitignored). Keine neuen Backtests, keine Orders.
 builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Research.RobustnessService(
@@ -697,6 +704,35 @@ spoi.MapGet("/runs/{id}/trade", async (string id, string strategy, string varian
     Spoi(sp) is { } svc && await svc.Trade(id, strategy, variant, exit, rid, ct) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Trade nicht gefunden." }));
 spoi.MapGet("/session", async (string session, string day, IServiceProvider sp, CancellationToken ct) =>
     Spoi(sp) is { } svc && await svc.Session(session, day, ct) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Session nicht gefunden." }));
+// SMART ORDERFLOW V2 – Lauf (Simulation), Bericht, Trades je Konfiguration, Journal, Replay je Signal. Keine Orders.
+var ofv2 = app.MapGroup("/api/backtest/ofv2").RequireCors(ReactCors);
+TradingBot.DevDashboard.Services.Research.OrderflowV2Service? Ofv2(IServiceProvider sp) => sp.GetService<TradingBot.DevDashboard.Services.Research.OrderflowV2Service>();
+ofv2.MapGet("/config", async (IServiceProvider sp, CancellationToken ct) =>
+{
+    var (instrument, fee, _, feeExample) = await sp.GetRequiredService<BacktestApiService>().ResolveProfilesAsync(new BacktestRunRequest { Symbol = "MNQ", DataSourceId = "csv" }, ct);
+    decimal side = fee.CommissionPerSide + fee.ExchangeFeePerSide + fee.ClearingFeePerSide + fee.RoutingFeePerSide + fee.NfaFeePerSide + fee.OtherFeePerSide;
+    return Results.Ok(new { strategy = TradingBot.DevDashboard.Services.Research.OrderflowV2Service.Name, rulesDoc = TradingBot.DevDashboard.Services.Research.OrderflowV2Service.RulesDoc,
+        frozenAt = TradingBot.DevDashboard.Services.Research.OrderflowV2Service.FrozenAt, configs = TradingBot.DevDashboard.Services.Research.OrderflowV2Service.Configs,
+        exits = TradingBot.DevDashboard.Services.Research.OrderflowV2Service.AllExits.Where(x => x != TradingBot.Backtesting.Ohlc.V2Exit.Free)
+            .Select(x => new { id = x.ToString(), label = TradingBot.Backtesting.Ohlc.OrderflowV2Simulator.Label(x) }),
+        running = Ofv2(sp)?.Running ?? false,
+        instrument = instrument.Symbol, feePerSide = side, slippageTicks = fee.EstimatedSlippageTicks, feeIsExample = feeExample, tickSize = instrument.TickSize, pointValue = instrument.PointValue });
+});
+ofv2.MapPost("/run", async (TradingBot.DevDashboard.Services.Research.OfV2Request req, IServiceProvider sp, CancellationToken ct) =>
+{
+    if (Ofv2(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – V2-Lauf nicht verfügbar." });
+    if (req.SlippageTicks is < 0 or > 10) return Results.BadRequest(new { error = "Slippage 0–10 Ticks." });
+    try { var r = await svc.RunAsync(req, ct); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+ofv2.MapGet("/runs", (IServiceProvider sp) => Results.Ok(Ofv2(sp)?.List() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.OfV2RunSummary>()));
+ofv2.MapGet("/runs/{id}", (string id, IServiceProvider sp) => Ofv2(sp)?.Get(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
+ofv2.MapGet("/runs/{id}/trades", (string id, string config, IServiceProvider sp) =>
+    Ofv2(sp)?.Trades(id, config) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Trades nicht gefunden." }));
+ofv2.MapGet("/runs/{id}/journal", (string id, string config, string? kind, string? account, int? offset, int? limit, IServiceProvider sp) =>
+    Ofv2(sp)?.Journal(id, config, kind, account, offset ?? 0, limit ?? 200) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Journal nicht gefunden." }));
+ofv2.MapGet("/runs/{id}/replay", async (string id, string config, int signal, IServiceProvider sp, CancellationToken ct) =>
+    Ofv2(sp) is { } svc && await svc.Replay(id, config, signal, ct) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Signal nicht gefunden." }));
 // Datenbestand der Session-Tage (docs/SESSION_DATA_INVENTORY.md) – Zusammenfassung für „X von 448 Sessions auswertbar“.
 app.MapGet("/api/backtest/data-inventory", () =>
 {

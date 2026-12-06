@@ -6,6 +6,8 @@
 //   ?view=backtest[&data=sessions|mtf]
 //   ?view=results[&run=<id>|&srun=<id>|&mrun=<id>|&compare=<id,id>][&trade=<n>]
 //   ?view=replay[&day=YYYY-MM-DD][&sess=london|newyork|both][&chart=1m|5m|range][&srun=<id>|&run=<id>|&mrun=<id>][&trade=<n>]
+//   ?view=results&v2=<id>[&v2tab=…][&v2c=<config>][&v2acc=…][&v2k=…]   (Smart Orderflow V2)
+//   ?view=replay&v2=<id>&v2s=<signal>[&v2c=<config>]
 //   ?view=research[&run=<id>]
 
 export type MainView = "backtest" | "results" | "replay";
@@ -24,10 +26,12 @@ const KEEP: Record<View, string[]> = {
   backtest: ["data", "ms"],
   results: ["run", "srun", "mrun", "search", "compare", "trade", "cmp", "cand", "ofv", "var", "osess", "grp", "cid",
     "poi", "pvar", "pplan", "pmode", "psess", "psetup", "ppoi", "rid", "ids", "idsl", "nypoc", "ntab", "scalp", "stab", "svar", "splan", "sacc",
-    "spoi", "sptab", "sps", "spv", "spx", "spacc", "spk", "spc"],
+    "spoi", "sptab", "sps", "spv", "spx", "spacc", "spk", "spc",
+    "v2", "v2tab", "v2c", "v2acc", "v2k", "v2s"],
   replay: ["day", "sess", "chart", "srun", "run", "mrun", "trade", "parity", "pt", "startc", "scat", "sct", "setup", "sid", "sat", "back", "ofv", "var", "cid", "osess", "grp", "tv",
     "poi", "rid", "plan", "pvar", "pplan", "pmode", "psess", "psetup", "ppoi", "ids", "idsl", "nypoc", "ntab", "scalp", "stab", "svar", "splan", "sacc",
-    "spoi", "sptab", "sps", "spv", "spx", "spacc", "spk", "spc"],
+    "spoi", "sptab", "sps", "spv", "spx", "spacc", "spk", "spc",
+    "v2", "v2tab", "v2c", "v2acc", "v2k", "v2s"],
   research: ["run"],
 };
 
