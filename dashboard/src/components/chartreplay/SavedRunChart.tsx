@@ -10,10 +10,13 @@ import { backtestApi, type Candle, type LoadedDataInfo } from "@/lib/backtestApi
 import { backtestingApi, money, type ReportRun, type ReportSummary, type TradeRow } from "@/lib/backtestingApi";
 import { dayTrades, dayTradesAt, fillInBar, reachability, sessionRange, type SessionSpan, type StoredTrade } from "@/lib/chartReplay";
 import { deDay } from "@/lib/backtestingNav";
-import { RANGE_NOTE, Seg } from "./replayParts";
+import { RangeUnavailable, Seg } from "./replayParts";
+import { ReplayBar } from "./ReplayBar";
 
 
-const SPEEDS = [1, 2, 5, 10];
+/** OHLC-Bericht: nur fertige Kerzen, keine Einzeltrades – ein 4RxV-Verlauf ist daraus nicht bildbar. */
+const OHLC_RANGE_NOTE = "Dieser Bericht enthält nur fertige OHLC-Kerzen, keine Einzeltrades. 4RxV-Kerzen entstehen Trade für Trade – daraus wären sie erfunden.";
+const SPEEDS = [1, 2, 5, 10].map((v) => ({ value: v, label: `${v} K/s` }));
 /** Ein Journal-Trade öffnet so viele Kerzen VOR seiner Einstiegskerze. */
 const LEAD_BARS = 3;
 const fmtUtc = (ms: number) => new Date(ms).toISOString().replace("T", " ").replace(/\.000Z$/, "Z").replace(/Z$/, " UTC");
@@ -193,12 +196,13 @@ export function SavedRunChart({ runId, initialTrade, onSelectTrade, onBack }: {
                   options={[
                     { key: "1m", label: "1 Min", disabled: prov.timeframeMinutes !== 1, title: prov.timeframeMinutes !== 1 ? `Der Bericht enthält nur ${prov.timeframeMinutes}-Minuten-Kerzen – keine feinere Historie wird erfunden.` : undefined },
                     { key: "5m", label: prov.timeframeMinutes === 5 || prov.timeframeMinutes === 1 ? "5 Min" : `${prov.timeframeMinutes} Min`, disabled: prov.timeframeMinutes === 1 },
-                    { key: "range", label: "Range", disabled: true, title: RANGE_NOTE },
+                    { key: "range", label: "4RxV", disabled: true, title: OHLC_RANGE_NOTE },
                   ]} />
               ) : <span className="rounded-md border border-[var(--line-2)] px-2 py-1 text-[12px] text-[var(--fg-dim)]" data-testid="replay-chart-native">Tick-Bars des Laufs</span>}
             </span>
           )}
         </div>
+        {prov && tfMs ? <RangeUnavailable reason={OHLC_RANGE_NOTE} testid="replay-range-reason" /> : null}
         {runErr && <p className="text-xs text-[var(--red)]">{runErr}</p>}
         {run && (
           <details className="text-[11px]"><summary className="cursor-pointer select-none text-[var(--fg-faint)]">Datenquelle</summary>
@@ -260,20 +264,6 @@ export function SavedRunChart({ runId, initialTrade, onSelectTrade, onBack }: {
             <span className="text-[10px] text-[var(--fg-faint)]">{tradeDayKeys.length} Tage mit Trades</span>
           </div>
 
-          {view === "replay" && (
-            <div className="flex flex-wrap items-center gap-1.5 text-xs">
-              {playing
-                ? <button className="h-7 rounded-md bg-[var(--key)] px-2.5 font-semibold text-black" onClick={() => setPlaying(false)}>❚❚ Pause</button>
-                : <button className="h-7 rounded-md bg-[var(--key)] px-2.5 font-semibold text-black disabled:opacity-40" disabled={p >= n - 1} onClick={() => setPlaying(true)}>▶ Play</button>}
-              <button className="h-7 rounded border border-[var(--line-2)] px-2 text-[var(--fg)]" onClick={() => { setPlaying(false); setPos(0); }}>⏮ Tagesbeginn</button>
-              <button className="h-7 rounded border border-[var(--line-2)] px-2 text-[var(--fg)]" onClick={() => { setPlaying(false); setPos((x) => Math.max(0, x - 1)); }}>◀ 1 Kerze</button>
-              <button className="h-7 rounded border border-[var(--line-2)] px-2 text-[var(--fg)]" onClick={() => { setPlaying(false); setPos((x) => Math.min(n - 1, x + 1)); }}>1 Kerze ▶</button>
-              {SPEEDS.map((s) => <button key={s} onClick={() => setSpeed(s)} className={cn("h-7 rounded px-2", speed === s ? "bg-[var(--key)] font-semibold text-black" : "border border-[var(--line-2)] text-[var(--fg)]")}>{s} K/s</button>)}
-              <input type="range" min={0} max={Math.max(0, n - 1)} value={p} onChange={(e) => { setPlaying(false); setPos(Number(e.target.value)); }} className="min-w-[160px] flex-1" />
-              <span className="mono text-[11px] text-[var(--fg-dim)]">Kerze {n ? p + 1 : 0}/{n} · {dayCandles[p] ? fmtUtc(dayCandles[p].t) : "–"}</span>
-            </div>
-          )}
-
           <BacktestChart
             candles={view === "overview" ? dayCandles : replayCandles}
             trades={view === "overview" ? dayChart : replayTrades}
@@ -282,8 +272,17 @@ export function SavedRunChart({ runId, initialTrade, onSelectTrade, onBack }: {
             follow={view === "replay" ? 90 : null}
             onSelectTrade={(i) => selectTrade(i, true)}
             status={loading ? { kind: "loading", text: "Kerzen der Laufquelle werden geladen …" } : candleErr ? { kind: "error", text: candleErr } : !n && candles.length ? { kind: "empty", text: "Für diesen Tag keine Kerzen in der Laufquelle." } : null}
-            className="h-[420px]"
+            className={view === "replay" ? "h-[520px]" : "h-[420px]"}
           />
+          {view === "replay" && (
+            <ReplayBar unit="Kerze" playing={playing} atEnd={n > 0 && p >= n - 1}
+              onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
+              onStep={(d) => { setPlaying(false); setPos((x) => Math.max(0, Math.min(n - 1, x + d))); }}
+              speeds={SPEEDS} speed={speed} onSpeed={setSpeed} pos={p} max={Math.max(0, n - 1)} onSeek={(v) => { setPlaying(false); setPos(v); }}
+              time={dayCandles[p] ? fmtUtc(dayCandles[p].t) : "–"} posLabel={`Kerze ${n ? p + 1 : 0}/${n}`}
+              loading={loading ? "Kerzen der Laufquelle werden geladen … Das erste Öffnen eines großen Datensatzes dauert bis zu 2 Minuten, danach kommen sie sofort." : null}
+              blocked={candleErr ? `Kerzen der Laufquelle nicht ladbar: ${candleErr}` : !loading && !n && candles.length ? "Für diesen Tag keine Kerzen in der Laufquelle." : null} />
+          )}
 
           {sel && <TradeDetail t={sel} qty={qty} d={selDay} check={check} />}
         </section>

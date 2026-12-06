@@ -25,8 +25,42 @@ import { SavedRunChart } from "@/components/chartreplay/SavedRunChart";
 import { ServiceDown, isOffline } from "@/components/chartreplay/replayParts";
 import { SessionPlanTable, SessionRunReport } from "@/components/sessions/SessionsBacktest";
 import { Research } from "./Research";
-import { MTF_STRATEGY_ID, MtfReportPage, MtfReplayPage, MtfStart } from "@/components/mtf/MtfBacktest";
+import { MTF_STRATEGIES, MtfReportPage, MtfReplayPage, MtfStart } from "@/components/mtf/MtfBacktest";
+import { AtasParityReplay } from "@/components/mtf/AtasParityReplay";
+import { StartCReplay } from "@/components/mtf/StartCReplay";
+import { SetupObserverPage } from "@/components/mtf/MtfSetupReplay";
 import { mtfApi, type MtfRunIndexEntry } from "@/lib/mtfApi";
+import { ClassicOverview } from "@/components/results/ClassicOverview";
+import { SessionOverview } from "@/components/results/TickRunOverview";
+import { SearchReportPage } from "@/components/results/SearchReport";
+import { robustnessApi, type SearchRunSummary } from "@/lib/robustnessApi";
+import { OrderflowVariantReport, type OfReportState } from "@/components/results/OrderflowVariantReport";
+import { OFV_STRATEGY, OrderflowVariantStart } from "@/components/results/OrderflowVariantStart";
+import { CandleTradeReplay } from "@/components/chartreplay/CandleTradeReplay";
+import { ofvApi, type OfGroup, type OfRunSummary, type OfSession } from "@/lib/ofvApi";
+import { PoiMomentumReport, type PoiReportState } from "@/components/results/PoiMomentumReport";
+import { PoiTradeReplay } from "@/components/chartreplay/PoiTradeReplay";
+import { poiApi, type PoiMode, type PoiPlan, type PoiRunSummary, type PoiSession } from "@/lib/poiApi";
+import { NYPOC_STRATEGY, NyPocStart } from "@/components/results/NyPocStart";
+import { NYPOC_TABS, NyPocReport, type NyPocTab } from "@/components/results/NyPocReport";
+import { NyPocTradeReplay } from "@/components/chartreplay/NyPocTradeReplay";
+import { nypocApi, type NyPocRunSummary } from "@/lib/nypocApi";
+import { SCALP_TABS, ScalpReport, type ScalpState, type ScalpTab } from "@/components/results/ScalpReport";
+import { ScalpTradeReplay } from "@/components/chartreplay/ScalpTradeReplay";
+import { SP_KINDS, SP_TABS, SmartPoiReport, type SpKind, type SpState, type SpTab } from "@/components/results/SmartPoiReport";
+import { SmartPoiReplay } from "@/components/chartreplay/SmartPoiReplay";
+import { SP_EXITS, SP_STRATEGIES, smartPoiApi, type SpAccountKey, type SpExitId, type SpRunSummary } from "@/lib/smartPoiApi";
+import { SCALP_PLANS, scalpApi, type ScalpAccountKey, type ScalpPlanId, type ScalpRunSummary } from "@/lib/scalpApi";
+
+/** Zeitraum/Datenart eines Tick-Laufs aus seinem Datensatz-Etikett („Echte Tick-Sessions 2026-12-03–2026-12-03 · London · …“). */
+function mtfPeriod(label: string | null): { period: string; sessions: string; data: string } {
+  const l = label ?? "";
+  const m = l.match(/(\d{4}-\d{2}-\d{2})[–-](\d{4}-\d{2}-\d{2})/);
+  const period = m ? (m[1] === m[2] ? m[1] : `${m[1]} – ${m[2]}`) : l === "synthetic" ? "synthetisch" : l.startsWith("Paper") ? "Paper" : "Aufnahme";
+  const sessions = /London/.test(l) && /New ?York|NY/.test(l) ? "London + New York" : /London/.test(l) ? "London" : /New ?York|NY/.test(l) ? "New York" : "–";
+  const data = /Tick/.test(l) ? "echte Ticks" : l === "synthetic" ? "synthetisch" : l.startsWith("Paper") ? "Paper" : "Ticks";
+  return { period, sessions, data };
+}
 
 const isTerminal = (s: string) => s === "Completed" || s === "Failed" || s === "Cancelled";
 const LAST_REPLAY_KEY = "backtesting:lastReplay";
@@ -84,9 +118,17 @@ export function Backtesting({ defaultView = "backtest" }: { defaultView?: View }
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div key={active} className="fade-in p-4">
-          {view === "backtest" && (q.get("data") === "mtf"
-            ? <MtfStart onStarted={(id) => go("results", { mrun: id })} onLeave={() => patch({ data: null })} />
-            : <BacktestView sessions={q.get("data") === "sessions"} onSessions={(on) => patch({ data: on ? "sessions" : null })} onMtf={() => patch({ data: "mtf" })} />)}
+          {view === "backtest" && (q.get("data") === "ofv"
+            ? <OrderflowVariantStart onOpen={(id, s) => go("results", { ofv: id, osess: s })}
+                strategySelect={<Field label="Strategie"><Select value={OFV_STRATEGY.id} onChange={(v) => patch({ data: v === OFV_STRATEGY.id ? "ofv" : v === NYPOC_STRATEGY.id ? "nypoc" : null })} testid="bt-strategy"
+                  options={[{ value: OFV_STRATEGY.id, label: OFV_STRATEGY.label }, { value: NYPOC_STRATEGY.id, label: NYPOC_STRATEGY.label }, { value: "", label: "Andere Strategie …" }]} /></Field>} />
+            : q.get("data") === "nypoc"
+            ? <NyPocStart onOpen={(id) => go("results", { nypoc: id })}
+                strategySelect={<Field label="Strategie"><Select value={NYPOC_STRATEGY.id} onChange={(v) => patch({ data: v === NYPOC_STRATEGY.id ? "nypoc" : v === OFV_STRATEGY.id ? "ofv" : null })} testid="bt-strategy"
+                  options={[{ value: NYPOC_STRATEGY.id, label: NYPOC_STRATEGY.label }, { value: OFV_STRATEGY.id, label: OFV_STRATEGY.label }, { value: "", label: "Andere Strategie …" }]} /></Field>} />
+            : q.get("data") === "mtf"
+            ? <MtfStart initialStrategy={q.get("ms")} onStarted={(id) => go("results", { mrun: id })} onLeave={() => patch({ data: null, ms: null })} />
+            : <BacktestView sessions={q.get("data") === "sessions"} onSessions={(on) => patch({ data: on ? "sessions" : null })} onMtf={(id) => patch({ data: "mtf", ms: id ?? null })} onOfv={() => patch({ data: "ofv" })} onNyPoc={() => patch({ data: "nypoc" })} />)}
           {view === "results" && <ResultsView q={q} go={go} patch={patch} />}
           {view === "research" && (
             <div className="space-y-3">
@@ -120,6 +162,66 @@ function ReplayView({ q, patch }: { q: URLSearchParams; patch: Patch }) {
   const run = q.get("run"), srun = q.get("srun"), mrun = q.get("mrun");
   const tradeRaw = q.get("trade");
   const trade = tradeRaw != null && /^\d+$/.test(tradeRaw) ? Number(tradeRaw) : null;
+  const spoi = q.get("spoi"), sprid = q.get("rid"), spc = q.get("spc");
+  if (spoi && ((sprid && /^\d+$/.test(sprid)) || spc)) {
+    // Smart POI: Trade (rid) oder abgelehntes/verworfenes Signal (spc). „Zurück“ führt zum selben Bericht.
+    const backTo = () => { const p = new URLSearchParams(q); p.set("view", "results"); navigate(`/backtesting?${p}`); };
+    const sp = spParams(q);
+    return <SmartPoiReplay key={`${spoi}-${sp.strategy}-${sp.variant}-${sp.exit}-${sprid}-${spc}`} runId={spoi} strategy={sp.strategy} variant={sp.variant} exit={sp.exit}
+      rid={sprid && /^\d+$/.test(sprid) ? Number(sprid) : null} ckey={spc} onBack={backTo} onTrade={(r) => patch({ rid: String(r), spc: null })} />;
+  }
+  const scalp = q.get("scalp"), srid = q.get("rid");
+  if (scalp && srid && /^\d+$/.test(srid)) {
+    // Trade des MNQ Orderflow Scalpers: „Zurück“ führt zum selben Bericht (Tab, Variante, Plan).
+    const backTo = () => { const p = new URLSearchParams(q); p.set("view", "results"); navigate(`/backtesting?${p}`); };
+    const plan = (SCALP_PLANS.some((x) => x.id === q.get("splan")) ? q.get("splan") : "fixed") as ScalpPlanId;
+    return <ScalpTradeReplay key={`${scalp}-${q.get("svar")}-${plan}-${srid}`} runId={scalp} variant={q.get("svar") ?? "combo"} plan={plan} rid={Number(srid)} onBack={backTo} onTrade={(r) => patch({ rid: String(r) })} />;
+  }
+  const nypoc = q.get("nypoc"), nrid = q.get("rid");
+  if (nypoc && nrid && /^\d+$/.test(nrid)) {
+    // Trade von NY POC REACTION V1: „Zurück“ führt zum selben Bericht und Tab.
+    const backTo = () => { const p = new URLSearchParams(q); p.set("view", "results"); navigate(`/backtesting?${p}`); };
+    return <NyPocTradeReplay key={`${nypoc}-${nrid}`} runId={nypoc} rid={Number(nrid)} onBack={backTo} onTrade={(r) => patch({ rid: String(r) })} />;
+  }
+  const poi = q.get("poi"), prid = q.get("rid");
+  if (poi && prid && /^\d+$/.test(prid)) {
+    // Trade aus „Momentum am Preislevel“: Zone, VWAP, Einstieg, Initialstop und Stopänderungen auf einer Uhr; „Zurück“ stellt die Auswahl wieder her.
+    const backTo = () => { const p = new URLSearchParams(q); p.set("view", "results"); p.delete("plan"); navigate(`/backtesting?${p}`); };
+    const plan: PoiPlan = q.get("plan") === "fix2r" ? "fix2r" : "trailing";
+    return <PoiTradeReplay key={`${poi}-${prid}`} runId={poi} rid={Number(prid)} plan={plan} onPlan={(p) => patch({ plan: p })} onBack={backTo} />;
+  }
+  const ofv = q.get("ofv"), ocid = q.get("cid");
+  if (ofv && ocid && /^\d+$/.test(ocid)) {
+    // Trade eines Variantenlaufs (Orderflow am 1m-Schluss) in allen Charts; „Zurück“ stellt Variante, Session, Gruppe und Zeile wieder her.
+    const backTo = () => navigate(`/backtesting?${new URLSearchParams({ view: "results", ofv, var: q.get("back") ?? q.get("var") ?? "l5-preis", osess: q.get("osess") ?? "Beide",
+      ...(q.get("grp") ? { grp: q.get("grp")! } : {}), cid: ocid })}`);
+    return <CandleTradeReplay key={`${ofv}-${q.get("var")}-${ocid}`} runId={ofv} variant={q.get("var") ?? "l5-preis"} tradeVariant={q.get("tv")} cid={Number(ocid)} onBack={backTo} onJournal={backTo} />;
+  }
+  const startc = q.get("startc");
+  if (startc) {
+    // 4RxV-Start C: offene Kerze einmal aus ATAS, danach nur Rohtrades; Tick für Tick ATAS | Strategieeingang | Differenz (Diagnose, keine Orders).
+    const sct = q.get("sct");
+    return <StartCReplay capture={startc} at={q.get("scat") ?? "2026-11-27T14:47:30Z"} tick={sct && /^\d+$/.test(sct) ? Number(sct) : null}
+      onTick={(t) => patch({ sct: String(t) })} onBack={() => patch({ startc: null, scat: null, sct: null })} />;
+  }
+  const setup = q.get("setup");
+  if (setup != null) {
+    // Setup-Beobachter: gespeicherte Regel-Entscheidungen Tick für Tick (read-only, keine Orders, keine Fills).
+    const sid = q.get("sid");
+    return <SetupObserverPage runId={setup === "list" ? null : setup} sid={sid && /^\d+$/.test(sid) ? Number(sid) : null} at={q.get("sat")}
+      backLabel={q.get("back") ? "← Zum Ergebnis" : undefined} onPick={(kv) => patch(kv)} onBack={() => {
+        // Aus „Ergebnisse“ geöffnet: zurück zum Lauf und zur selben Kandidatenzeile; sonst zum freien Replay.
+        const from = q.get("back");
+        if (from) navigate(`/backtesting?${new URLSearchParams({ view: "results", mrun: from, ...(sid ? { cand: sid } : {}) })}`);
+        else patch({ setup: null, sid: null, sat: null });
+      }} />;
+  }
+  const parity = q.get("parity");
+  if (parity != null) {
+    // ATAS-Abgleich: „Das zeigte ATAS | Das erhielt die Strategie | Das ist die Abweichung“ (Diagnose, keine Orders).
+    return <AtasParityReplay reportId={parity === "list" ? null : parity} pick={q.get("pt")}
+      onReport={(id) => patch({ parity: id ?? "list", pt: null })} onPick={(p) => patch({ pt: p })} onBack={() => patch({ parity: null, pt: null })} />;
+  }
   if (mrun) {
     // Multi-Timeframe-Lauf: Trade-Rewind aus der gespeicherten Entscheidungsspur (Server wiederholt den Lauf, rechnet nichts neu).
     return <MtfReplayPage key={mrun} runId={mrun} trade={trade} onTrade={(t) => patch({ trade: String(t) })}
@@ -133,11 +235,17 @@ function ReplayView({ q, patch }: { q: URLSearchParams; patch: Patch }) {
   const sessRaw = q.get("sess") as SessionChoice | null;
   const chartRaw = q.get("chart") as ChartKind | null;
   return (
+    <div className="space-y-2">
+    <details className="group flex justify-end text-[12px]" data-testid="replay-diagnose">
+      <summary className="ml-auto w-fit cursor-pointer select-none list-none rounded-md border border-[var(--line-2)] px-3 py-1 text-[var(--fg-dim)] hover:text-[var(--fg)]">Weitere Ansichten ▾</summary>
+      <div className="mt-1 flex justify-end gap-2"><button onClick={() => patch({ setup: "list" })} className="h-8 rounded-md border border-[var(--cyan)] px-3 text-[12px] font-semibold text-[var(--cyan)]" data-testid="open-setup">Setup ansehen</button><button onClick={() => patch({ startc: "20261127-143929", scat: "2026-11-27T14:47:30Z", sct: "41164" })} className="h-8 rounded-md border border-[var(--line-2)] px-3 text-[12px] text-[var(--fg)]" data-testid="open-startc">4RxV-Start C (27.11. NY, Diagnose)</button><button onClick={() => patch({ parity: "list" })} className="h-8 rounded-md border border-[var(--line-2)] px-3 text-[12px] text-[var(--fg)]" data-testid="open-atas-parity">ATAS-Abgleich (Diagnose)</button></div>
+    </details>
     <SessionsReplay runId={srun} day={q.get("day")} trade={trade}
       sess={sessRaw && SESSION_CHOICES.includes(sessRaw) ? sessRaw : "both"}
       chart={chartRaw && CHART_KINDS.includes(chartRaw) ? chartRaw : "5m"}
       onParams={(kv) => patch(kv)}
       context={srun ? { onBack: () => navigate(reportLink("srun", srun, trade)) } : null} />
+    </div>
   );
 }
 
@@ -151,6 +259,70 @@ function ResultsView({ q, go, patch }: { q: URLSearchParams; go: (v: View, kv?: 
   const tradeRaw = q.get("trade");
   const trade = tradeRaw != null && /^\d+$/.test(tradeRaw) ? Number(tradeRaw) : null;
   const back = () => go("results");
+  const search = q.get("search");
+  if (search) return <SearchReportPage key={search} runId={search} onBack={back} />;
+  const spoi = q.get("spoi");
+  if (spoi) {
+    const st = spParams(q);
+    const toReplay = (s: string, v: string, x: string, kv: Record<string, string>) => {
+      const p = new URLSearchParams(q); p.set("view", "replay"); p.set("sps", s); p.set("spv", v); p.set("spx", x); p.delete("rid"); p.delete("spc");
+      for (const [k, val] of Object.entries(kv)) p.set(k, val);
+      navigate(`/backtesting?${p}`);
+    };
+    return <SmartPoiReport key={spoi} runId={spoi} state={st} onBack={back}
+      onState={(x) => patch({ ...(x.tab ? { sptab: x.tab === "overview" ? null : x.tab } : {}), ...(x.strategy ? { sps: x.strategy } : {}), ...(x.variant ? { spv: x.variant } : {}),
+        ...(x.exit ? { spx: x.exit } : {}), ...(x.account ? { spacc: x.account === "Beide" ? null : x.account } : {}), ...(x.kind ? { spk: x.kind === "all" ? null : x.kind } : {}), rid: null, spc: null })}
+      onTrade={(s, v, x, rid) => toReplay(s, v, x, { rid: String(rid) })} onCandidate={(s, v, x, key) => toReplay(s, v, x, { spc: key })} />;
+  }
+  const scalp = q.get("scalp");
+  if (scalp) {
+    const st: ScalpState = {
+      tab: (SCALP_TABS.some((t) => t.key === q.get("stab")) ? q.get("stab") : "compare") as ScalpTab, variant: q.get("svar") ?? "combo",
+      plan: (SCALP_PLANS.some((x) => x.id === q.get("splan")) ? q.get("splan") : "fixed") as ScalpPlanId,
+      account: (["Beide", "London", "NewYork"].includes(q.get("sacc") ?? "") ? q.get("sacc") : "Beide") as ScalpAccountKey,
+    };
+    return <ScalpReport key={scalp} runId={scalp} state={st} onBack={back}
+      onState={(x) => patch({ ...(x.tab ? { stab: x.tab === "compare" ? null : x.tab } : {}), ...(x.variant ? { svar: x.variant } : {}), ...(x.plan ? { splan: x.plan === "fixed" ? null : x.plan } : {}), ...(x.account ? { sacc: x.account === "Beide" ? null : x.account } : {}), rid: null })}
+      onReplay={(v, pl, rid) => { const p = new URLSearchParams(q); p.set("view", "replay"); p.set("svar", v); if (pl === "fixed") p.delete("splan"); else p.set("splan", pl); p.set("rid", String(rid)); navigate(`/backtesting?${p}`); }} />;
+  }
+  const nypoc = q.get("nypoc");
+  if (nypoc) {
+    const tab = (NYPOC_TABS.some((t) => t.key === q.get("ntab")) ? q.get("ntab") : "overview") as NyPocTab;
+    return <NyPocReport key={nypoc} runId={nypoc} tab={tab} onTab={(t) => patch({ ntab: t === "overview" ? null : t, rid: null })} onBack={back}
+      onOpenRun={(id) => go("results", { nypoc: id })}
+      onReplay={(rid) => { const p = new URLSearchParams(q); p.set("view", "replay"); p.set("rid", String(rid)); navigate(`/backtesting?${p}`); }} />;
+  }
+  const poi = q.get("poi");
+  if (poi) {
+    const pick = <T extends string>(v: string | null, ok: readonly T[], d: T) => (ok.includes(v as T) ? (v as T) : d);
+    const ids = (q.get("ids") ?? "").split(",").filter((x) => /^\d+$/.test(x)).map(Number);
+    const st: PoiReportState = {
+      variant: q.get("pvar") ?? "preis", plan: pick<PoiPlan>(q.get("pplan"), ["fix2r", "trailing"], "fix2r"), mode: pick<PoiMode>(q.get("pmode"), ["paarweise", "realistisch"], "paarweise"),
+      session: pick<PoiSession>(q.get("psess"), ["Beide", "London", "NewYork"], "Beide"), setup: pick(q.get("psetup"), ["alle", "A", "B"], "alle"), poi: q.get("ppoi") ?? "alle",
+      rid: /^\d+$/.test(q.get("rid") ?? "") ? Number(q.get("rid")) : null, ids: ids.length ? ids : null, idsLabel: q.get("idsl"),
+    };
+    const key: Record<keyof PoiReportState, string> = { variant: "pvar", plan: "pplan", mode: "pmode", session: "psess", setup: "psetup", poi: "ppoi", rid: "rid", ids: "ids", idsLabel: "idsl" };
+    return <PoiMomentumReport key={poi} runId={poi} state={st} onBack={back} onOpenRun={(id) => go("results", { poi: id })}
+      onState={(s) => patch(Object.fromEntries(Object.entries(s).map(([k, v]) => [key[k as keyof PoiReportState], v == null ? null : Array.isArray(v) ? v.join(",") : String(v)])))}
+      onReplay={(rid, plan) => {
+        captureReportScroll(`poi:${poi}`, rid);
+        const p = new URLSearchParams(q); p.set("view", "replay"); p.set("rid", String(rid)); p.set("plan", plan);
+        navigate(`/backtesting?${p}`);
+      }} />;
+  }
+  const ofv = q.get("ofv");
+  if (ofv) {
+    const st: OfReportState = { variant: q.get("var") ?? "l5-preis", session: (["London", "NewYork", "Beide"].includes(q.get("osess") ?? "") ? q.get("osess") : "Beide") as OfSession,
+      group: (["avoided", "missed", "unknown", "extra"].includes(q.get("grp") ?? "") ? q.get("grp") : null) as OfGroup | null, cid: /^\d+$/.test(q.get("cid") ?? "") ? Number(q.get("cid")) : null };
+    return <OrderflowVariantReport key={ofv} runId={ofv} state={st} onBack={back}
+      onState={(s) => patch({ ...(s.variant !== undefined ? { var: s.variant } : {}), ...(s.session !== undefined ? { osess: s.session } : {}),
+        ...(s.group !== undefined ? { grp: s.group } : {}), ...(s.cid !== undefined ? { cid: s.cid == null ? null : String(s.cid) } : {}) })}
+      onReplay={(variant, cid, tv) => {
+        // Zustand der Ergebnisseite (Variante, Session, Gruppe, gewählte Zeile) festhalten, dann das Replay öffnen.
+        captureReportScroll(`ofv:${ofv}`, cid);
+        navigate(`/backtesting?${new URLSearchParams({ view: "replay", ofv, var: variant, cid: String(cid), back: st.variant, osess: st.session, ...(st.group ? { grp: st.group } : {}), ...(tv ? { tv } : {}) })}`);
+      }} />;
+  }
   if (compare) return <CompareView ids={compare.split(",").filter(Boolean)} onIds={(ids) => patch({ compare: ids.join(",") || null })} onBack={back} />;
   if (run) return (
     <ReportPage key={run} runId={run} trade={trade} onBack={back}
@@ -162,18 +334,19 @@ function ResultsView({ q, go, patch }: { q: URLSearchParams; go: (v: View, kv?: 
       onReplay={(d, t) => { captureReportScroll(`srun:${srun}`, t ?? null); if (t != null) patch({ trade: String(t) }); navigate(replayLink("srun", srun, { trade: t ?? null, day: d ?? null })); }} />
   );
   if (mrun) return (
-    <MtfReportPage key={mrun} runId={mrun} trade={trade} onBack={back}
+    <MtfReportPage key={mrun} runId={mrun} trade={trade} cand={/^\d+$/.test(q.get("cand") ?? "") ? Number(q.get("cand")) : null} onBack={back} cmp={q.get("cmp")} onCompare={(a, b) => patch({ mrun: a, cmp: b, trade: null })}
+      onSetup={(id, kv) => navigate(`/backtesting?${new URLSearchParams({ view: "replay", setup: id, back: mrun, ...Object.fromEntries(Object.entries(kv).filter(([, v]) => v != null)) as Record<string, string> })}`)}
       onReplay={(t) => { patch({ trade: String(t) }); navigate(replayLink("mrun", mrun, { trade: t })); }} />
   );
   return (
-    <ResultsList onOpen={(r) => (r.kind === "session" ? go("results", { srun: r.id }) : r.kind === "mtf" ? go("results", { mrun: r.id }) : r.classic ? go("research", { run: r.id }) : go("results", { run: r.id }))}
+    <ResultsList onOpen={(r) => (r.kind === "spoi" ? go("results", { spoi: r.id }) : r.kind === "scalp" ? go("results", { scalp: r.id }) : r.kind === "nypoc" ? go("results", { nypoc: r.id }) : r.kind === "poi" ? go("results", { poi: r.id }) : r.kind === "ofv" ? go("results", { ofv: r.id }) : r.kind === "session" ? go("results", { srun: r.id }) : r.kind === "mtf" ? go("results", { mrun: r.id }) : r.kind === "search" ? go("results", { search: r.id }) : r.classic ? go("research", { run: r.id }) : go("results", { run: r.id }))}
       onCompare={(ids) => go("results", { compare: ids.join(",") })} />
   );
 }
 
 interface ResultRow {
-  kind: "report" | "session" | "mtf"; id: string; created: string; period: string; strategy: string; instrument: string; instrumentNote?: string | null;
-  sessions: string; net: number | null; status: string; classic: boolean; comparable: boolean; jobId?: string | null; steps?: string;
+  kind: "report" | "session" | "mtf" | "search" | "ofv" | "poi" | "nypoc" | "scalp" | "spoi"; id: string; created: string; period: string; strategy: string; instrument: string; instrumentNote?: string | null;
+  sessions: string; data: string; trades: number | null; net: number | null; netNote?: string; kindNote?: string; status: string; classic: boolean; comparable: boolean; jobId?: string | null; steps?: string;
 }
 
 function ResultsList({ onOpen, onCompare }: { onOpen: (r: ResultRow) => void; onCompare: (ids: string[]) => void }) {
@@ -182,6 +355,18 @@ function ResultsList({ onOpen, onCompare }: { onOpen: (r: ResultRow) => void; on
   const [sErr, setSErr] = useState<string | null>(null);
   const [mruns, setMruns] = useState<MtfRunIndexEntry[]>([]);
   useEffect(() => { mtfApi.runs().then(setMruns).catch(() => setMruns([])); }, []);
+  const [searches, setSearches] = useState<SearchRunSummary[]>([]);
+  useEffect(() => { robustnessApi.searchRuns().then(setSearches).catch(() => setSearches([])); }, []);
+  const [ofvs, setOfvs] = useState<OfRunSummary[]>([]);
+  useEffect(() => { ofvApi.runs().then(setOfvs).catch(() => setOfvs([])); }, []);
+  const [pois, setPois] = useState<PoiRunSummary[]>([]);
+  useEffect(() => { poiApi.runs().then(setPois).catch(() => setPois([])); }, []);
+  const [nypocs, setNypocs] = useState<NyPocRunSummary[]>([]);
+  useEffect(() => { nypocApi.runs().then(setNypocs).catch(() => setNypocs([])); }, []);
+  const [scalps, setScalps] = useState<ScalpRunSummary[]>([]);
+  useEffect(() => { scalpApi.runs().then(setScalps).catch(() => setScalps([])); }, []);
+  const [spois, setSpois] = useState<SpRunSummary[]>([]);
+  useEffect(() => { smartPoiApi.runs().then(setSpois).catch(() => setSpois([])); }, []);
   const [sel, setSel] = useState<string[]>([]);
   const [progress, setProgress] = useState<Record<string, number | null>>({});
   const loadSessions = useCallback(() => sessionsApi.runs().then((l) => { setSruns(l); setSErr(null); }).catch((e) => setSErr(String(e?.message ?? e))), []);
@@ -204,19 +389,58 @@ function ResultsList({ onOpen, onCompare }: { onOpen: (r: ResultRow) => void; on
     const out: ResultRow[] = [];
     for (const r of reports.list ?? []) out.push({
       kind: "report", id: r.runId, created: r.createdUtc, period: testedPeriod(r.fromUtc, r.toUtc, r.dataFrom, r.dataTo), strategy: r.strategyName,
-      instrument: r.symbol, instrumentNote: r.instrumentNote, sessions: "–", net: fig(r, "net"), status: r.status, classic: r.profile !== "full",
+      instrument: r.symbol, instrumentNote: r.instrumentNote, sessions: "–", data: r.profile === "full" ? "Bericht" : "Bericht (klassisch)", trades: fig(r, "trades"),
+      net: fig(r, "net"), status: r.status, classic: r.profile !== "full",
       comparable: r.profile === "full" && r.status === "Completed", jobId: r.jobId, steps: `${r.stepsDone}/${r.stepsTotal}`,
     });
     for (const s of sruns ?? []) out.push({
       kind: "session", id: s.runId, created: s.createdUtc, period: dePeriod(s.from, s.to), strategy: s.strategyName, instrument: s.symbol ?? "–",
-      sessions: s.sessions?.length ? s.sessions.join(" + ") : "London + New York", net: s.netPnL, status: s.status, classic: false, comparable: false,
+      sessions: s.sessions?.length ? s.sessions.join(" + ") : "London + New York", data: "Ticks (Aufnahmen)", trades: s.trades, net: s.netPnL, status: s.status, classic: false, comparable: false,
     });
     for (const m of mruns) out.push({
-      kind: "mtf", id: m.runId, created: m.createdUtc, period: m.dataset === "synthetic" ? "synthetisch" : "Aufnahme", strategy: `${m.strategy} · ${m.runKind}`,
-      instrument: "–", sessions: "Multi-Timeframe", net: m.status === "Completed" ? m.netPnL : null, status: m.status, classic: false, comparable: false,
+      kind: "mtf", id: m.runId, created: m.createdUtc, ...mtfPeriod(m.dataset), strategy: m.strategy, kindNote: m.runKind,
+      instrument: "–", trades: m.status === "Completed" ? m.trades : null, net: m.status === "Completed" ? m.netPnL : null, status: m.status, classic: false, comparable: false,
+    });
+    for (const x of searches) {
+      const days = Object.values(x.daysPerSessionPeriod).reduce((a, b) => a + b, 0);
+      out.push({
+        kind: "search", id: x.runId, created: x.createdUtc, period: `${(x.periods["Entwicklung"] ?? "").split(" – ")[0]} – ${(x.periods["Schluss"] ?? "").split(" – ")[1] ?? ""}`,
+        strategy: `Strategiesuche · ${x.configs} Konfigurationen`, instrument: "–", sessions: "London + New York", data: `1m-Kerzen · ${days} Session-Tage`,
+        trades: x.devTrades, net: null, netNote: x.favorite ? `Favorit ${x.favorite}` : "kein Favorit", status: "Completed", classic: false, comparable: false,
+      });
+    }
+    for (const o of ofvs) {
+      // Lauf auf anderem Datensatz (z. B. ungenutzte Tage): ohne Footprint, geprüft wird die 15-min-Preisregel.
+      const base = o.variants.find((v) => v.id === (o.dataSet ? "or15-preis" : "l5-preis"));
+      out.push({
+        kind: "ofv", id: o.runId, created: o.createdUtc, period: o.period ?? "02.01.2026 – 24.11.2026",
+        strategy: `Fehlausbruch – Orderflow am 1m-Schluss · ${o.variants.length} Varianten${o.dataSet ? ` · ${o.dataSet}` : ""}`,
+        instrument: "MNQ", sessions: "London + New York", data: o.dataSet ? `1m-Kerzen ohne Footprint · ${o.sessions} Session-Tage` : `1m-Kerzen + 1m-Footprint · ${o.sessions} Session-Tage`,
+        trades: base?.trades ?? null, net: base?.net ?? null, kindNote: "Variantenvergleich", netNote: o.dataSet ? "15-min-Range, nur Preis" : "Basis 5m-Level", status: "Completed", classic: false, comparable: false,
+      });
+    }
+    for (const p of pois) out.push({
+      kind: "poi", id: p.runId, created: p.createdUtc, period: p.period, strategy: "Momentum am Preislevel · POI-Katalog, Setup A/B, 5 Varianten, 2R | Trailing",
+      instrument: "MNQ", sessions: "London + New York", data: `1m-Kerzen + 1m-Footprint · ${p.sessions} Session-Tage`, trades: p.trades, net: p.net,
+      kindNote: "Variantenvergleich", netNote: "POI + Preisreaktion, 2R, max. 1 Position", status: "Completed", classic: false, comparable: false,
+    });
+    for (const n of nypocs) out.push({
+      kind: "nypoc", id: n.runId, created: n.createdUtc, period: n.period, strategy: `NY POC REACTION V1${n.risk ? " · Risiko-Szenario (Simulation)" : ""}`,
+      instrument: "MNQ", sessions: n.sessions === "Beide" ? "London + New York" : n.sessions === "NewYork" ? "New York" : n.sessions, data: "1m-Kerzen + 1m-Footprint",
+      trades: n.trades, net: n.net, kindNote: "eingefroren", netNote: n.risk ? "Szenario" : "1 MNQ, max. 1 Position", status: "Completed", classic: false, comparable: false,
+    });
+    for (const x of scalps) out.push({
+      kind: "scalp", id: x.runId, created: x.createdUtc, period: x.period, strategy: `MNQ Orderflow Scalper · ${x.variants} Varianten (S1–S6 + Kombi) · 5 Management-Pläne`,
+      instrument: "MNQ", sessions: "London + New York", data: "1m-Kerzen + 1m-Footprint · 448 Sessions", trades: x.comboTrades, net: x.comboNet,
+      kindNote: "Variantenvergleich", netNote: "Kombi-Scalper, 1,5 R, max. 1 Position", status: "Completed", classic: false, comparable: false,
+    });
+    for (const x of spois) out.push({
+      kind: "spoi", id: x.runId, created: x.createdUtc, period: x.period, strategy: `Smart POI Orderflow Scalper · 5 Strategien × 13 Varianten × 4 Ausstiege`,
+      instrument: "MNQ", sessions: "London + New York", data: "1m-Kerzen + 1m-Footprint · 448 Sessions", trades: x.candidates, net: x.bestNet,
+      kindNote: "Variantenvergleich", netNote: `beste Zelle ${x.best} · Trades = Basissignale`, status: "Completed", classic: false, comparable: false,
     });
     return out.sort((a, b) => b.created.localeCompare(a.created));
-  }, [reports.list, sruns, mruns]);
+  }, [reports.list, sruns, mruns, searches, ofvs, pois, nypocs, scalps, spois]);
 
   const offline = (!!reports.err && isOffline(reports.err)) && (!sErr || isOffline(sErr));
   if (offline) return <ServiceDown detail={reports.err ?? ""} onRetry={() => { reports.load(); loadSessions(); }} />;
@@ -241,7 +465,7 @@ function ResultsList({ onOpen, onCompare }: { onOpen: (r: ResultRow) => void; on
           <table className="w-full text-[12px]">
             <thead>
               <tr className="text-left text-[11px] text-[var(--fg-faint)]">
-                {["", "Datum", "Strategie", "Instrument", "Sessions", "Netto", "Status"].map((h, i) => <th key={i} className="px-3 py-2 font-normal">{h}</th>)}
+                {["", "Strategie", "Zeitraum", "Session", "Daten", "Trades", "Netto", "Status"].map((h, i) => <th key={i} className={cn("px-3 py-2 font-normal", (h === "Trades" || h === "Netto") && "text-right")}>{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -254,14 +478,15 @@ function ResultsList({ onOpen, onCompare }: { onOpen: (r: ResultRow) => void; on
                     <td className="w-8 px-3" onClick={(e) => e.stopPropagation()}>
                       {r.comparable && <input type="checkbox" aria-label={`${r.strategy} ${r.period} zum Vergleich auswählen`} checked={sel.includes(r.id)} onChange={(e) => toggle(r.id, e.target.checked)} />}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2">
-                      <div className="mono font-semibold text-[var(--fg)]">{r.period}</div>
-                      <div className="mono text-[10px] text-[var(--fg-faint)]" title={r.id}>erstellt {dt(r.created)}</div>
+                    <td className="px-3 py-2">
+                      <div className="font-medium text-[var(--fg)]">{r.strategy}</div>
+                      <div className="mono text-[10px] text-[var(--fg-dim)]" title={r.id}>{dt(r.created)} UTC{r.kindNote && <span> · {r.kindNote}</span>}{r.instrument !== "–" && <span className={r.instrumentNote ? "text-[var(--red)]" : undefined} title={r.instrumentNote ?? undefined}> · {r.instrument}{r.instrumentNote ? " ⚠" : ""}</span>}</div>
                     </td>
-                    <td className="px-3 text-[var(--fg)]">{r.strategy}{r.classic && <span className="ml-1 text-[11px] text-[var(--fg-faint)]">(klassisch)</span>}</td>
-                    <td className={cn("px-3", r.instrumentNote ? "font-medium text-[var(--red)]" : "text-[var(--fg)]")} title={r.instrumentNote ?? undefined}>{r.instrument}{r.instrumentNote ? " ⚠" : ""}</td>
+                    <td className="mono whitespace-nowrap px-3 text-[var(--fg)]">{r.period}</td>
                     <td className="whitespace-nowrap px-3 text-[var(--fg)]">{r.sessions}</td>
-                    <td className={cn("mono px-3", r.net == null ? "text-[var(--fg-faint)]" : r.net >= 0 ? "text-[var(--key)]" : "text-[var(--red)]")}>{money(r.net)}</td>
+                    <td className="whitespace-nowrap px-3 text-[var(--fg)]">{r.data}</td>
+                    <td className="mono px-3 text-right text-[var(--fg)]">{r.trades == null ? "–" : num(r.trades, 0)}</td>
+                    <td className={cn("mono whitespace-nowrap px-3 text-right", r.net == null ? "text-[var(--fg-dim)]" : r.net >= 0 ? "text-[var(--key)]" : "text-[var(--red)]")}>{r.net == null ? (r.netNote ?? "–") : money(r.net)}</td>
                     <td className="px-3" onClick={(e) => live && e.stopPropagation()}>
                       {live ? (
                         <div className="flex items-center gap-2">
@@ -347,7 +572,9 @@ function ReportPage({ runId, trade, onBack, onReplay, onHoldout }: {
           </div>
         </div>
       </details>
-      <ReportView run={run} selectedTrade={trade} onOpenHoldout={onHoldout} onOpenChart={(t) => onReplay(t)} uiKey={`run:${run.runId}`}
+      {!live && run.report && <ClassicOverview run={run} onHoldout={onHoldout} />}
+      {!live && run.report && <h3 className="pt-2 text-[15px] font-semibold text-[var(--fg)]">Vollständiger Bericht</h3>}
+      <ReportView run={run} selectedTrade={trade} onOpenHoldout={onHoldout} onOpenChart={(t) => onReplay(t)} uiKey={`run:${run.runId}`} headTiles={live || !run.report}
         head={{ strategy: name, instrument: symbol, period: testedPeriod(cfg?.fromUtc, cfg?.toUtc, run.dataFrom ?? prov?.dataFrom, run.dataTo ?? prov?.dataTo) }} />
     </section>
   );
@@ -376,6 +603,7 @@ function SessionReportPage({ runId, trade, onBack, onReplay }: {
         <StatusChip status={run.status} />
         {run.trades.length > 0 && <button onClick={() => onReplay()} data-testid="open-trades-chart" className="h-8 rounded-md bg-grad-brand px-3 text-[12px] font-semibold text-[var(--bg)]">Im Replay ansehen</button>}
       </BackBar>
+      <SessionOverview run={run} />
       <SessionRunReport run={run} selectedTrade={trade} onOpenChart={(d, t) => onReplay(d, t)} uiKey={`srun:${run.runId}`} />
     </section>
   );
@@ -416,7 +644,7 @@ function toRequest(f: Form): BacktestingStartRequest {
 /** Einstellungen des London+New-York-Laufs (bestehende Tick-Engine, DeltaFlow) – nur was dieser Lauf tatsächlich unterstützt. */
 interface SessionForm { from: string; to: string; tpb: number; thr: number; bal: number; mdl: string; closeOut: number; fees: boolean; }
 
-function BacktestView({ sessions, onSessions, onMtf }: { sessions: boolean; onSessions: (on: boolean) => void; onMtf: () => void }) {
+function BacktestView({ sessions, onSessions, onMtf, onOfv, onNyPoc }: { sessions: boolean; onSessions: (on: boolean) => void; onMtf: (id?: string) => void; onOfv: () => void; onNyPoc: () => void }) {
   const navigate = useNavigate();
   const [strategies, setStrategies] = useState<StrategyDef[]>([]);
   const [sources, setSources] = useState<DataSourceDef[]>([]);
@@ -505,7 +733,9 @@ function BacktestView({ sessions, onSessions, onMtf }: { sessions: boolean; onSe
   const freshPreview = previewKey === requestKey ? preview : null;
 
   function chooseStrategy(id: string) {
-    if (id === MTF_STRATEGY_ID) { onMtf(); return; }
+    if (id === OFV_STRATEGY.id) { onOfv(); return; }
+    if (id === NYPOC_STRATEGY.id) { onNyPoc(); return; }
+    if (MTF_STRATEGIES.some((s) => s.id === id)) { onMtf(id); return; }
     const s = strategies.find((x) => x.id === id);
     setForm((f) => ({ ...f, strategy: id, params: Object.fromEntries((s?.params ?? []).map((p) => [p.key, p.default])) }));
     if (sessions && !supportsSessions(id)) onSessions(false);
@@ -566,7 +796,7 @@ function BacktestView({ sessions, onSessions, onMtf }: { sessions: boolean; onSe
       )}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
         <section aria-label="Neuer Backtest" className="self-start rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 space-y-2.5">
-          <Field label="Strategie"><Select value={form.strategy} onChange={chooseStrategy} options={[...strategies.map((s) => ({ value: s.id, label: s.name })), { value: MTF_STRATEGY_ID, label: "MTF-Funktionstest (5m · 1m · Range-Modell, technisch)" }]} testid="bt-strategy" /></Field>
+          <Field label="Strategie"><Select value={form.strategy} onChange={chooseStrategy} options={[{ value: NYPOC_STRATEGY.id, label: NYPOC_STRATEGY.label }, { value: OFV_STRATEGY.id, label: OFV_STRATEGY.label }, ...strategies.map((s) => ({ value: s.id, label: s.name })), ...MTF_STRATEGIES.map((s) => ({ value: s.id, label: s.label }))]} testid="bt-strategy" /></Field>
           <Field label="Daten"><Select value={sessionMode ? SESSIONS_SOURCE : form.dataSourceId} onChange={chooseSource} options={sourceOptions} testid="bt-data" /></Field>
 
           {sessionMode ? (
@@ -586,7 +816,7 @@ function BacktestView({ sessions, onSessions, onMtf }: { sessions: boolean; onSe
                 <Field label="Ticks je Bar"><Input type="number" value={String(sf.tpb)} onChange={(v) => setS("tpb", Number(v) || 0)} /></Field>
                 <Field label="Delta-Schwelle"><Input type="number" value={String(sf.thr)} onChange={(v) => setS("thr", Number(v) || 0)} /></Field>
               </div>
-              <button onClick={() => setAdvanced((a) => !a)} aria-expanded={advanced} className="text-[12px] text-[var(--key)]">{advanced ? "▾ Erweitert" : "▸ Erweitert"}</button>
+              <button onClick={() => setAdvanced((a) => !a)} aria-expanded={advanced} className="text-[12px] text-[var(--key)]">{advanced ? "▾ Einstellungen" : "▸ Einstellungen"}</button>
               {advanced && (
                 <div className="grid gap-2 border-t border-[var(--line)] pt-2 sm:grid-cols-2">
                   <Field label="Startkapital"><Input type="number" value={String(sf.bal)} onChange={(v) => setS("bal", Number(v) || 0)} /></Field>
@@ -644,7 +874,8 @@ function BacktestView({ sessions, onSessions, onMtf }: { sessions: boolean; onSe
                   </div>
                 </div>
               )}
-              <button onClick={() => setAdvanced((a) => !a)} aria-expanded={advanced} className="text-[12px] text-[var(--key)]">{advanced ? "▾ Erweitert" : "▸ Erweitert"}</button>
+              <RunBasis kind={isTickStrategy ? "Ticks" : `Kerzen (${form.timeframeMinutes} Min.)`} costs={freshPreview?.costs ?? null} detail={freshPreview?.ok ? freshPreview.signalData : null} />
+              <button onClick={() => setAdvanced((a) => !a)} aria-expanded={advanced} className="text-[12px] text-[var(--key)]">{advanced ? "▾ Einstellungen" : "▸ Einstellungen"}</button>
               {advanced && (
                 <div className="grid gap-2 sm:grid-cols-3 border-t border-[var(--line)] pt-2">
                   <Field label="Kontrakte"><Input type="number" value={String(form.quantity)} onChange={(v) => set("quantity", parseInt(v, 10) || 1)} /></Field>
@@ -679,6 +910,18 @@ function BacktestView({ sessions, onSessions, onMtf }: { sessions: boolean; onSe
           ? <SessionStartCard plan={plan} planErr={planErr} closeOut={sf.closeOut} />
           : <StartDecisionCard preview={freshPreview} previewing={previewing || (preview != null && freshPreview == null)} decision={decision} strategy={strategy} form={form} />}
       </div>
+    </div>
+  );
+}
+
+/** Worauf der Lauf rechnet und mit welchen Kosten (aus dem Gebührenprofil in config/, nichts hier festgelegt). */
+function RunBasis({ kind, costs, detail }: { kind: string; costs: BacktestingPreview["costs"]; detail?: string | null }) {
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-md border border-[var(--line)] bg-[var(--bg-2)] px-3 py-2 text-[12px]" data-testid="run-basis">
+      <span><span className="text-[var(--fg-dim)]">Rechnet auf </span><b className="text-[var(--fg)]">{kind}</b>{detail ? <span className="text-[var(--fg-dim)]"> · {detail}</span> : null}</span>
+      <span><span className="text-[var(--fg-dim)]">Kosten </span>{costs
+        ? <b className="text-[var(--fg)]">{costs.applyFees ? `${money(costs.feePerSide)} ${costs.currency} je Seite` : "ohne Gebühren"} · {num(costs.slippageTicks, 2)} Tick Slippage{costs.feeIsExample ? " (Beispielwert)" : ""}</b>
+        : <span className="text-[var(--fg-dim)]">werden mit der Vorschau geladen …</span>}</span>
     </div>
   );
 }
@@ -973,4 +1216,17 @@ function Select({ value, onChange, options, testid }: { value: string; onChange:
       {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
     </select>
   );
+}
+
+/** Smart-POI-Zustand aus der URL (ungültige Werte → Standard). */
+function spParams(q: URLSearchParams): SpState {
+  const pick = <T extends string>(v: string | null, ok: readonly string[], d: T) => (v && ok.includes(v) ? v : d) as T;
+  return {
+    tab: pick<SpTab>(q.get("sptab"), SP_TABS.map((t) => t.key), "overview"),
+    strategy: pick(q.get("sps"), SP_STRATEGIES, "A"),
+    variant: pick(q.get("spv"), ["basis", "voll", "komplett", "score3", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9"], "basis"),
+    exit: pick<SpExitId>(q.get("spx"), SP_EXITS, "A"),
+    account: pick<SpAccountKey>(q.get("spacc"), ["Beide", "London", "NewYork"], "Beide"),
+    kind: pick<SpKind>(q.get("spk"), SP_KINDS.map((k) => k.key), "all"),
+  };
 }

@@ -32,6 +32,40 @@ export interface LiveSnapshot {
 }
 export interface LiveStateResponse { listener: { port: number; error: string | null }; state: LiveSnapshot; }
 
+// Indikatorabgleich: zweite ATAS-Instanz ↔ eigene Rechnung
+export interface TwinSetting { key: string; wanted: string; effective: string; matches: boolean; }
+export interface TwinInstance { id: string; indicator: string; source: string; settings: TwinSetting[]; failed: string[]; classification: string; dashboardMethod: string; }
+export interface TwinSeriesValue { index: number; series: string; kind: string; value: number | null; }
+export interface TwinCompareRow {
+  inst: string; bar: number; seq: number; tStart: string; tLast: string; closed: boolean; newSession: boolean; history: boolean;
+  atas: number | null; dashboard: number | null; difference: number | null; basis: string; atasSeries: TwinSeriesValue[];
+}
+export interface TwinCheckpoint { label: string; takenUtc: string; lastMarketTime: string | null; lastSeq: number; segment: number; latest: TwinCompareRow[]; originalReading: string | null; originalReadingNote: string; }
+// Mehrere Charts gleichzeitig (Bridge 3)
+export interface ChartSourceInfo {
+  sourceId: number; sourceKind: string | null; sessionId: string | null; chartKey: string | null; instrument: string | null; chartType: string | null; timeFrame: string | null; bridge: string | null;
+  connected: boolean; isMarketSource: boolean; connectedUtc: string | null; disconnectedUtc: string | null; disconnectReason: string | null; lines: number; lastSeq: number;
+  seqMissing: number; parseErrors: number; duplicateMarketLines: number; marketLinesUsed: number; lastKnownMarketTime: string | null; bars: number; valueMessages: number; hasInventory: boolean;
+}
+export interface ChartBarState {
+  bar: number; seq: number; tStart: string; tLast: string; tm: string; closed: boolean; history: boolean; newSession: boolean; open: number | null; high: number | null; low: number | null;
+  close: number | null; volume: number | null; delta: number | null; maxDelta: number | null; minDelta: number | null; bid: number | null; ask: number | null; ticks: number | null;
+  candleVwap: number | null; footprintLevels: number; footprint: LiveFootprintLevel[];
+}
+export type SeriesVal = number | [number, number, number, number] | { u: number; l: number } | null;
+// Bridge 3: v = Datenreihen der Originalinstanz (Array). Bridge 4: k = Zugriffsart („Original“ | „zweite Instanz“ | „Nachbau“), v = benannte Werte.
+export interface ChartInstanceValues { id: string; p?: number; k?: string; label?: string; charts?: string; failed?: number; v: SeriesVal[] | Record<string, unknown> | null; probe?: Record<string, unknown>; markers?: Record<string, unknown>; }
+export interface ChartValuesState { bar: number; seq: number; tStart: string; tLast: string; tm: string; closed: boolean; history: boolean; instances: ChartInstanceValues[]; }
+export interface InventoryIndicator { id: string; type: string; label: string; self: boolean; settings: Record<string, string>; series: { i: number; name: string; kind: string; visible: boolean }[]; probes: string[]; }
+export interface ChartInventory { chartKey: string; access?: string; error?: string; panels: { i: number; id: string; isChart: boolean; visible: boolean; objects: string[]; indicators: InventoryIndicator[] }[]; }
+export interface MarkerSighting { instance: string; field: string; markerBar: number; firstSeq: number; firstTm: string; currentBarAtFirstSight: number; afterItsBar: boolean; firstValue: string; lastValue: string; changes: number; }
+export interface ChartAtTime { source: ChartSourceInfo; inventory: ChartInventory | null; bar: ChartBarState | null; values: ChartValuesState | null; markers: MarkerSighting[]; twins: TwinCompareReport; note: string; }
+export interface ChartsSnapshot { at: string; atBasis: string; charts: ChartAtTime[]; notes: string[]; }
+export interface ChartBarRef { bar: number; tStart: string; tLast: string; closed: boolean; delta: number | null; volume: number | null; }
+export interface ChartBarDetail { source: ChartSourceInfo; at: string; bar: ChartBarState | null; values: ChartValuesState | null; note: string; }
+
+export interface TwinCompareReport { segment: number; chart: string; instances: TwinInstance[]; rows: TwinCompareRow[]; firstDeviations: TwinCompareRow[]; checkpoints: TwinCheckpoint[]; notes: string[]; }
+
 export interface RecordingProvenance {
   recordingId: string; auditFound: boolean; auditFile: string | null; replayType: string | null; replayTypeEvidence: string | null; banner: string;
   streams: Record<string, string>; evidence: Record<string, string>; tradesLabel: string | null; notes: string[];
@@ -48,6 +82,16 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
 export const marketdataApi = {
   liveState: (signal?: AbortSignal) => getJson<LiveStateResponse>(`${BASE}/live/state?trades=60&tape=40&candles=90`, signal),
   liveCompare: (signal?: AbortSignal) => getJson<LiveComparison[]>(`${BASE}/live/compare`, signal),
+  chartBars: (source: number, n = 60, signal?: AbortSignal) => getJson<ChartBarRef[]>(`${BASE}/live/charts/${source}/bars?n=${n}`, signal),
+  chartBar: (source: number, bar: number, at: string | null, signal?: AbortSignal) =>
+    getJson<ChartBarDetail>(`${BASE}/live/charts/${source}/bars/${bar}${at ? `?at=${encodeURIComponent(at)}` : ""}`, signal),
+  chartsSnapshot: (at: string | null, signal?: AbortSignal) => getJson<ChartsSnapshot>(`${BASE}/live/charts/snapshot${at ? `?at=${encodeURIComponent(at)}` : ""}`, signal),
+  indicatorCompare: (rows = 400, signal?: AbortSignal) => getJson<TwinCompareReport>(`${BASE}/live/indicator-compare?rows=${rows}`, signal),
+  indicatorCheckpoint: async (label: string, originalReading: string | null) => {
+    const r = await fetch(`${BASE}/live/indicator-checkpoint`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label, originalReading }) });
+    if (!r.ok) throw new Error(`Abgleichpunkt -> HTTP ${r.status}`);
+    return (await r.json()) as TwinCheckpoint;
+  },
   provenance: (recordingId: string, signal?: AbortSignal) => getJson<RecordingProvenance>(`${BASE}/recordings/${encodeURIComponent(recordingId)}/provenance`, signal),
 };
 

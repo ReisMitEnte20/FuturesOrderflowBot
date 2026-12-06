@@ -215,3 +215,11 @@ input, select, textarea { accent-color: var(--key) }
   .report-fade, .mtf-fade { animation: none; }
   .mtf-row { transition: none; }
 }
+
+/* NY POC V1: Balken wachsen beim Öffnen, Kacheln blenden ein – bei reduzierter Bewegung aus. */
+@keyframes nyp-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.nyp-bar { transform-origin: left center; animation: nyp-grow 520ms cubic-bezier(.2,.7,.2,1) both; }
+.nyp-tile, .nyp-cell { animation: bt-fade-in 240ms ease-out both; }
+.nyp-cell { transition: transform 120ms ease-out; }
+.nyp-cell:hover { transform: translateY(-1px); }
+@media (prefers-reduced-motion: reduce) { .nyp-bar, .nyp-tile, .nyp-cell { animation: none; transition: none; } }

@@ -2,58 +2,58 @@
 // wiederholt den Lauf ab Sessionbeginn – Indikatoren haben am Fensterbeginn ihren damaligen Zustand). Standard: Pause 60 s
 // vor dem Signal. Die Geschwindigkeit ändert nur die Darstellung; jede Anzeige stammt aus dem aufgezeichneten Zustand bei
 // der Cursor-Position – beim Zurückspulen verschwinden spätere Marker, Ergebnisse und Informationen wieder.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { TickReplayChart, type ReplayMarker, type ReplaySlot } from "@/components/research/TickReplayChart";
+import { ReplayBar, TICK_SPEEDS } from "@/components/chartreplay/ReplayBar";
+import { useReplayPlayer } from "@/components/chartreplay/useReplayPlayer";
+import { indexOfEvent, marketTime } from "@/lib/replayClock";
+import { RangeUnavailable } from "@/components/chartreplay/replayParts";
 import { mtfApi, visibleBars, stateAt, knownAt, type MtfReplayWindow, type MtfRunResult, type ViewKey, type DecisionTrace } from "@/lib/mtfApi";
 
 const btn = "h-[28px] rounded-md border border-[var(--line-2)] px-2.5 text-xs text-[var(--fg)] disabled:opacity-40";
 const btnOn = "h-[28px] rounded-md bg-[var(--key)] px-2.5 text-xs font-semibold text-black disabled:opacity-40";
-const SPEEDS = [1, 5, 25, 100];
 const n = (v: number | null | undefined, d = 2) => (v == null ? "–" : Number(v).toLocaleString("de-DE", { maximumFractionDigits: d }));
 
 export function MtfTradeReplay({ run, trade, onClose, onTrade }: { run: MtfRunResult; trade: number; onClose: () => void; onTrade: (t: number) => void }) {
   const [preroll, setPreroll] = useState(60);
   const [w, setW] = useState<MtfReplayWindow | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [cursor, setCursor] = useState(0);
-  // Range-Modell nur bei synthetischen Funktionstests zeigen; auf Aufnahmen bleibt Range gesperrt (nicht gegen ATAS-4RxV geprüft).
-  const rangeAllowed = run.request?.dataset === "synthetic";
+  // 4RxV (RangeXvBarBuilder, gegen native ATAS-Bars geprüft) braucht echte Einzeltrades: aus 1m-Kerzen generierte Ticks haben
+  // keine echte Reihenfolge innerhalb der Minute – dort bleibt 4RxV aus, mit Grund (kein stiller grauer Knopf).
+  const segs = run.dataCheck?.segments ?? [];
+  const realTicks = segs.length > 0 && segs.every((s) => s.origin === "Echte Einzeltrades belegt");
+  const rangeAllowed = run.request?.dataset === "synthetic" || realTicks;
+  const rangeReason = rangeAllowed ? null : segs.some((s) => s.origin === "Generierte Replay-Ticks")
+    ? "Dieser Lauf beruht auf aus 1m-Kerzen generierten Ticks – die Reihenfolge innerhalb der Minute ist erfunden, ein 4RxV-Verlauf wäre nicht echt."
+    : "Die Herkunft der Ticks dieses Laufs ist nicht als echte Einzeltrades belegt.";
   const [view, setView] = useState<ViewKey>(rangeAllowed ? "rangeXV" : "1m");
-  const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(5);
   const t = run.trades[trade];
 
   useEffect(() => {
     const ac = new AbortController();
-    setW(null); setErr(null); setPlaying(false);
-    mtfApi.replay(run.runId, trade, preroll, 30, ac.signal).then((x) => { setW(x); setCursor(x.fromEvent); }).catch((e) => !ac.signal.aborted && setErr(String(e?.message ?? e)));
+    setW(null); setErr(null);
+    mtfApi.replay(run.runId, trade, preroll, 30, ac.signal).then(setW).catch((e) => !ac.signal.aborted && setErr(String(e?.message ?? e)));
     return () => ac.abort();
   }, [run.runId, trade, preroll]);
 
-  // Abspielen: Marktzeit läuft speed-fach; der Cursor springt auf das letzte Ereignis bis zu dieser Marktzeit.
-  const idxOf = useMemo(() => new Map((w?.events ?? []).map((e, i) => [e[0], i])), [w]);
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
-  useEffect(() => {
-    if (!playing || !w) return;
-    timer.current = setInterval(() => {
-      setCursor((c) => {
-        const i = idxOf.get(c) ?? 0;
-        const tNow = Date.parse(w.events[i][1]) + 100 * speed;
-        let j = i;
-        while (j + 1 < w.events.length && Date.parse(w.events[j + 1][1]) <= tNow) j++;
-        if (j === i && i + 1 < w.events.length && Date.parse(w.events[i + 1][1]) - Date.parse(w.events[i][1]) > 100 * speed) return c;
-        if (j >= w.events.length - 1) setPlaying(false);
-        return w.events[Math.max(j, i)][0];
-      });
-    }, 100);
-    return () => { if (timer.current) clearInterval(timer.current); };
-  }, [playing, speed, w, idxOf]);
+  // Eine Einheit = ein Trade (Rohereignis); Uhr und Cursor aus EINEM aufsummierenden Player (lib/replayClock).
+  const ids = useMemo(() => (w?.events ?? []).map((e) => e[0]), [w]);
+  const times = useMemo(() => (w ? w.events.map((e) => Date.parse(e[1])) : null), [w]);
+  const player = useReplayPlayer(times, 0, 1);
+  const idxOf = useMemo(() => new Map(ids.map((e, i) => [e, i])), [ids]);
+  const seekEvent = (e: number) => player.seek(indexOfEvent(ids, e));
 
   if (err) return <div className="p-4 text-xs text-[var(--red)]" data-testid="mtf-replay-error">Trade nachspielen nicht möglich: {err} <button className={btn} onClick={onClose}>zurück</button></div>;
-  if (!w) return <div className="p-4 text-xs text-[var(--fg-dim)]" data-testid="mtf-replay-loading">Lauf wird ab Sessionbeginn deterministisch wiederholt, damit VWAP, CVD, Profile und Strategie am Fensterbeginn ihren damaligen Zustand haben …</div>;
-
-  const step = (d: number) => { const i = idxOf.get(cursor) ?? 0; const j = Math.min(w.events.length - 1, Math.max(0, i + d)); setCursor(w.events[j][0]); };
-  const nextTradeTick = () => { const i = idxOf.get(cursor) ?? 0; for (let j = i + 1; j < w.events.length; j++) if (w.events[j][3] > 0) { setCursor(w.events[j][0]); return; } };
+  if (!w) return (
+    <div className="space-y-2 p-4">
+      <div className="flex h-[440px] items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--panel)] text-[13px] text-[var(--cyan)]" data-testid="mtf-replay-loading" role="status">
+        <span className="animate-pulse">Lauf wird bis zu diesem Trade wiederholt …</span>
+      </div>
+      <ReplayBar unit="Trade" playing={false} atEnd={false} onPlay={() => {}} onPause={() => {}} onStep={() => {}} speeds={TICK_SPEEDS} speed={1} onSpeed={() => {}}
+        pos={0} max={0} onSeek={() => {}} time="–" loading="Daten werden geladen – die Steuerung ist danach sofort bereit." />
+    </div>
+  );
+  const cursor = w.events[player.idx]?.[0] ?? w.fromEvent;
   const ev = w.events[idxOf.get(cursor) ?? 0];
   const st = stateAt(w, cursor);
   const bars = visibleBars(w, view, cursor);
@@ -77,7 +77,7 @@ export function MtfTradeReplay({ run, trade, onClose, onTrade }: { run: MtfRunRe
   const jumps: [string, number | null][] = [["Vorlauf", w.fromEvent], ["Signal", t.signalEvent], ["Einstieg", t.entryFillEvent], ["Ausstieg", t.exitFillEvent]];
 
   return (
-    <div className="mtf-fade space-y-2 p-4" data-testid="mtf-replay" data-cursor={cursor} data-view={view}
+    <div className="mtf-fade space-y-2 p-4" data-testid="mtf-replay" data-cursor={cursor} data-clock={player.clock} data-view={view}
       data-state={JSON.stringify({ cursor, phase, markers: markers.map((m) => m.kind), bars: bars.length, open: bars[bars.length - 1]?.status, decisions: tracesKnown.length, fills: fills.length, reproduced: w.reproduced })}>
       <section className="rounded-lg border border-[var(--cyan)] bg-[var(--panel)] p-3 space-y-2">
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
@@ -89,29 +89,27 @@ export function MtfTradeReplay({ run, trade, onClose, onTrade }: { run: MtfRunRe
             <button className={btn} disabled={trade <= 0} onClick={() => onTrade(trade - 1)}>‹ Trade</button><button className={btn} disabled={trade >= run.trades.length - 1} onClick={() => onTrade(trade + 1)}>Trade ›</button></span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          {playing ? <button className={btnOn} onClick={() => setPlaying(false)} data-testid="mtf-pause">❚❚ Pause</button> : <button className={btnOn} onClick={() => setPlaying(true)} data-testid="mtf-play">▶ Play</button>}
-          <button className={btn} onClick={() => step(-1)} data-testid="mtf-back">‹ 1 Ereignis</button>
-          <button className={btn} onClick={() => step(1)} data-testid="mtf-step">1 Ereignis ›</button>
-          <button className={btn} onClick={nextTradeTick} title="Nächstes Ereignis mit gehandeltem Volumen (in diesem Datensatz sind alle Ereignisse Trades)">1 Trade-Tick ›</button>
-          {SPEEDS.map((s) => <button key={s} className={speed === s ? btnOn : btn} onClick={() => setSpeed(s)}>{s}×</button>)}
-          <span className="mx-1 h-4 w-px bg-[var(--line-2)]" />
-          {jumps.map(([l, e]) => <button key={l} className={btn} disabled={e == null} onClick={() => { setPlaying(false); if (e != null) setCursor(e); }} data-testid={`mtf-jump-${l}`}>→ {l}</button>)}
+          {jumps.map(([l, e]) => <button key={l} className={btn} disabled={e == null} onClick={() => { if (e != null) seekEvent(e); }} data-testid={`mtf-jump-${l}`}>→ {l}</button>)}
           <span className="mx-1 h-4 w-px bg-[var(--line-2)]" />
           {(["rangeXV", "1m", "5m"] as ViewKey[]).map((v) => <button key={v} className={view === v ? btnOn : btn} onClick={() => setView(v)} data-testid={`mtf-view-${v}`}
-            disabled={v === "rangeXV" && !rangeAllowed} title={v === "rangeXV" ? (rangeAllowed ? "Vorläufiges Range-Modell – kein ATAS-4RxV" : "Gesperrt: Range-Modell nicht gegen ATAS-4RxV geprüft") : undefined}>
-            {v === "rangeXV" ? "Range-Modell (vorläufig)" : v}</button>)}
+            disabled={v === "rangeXV" && !rangeAllowed} title={v === "rangeXV" ? (rangeReason ?? "4RxV (RangeXvBarBuilder, gegen ATAS geprüft)") : undefined}>
+            {v === "rangeXV" ? `4RxV${run.readiness?.[0]?.rangeScale ? ` · Scale ${run.readiness[0].rangeScale}` : ""}` : `${v}${run.contextScales?.[v] ? ` · Scale ${run.contextScales[v]}` : ""}`}</button>)}
+          {rangeReason && <RangeUnavailable reason={rangeReason} testid="mtf-range-reason" />}
         </div>
-        <input type="range" className="w-full" min={w.fromEvent} max={w.toEvent} value={cursor} onChange={(e) => { setPlaying(false); setCursor(+e.target.value); }} data-testid="mtf-slider" />
         <div className="flex flex-wrap gap-3 text-[11px]">
-          <span className="font-mono text-[var(--fg)]">Ereignis {cursor} · {ev?.[1]?.slice(11, 23)} UTC · {ev?.[2]} · Vol {ev?.[3]} · {ev?.[4] > 0 ? "Buy" : ev?.[4] < 0 ? "Sell" : "?"}</span>
           <span className="text-[var(--gold)]" data-testid="mtf-phase">{phase}</span>
           {view === "rangeXV" && <span className="text-[var(--fg-faint)]">{run.rangeSemantics}</span>}
         </div>
       </section>
 
       <div className="grid gap-2 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2">
-          <TickReplayChart slots={slots} currentSlot={bars.length && bars[bars.length - 1].status === "offen" ? bars.length - 1 : null} lastPrice={ev?.[2] ?? null} follow markers={markers} height={440} />
+        <div className="space-y-2">
+          <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2">
+            <TickReplayChart slots={slots} currentSlot={bars.length && bars[bars.length - 1].status === "offen" ? bars.length - 1 : null} lastPrice={ev?.[2] ?? null} follow markers={markers} height={500} />
+          </div>
+          <ReplayBar unit="Trade" playing={player.playing} atEnd={player.atEnd} onPlay={player.play} onPause={player.pause} onStep={player.step}
+            speeds={TICK_SPEEDS} speed={player.speed} onSpeed={player.setSpeed} pos={player.idx} max={w.events.length - 1} onSeek={player.seek}
+            time={marketTime(player.clock)} posLabel={`Trade ${player.idx + 1}/${w.events.length} · ${ev?.[2]} · Vol ${ev?.[3]} · ${ev?.[4] > 0 ? "Buy" : ev?.[4] < 0 ? "Sell" : "?"}`} />
         </div>
         <ThreeViews st={st} />
       </div>

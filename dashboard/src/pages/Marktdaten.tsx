@@ -5,6 +5,7 @@
 import { useSearchParams } from "react-router";
 import { cn } from "@/lib/utils";
 import { LiveMarket } from "@/components/marktdaten/LiveMarket";
+import { PaperPanel } from "@/components/marktdaten/PaperPanel";
 import { DayReplay } from "@/components/chartreplay/DayReplay";
 import { ProvLegend } from "@/components/marktdaten/Provenance";
 
@@ -35,7 +36,7 @@ export function Marktdaten() {
         </span>
       </div>
       {/* key: Quellenwechsel Live ↔ Aufzeichnung baut die Ansicht vollständig neu auf – nichts Altes bleibt stehen. */}
-      {tab === "live" ? <LiveMarket key="live" /> : (
+      {tab === "live" ? <div key="live" className="space-y-3"><PaperPanel /><LiveMarket /></div> : (
         <div key="rec" className="space-y-2" data-testid="md-recording">
           <ProvLegend />
           <DayReplay day={day} onDay={(d) => set({ day: d })} runKey={null} onRunKey={() => {}} marketOnly />

@@ -2,6 +2,8 @@
 // keine Strategie. Die Anzeige fragt gedrosselt ab (zeichnet seltener als Daten eintreffen); verlorene Ereignisse werden
 // über die Zähler sichtbar, nie still verworfen. Jede Kachel trägt ihre Herkunft.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { IndicatorCompare } from "./IndicatorCompare";
+import { ChartsAtTime } from "./ChartsAtTime";
 import { cn } from "@/lib/utils";
 import { TickReplayChart, type ReplaySlot } from "@/components/research/TickReplayChart";
 import { FootprintLadder } from "@/components/chartreplay/DayReplay";
@@ -179,6 +181,8 @@ export function LiveMarket() {
         </div>}
       </section>}
 
+      {s && <ChartsAtTime />}
+      {s && <IndicatorCompare />}
       {s && <Diagnostics s={s} dps={rate.current.dps} pps={rate.current.pps} polls={polls} />}
     </div>
   );

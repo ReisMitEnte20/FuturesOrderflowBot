@@ -144,7 +144,7 @@ const JUMPS: { id: string; label: string }[] = [
 
 export interface ReportHeadFacts { strategy: string; instrument: string; period: string }
 
-export function ReportView({ run, onOpenHoldout, onOpenChart, selectedTrade = null, uiKey, head }: {
+export function ReportView({ run, onOpenHoldout, onOpenChart, selectedTrade = null, uiKey, head, headTiles = true }: {
   run: ReportRun; onOpenHoldout: () => void; onOpenChart?: (trade?: number) => void;
   /** Journalzeile, die markiert und sichtbar sein soll (z. B. nach „Zurück zum Bericht“ aus dem Replay). */
   selectedTrade?: number | null;
@@ -152,6 +152,8 @@ export function ReportView({ run, onOpenHoldout, onOpenChart, selectedTrade = nu
   uiKey?: string;
   /** Kopfzeile: Strategie, Instrument, Zeitraum (Sessions kommen aus dem Bericht). */
   head?: ReportHeadFacts;
+  /** false: Kernwerte stehen schon in der Übersicht darüber – Kopf zeigt nur Fakten, Journal und Sprungziele. */
+  headTiles?: boolean;
 }) {
   const rep = run.report;
   const step = (k: string) => run.steps.find((s) => s.key === k);
@@ -176,7 +178,7 @@ export function ReportView({ run, onOpenHoldout, onOpenChart, selectedTrade = nu
   return (
     <JumpCtx.Provider value={jump}>
     <div className="space-y-3 report-fade" data-testid="report-view" data-report-root>
-      <ReportHead rep={run.report!} run={run} facts={head} onJournal={() => go("trades")} onJump={go} />
+      <ReportHead rep={run.report!} run={run} facts={head} onJournal={() => go("trades")} onJump={go} tiles={headTiles} />
       <Overview rep={rep} run={run} />
       <KeyFigures rep={rep} />
       <Provenance rep={rep} />
@@ -202,8 +204,8 @@ export function ReportView({ run, onOpenHoldout, onOpenChart, selectedTrade = nu
 
 /** Berichtskopf: worum es geht und die wenigen Kernwerte – jeder Wert sagt direkt, ob er Entwicklung, Walk-forward-OOS
  *  oder den gesamten Zeitraum betrifft. Werte 1:1 aus der gespeicherten Übersicht (keine eigene Berechnung). */
-function ReportHead({ rep, run, facts, onJournal, onJump }: {
-  rep: BacktestReport; run: ReportRun; facts?: ReportHeadFacts; onJournal: () => void; onJump: (id: string) => void;
+function ReportHead({ rep, run, facts, onJournal, onJump, tiles = true }: {
+  rep: BacktestReport; run: ReportRun; facts?: ReportHeadFacts; onJournal: () => void; onJump: (id: string) => void; tiles?: boolean;
 }) {
   const fig = (k: string) => rep.overview.figures.find((f) => f.key === k);
   const net = fig("net"), dd = fig("dd"), trades = fig("trades"), oos = fig("oos");
@@ -230,12 +232,12 @@ function ReportHead({ rep, run, facts, onJournal, onJump }: {
         ))}
       </dl>
       <div className="flex flex-wrap items-end gap-2">
-        {tile("Netto nach Kosten", val(net, (v) => money(v)), devScope.short, net?.basis, "head-net",
+        {tiles && tile("Netto nach Kosten", val(net, (v) => money(v)), devScope.short, net?.basis, "head-net",
           net?.value == null ? undefined : net.value > 0 ? "text-[var(--key)]" : net.value < 0 ? "text-[var(--red)]" : undefined)}
-        {oos && oos.value != null && tile("Netto auf Walk-forward-Testdaten", money(oos.value), scopeOf(oos.basis).short, oos.basis, "head-oos",
+        {tiles && oos && oos.value != null && tile("Netto auf Walk-forward-Testdaten", money(oos.value), scopeOf(oos.basis).short, oos.basis, "head-oos",
           oos.value > 0 ? "text-[var(--key)]" : oos.value < 0 ? "text-[var(--red)]" : undefined)}
-        {tile("Max. Drawdown", val(dd, (v) => money(v)), `${devScope.short} · abgeschlossene Trades`, dd?.basis, "head-dd", "text-[var(--gold)]")}
-        {tile("Trades", val(trades, (v) => num(v, 0)), scopeOf(trades?.basis).short, trades?.basis, "head-trades")}
+        {tiles && tile("Max. Drawdown", val(dd, (v) => money(v)), `${devScope.short} · abgeschlossene Trades`, dd?.basis, "head-dd", "text-[var(--gold)]")}
+        {tiles && tile("Trades", val(trades, (v) => num(v, 0)), scopeOf(trades?.basis).short, trades?.basis, "head-trades")}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <button onClick={onJournal} disabled={nTrades === 0} data-testid="report-to-journal"
             className="h-9 rounded-md bg-grad-brand px-4 text-[13px] font-semibold text-[var(--bg)] disabled:opacity-40">

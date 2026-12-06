@@ -1,10 +1,23 @@
 // Gemeinsame Bausteine des Replays: Zeitformatierer je Börsen-Zeitzone und die Footprint-Leiter der gewählten Kerze.
 // (Bisher Teil von DayReplay.tsx; dorthin gibt es keinen eigenen Arbeitsbereich mehr.)
+import { Link } from "react-router";
 import { cn } from "@/lib/utils";
 import type { footprint } from "@/lib/chartReplay";
 
-/** Hinweis am gesperrten Charttyp „Range“ (ATAS 4RxV): die Bar-Regel ist nicht belegt – es wird nichts angenommen. */
-export const RANGE_NOTE = "Range (ATAS 4RxV) ist gesperrt: Die genaue Bar-Regel ist im Projekt nicht belegt – es wird nichts angenommen.";
+/** Funktionierender 4RxV-Replay: echter Tick-Mitschnitt London 03.12. (RangeXvBarBuilder, Scale 2), Trade 8. */
+export const REAL_4RXV_LINK = "/backtesting?view=replay&mrun=mtf-20261204-042447-ticks-20261203-basis&trade=7";
+/** Grund am Charttyp „4RxV“, wenn die Daten keine echten Einzeltrades enthalten (Regel selbst ist gegen ATAS geprüft). */
+export const RANGE_NOTE = "4RxV braucht echte Einzeltrades. Diese Daten sind aus 1m-Kerzen erzeugt (Reihenfolge innerhalb der Minute erfunden) – ein 4RxV-Verlauf daraus wäre nicht echt.";
+
+/** Sichtbarer Grund + Direktlink statt eines kommentarlos grauen Knopfs. */
+export function RangeUnavailable({ reason, testid = "range-unavailable" }: { reason: string; testid?: string }) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-2 rounded-md border border-[var(--gold)] px-2 py-1 text-[12px]" data-testid={testid} role="note">
+      <span className="text-[var(--gold)]">4RxV aus:</span><span className="text-[var(--fg)]">{reason}</span>
+      <Link to={REAL_4RXV_LINK} className="text-[var(--key)] underline" data-testid={`${testid}-link`}>Echten 4RxV-Replay öffnen (London 03.12., echte Ticks) →</Link>
+    </div>
+  );
+}
 
 /** 100-ns-Einheiten je Sekunde. */
 export const UNITS_PER_SEC = 10_000_000;

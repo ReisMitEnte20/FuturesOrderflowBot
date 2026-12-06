@@ -5,8 +5,8 @@
 //
 // Player: unverändert useSessionsReplay (ein Tick-Speicher, eine Uhr). Charttyp 1 Min | 5 Min ist reine Darstellung: eine
 // zweite Engine auf DEMSELBEN Speicher folgt exakt der Replay-Position (followPosition) – Uhr, Tick, Play/Pause, Tempo,
-// gewählter Trade und erreichte Fills bleiben beim Wechsel erhalten. Range (ATAS „4RxV“) bleibt gesperrt, solange die
-// Bar-Regel nicht belegt ist. DOM/BBO werden nicht angeboten (die Aufnahmen enthalten nur Trades mit Aggressor).
+// gewählter Trade und erreichte Fills bleiben beim Wechsel erhalten. 4RxV ist hier aus: die Collection-Ticks sind aus
+// 1m-Kerzen generiert (Grund + Direktlink zum echten Tick-Replay werden angezeigt). DOM/BBO werden nicht angeboten (die Aufnahmen enthalten nur Trades mit Aggressor).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { money, num } from "@/lib/backtestingApi";
@@ -18,7 +18,7 @@ import { CHART_BUCKET_UNITS, followPosition, sessionDeltaCvd, slotTemplates, tra
 import { sessionsApi, type SessionRunResult, type SessionTrade } from "@/lib/sessionsApi";
 import { deDay, type SessionChoice } from "@/lib/backtestingNav";
 import { useSessionsReplay } from "./useSessionsReplay";
-import { FootprintLadder, RANGE_NOTE, Seg, ServiceDown, tzFormats, tzShortOf, UNITS_PER_SEC, isOffline } from "./replayParts";
+import { FootprintLadder, RANGE_NOTE, RangeUnavailable, Seg, ServiceDown, tzFormats, tzShortOf, UNITS_PER_SEC, isOffline } from "./replayParts";
 import { RecordingProvenanceBanner } from "@/components/marktdaten/RecordingProvenanceBanner";
 
 const SPEEDS = [1, 10, 100, 500];
@@ -137,7 +137,8 @@ export function SessionsReplay({ runId, day, sess, chart, trade, onParams, conte
         </div>
         <Seg label="Session" value={sess} options={SESS} onChange={(v) => onParams({ sess: v, trade: v === "both" ? (tradeSel == null ? null : String(tradeSel)) : null })} testid="replay-sess" />
         <Seg label="Chart" value={effChart} testid="replay-chart" onChange={(v) => { setChartSel(v); onParams({ chart: v }); }}
-          options={[{ key: "1m", label: "1 Min" }, { key: "5m", label: "5 Min" }, { key: "range", label: "Range", disabled: true, title: RANGE_NOTE }]} />
+          options={[{ key: "1m", label: "1 Min" }, { key: "5m", label: "5 Min" }, { key: "range", label: "4RxV", disabled: true, title: RANGE_NOTE }]} />
+        <RangeUnavailable reason={RANGE_NOTE} testid="replay-range-reason" />
       </section>
 
       {offline ? (
@@ -323,37 +324,37 @@ function ReplayPlayer({ ids, run, chart, trade, onTrade, onRetry }: {
 
       {ready && L && st && eng && (
         <section className="fade-in rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 space-y-2" data-testid="sessions-replay" data-replay-state={stateAttr}>
-          <div className="flex flex-wrap items-center gap-2">
-            {r.playing ? <button className={btnOn} onClick={r.pause} data-testid="ln-pause">❚❚ Pause</button>
-              : <button className={btnOn} onClick={r.play} disabled={r.atEnd} data-testid="ln-play">▶ Play</button>}
-            <button className={btn} onClick={r.reset} data-testid="ln-reset" title="Zum Anfang">⏮</button>
-            <button className={btn} onClick={r.stepTick} disabled={eng.p >= st.total} data-testid="ln-step" title="Genau einen Tick weiter">Tick ›</button>
-            <div className="ml-1 flex rounded-md border border-[var(--line-2)] p-0.5" role="group" aria-label="Tempo">
-              {SPEEDS.map((s) => (
-                <button key={s} onClick={() => r.setSpeed(s)} data-testid={`ln-speed-${s}`} aria-pressed={r.speed === s}
-                  className={cn("h-[24px] rounded px-2 text-[11px]", r.speed === s ? "bg-[var(--panel-3)] font-semibold text-[var(--fg)]" : "text-[var(--fg-dim)] hover:text-[var(--fg)]")}>{s}×</button>
-              ))}
-            </div>
-            <div className="ml-auto flex items-baseline gap-2" data-testid="ln-clock">
-              <span className="mono text-[15px] font-semibold text-[var(--fg)]">{fmtClock}</span>
-              <span className="text-[12px] text-[var(--fg-dim)]">{trans ? "Pause" : segName(k)}</span>
-              <span className="mono text-[11px] text-[var(--fg-faint)]">{nf.format(eng.p)} / {nf.format(st.total)} Ticks</span>
-            </div>
-          </div>
-          <input type="range" className="w-full" min={L.segs[0].startUnits} max={L.segs[L.segs.length - 1].endUnits} step={1} value={clock} onChange={(e) => r.seekTime(Number(e.target.value))} data-testid="ln-slider" aria-label="Marktuhr" />
-
-          {transMsg && (
-            <div className="fade-in rounded-md border border-[var(--gold)] bg-[rgba(240,195,90,0.08)] px-3 py-1.5 text-[13px] font-semibold text-[var(--gold)]" data-testid="ln-transition" data-phase={r.holding ? "hold" : "pause"}>
-              ⏭ {transMsg}
-            </div>
-          )}
-          {r.playing && r.waiting && <div className="text-[11px] text-[var(--gold)]">Wartet auf Nachladen – kein Tick wird übersprungen.</div>}
-
           <div className="grid gap-2 xl:grid-cols-[minmax(0,1fr)_260px]">
             <TickReplayChart slots={slots} currentSlot={currentSlot} lastPrice={lastPrice} follow markers={markers} delta={delta} height={560}
               onSlotClick={(i) => setFpSlot(templates[i]?.kind === "bucket" ? i : null)} selectedSlot={fpIndex} />
             <FootprintLadder levels={fp} title={fpIndex != null && slots[fpIndex] ? slots[fpIndex].range : ""} partial={fpIndex === currentSlot && !r.atEnd && !trans} />
           </div>
+
+          {/* Feste Steuerleiste direkt unter dem Chart: Zurück | Play/Pause | ein Schritt (Trade) | Geschwindigkeit | Zeitleiste | Marktzeit. */}
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--line-2)] bg-[var(--bg-2)] px-2 py-1.5" data-testid="replay-bar">
+            <button className={btn} onClick={r.reset} data-testid="ln-reset" title="Zum Anfang" aria-label="Zum Anfang">⏮</button>
+            {r.playing ? <button className={cn(btnOn, "w-24")} onClick={r.pause} data-testid="ln-pause">❚❚ Pause</button>
+              : <button className={cn(btnOn, "w-24")} onClick={r.play} disabled={r.atEnd} data-testid="ln-play">▶ Play</button>}
+            <button className={btn} onClick={r.stepTick} disabled={eng.p >= st.total} data-testid="ln-step" title="Genau einen Trade weiter">▶| 1 Trade</button>
+            <div className="flex rounded-md border border-[var(--line-2)] p-0.5" role="group" aria-label="Tempo">
+              {SPEEDS.map((s) => (
+                <button key={s} onClick={() => r.setSpeed(s)} data-testid={`ln-speed-${s}`} aria-pressed={r.speed === s}
+                  className={cn("h-7 rounded px-2 text-[12px]", r.speed === s ? "bg-[var(--panel-3)] font-semibold text-[var(--fg)]" : "text-[var(--fg-dim)] hover:text-[var(--fg)]")}>{s}×</button>
+              ))}
+            </div>
+            <input type="range" className="min-w-[180px] flex-1 accent-[var(--key)]" min={L.segs[0].startUnits} max={L.segs[L.segs.length - 1].endUnits} step={1} value={clock} onChange={(e) => r.seekTime(Number(e.target.value))} data-testid="ln-slider" aria-label="Marktuhr" />
+            <div className="flex items-baseline gap-2" data-testid="ln-clock">
+              <span className="mono text-[14px] font-semibold tabular-nums text-[var(--fg)]">{fmtClock}</span>
+              <span className="text-[12px] text-[var(--fg-dim)]">{trans ? "Pause" : segName(k)}</span>
+              <span className="mono text-[11px] tabular-nums text-[var(--fg-dim)]">{nf.format(eng.p)} / {nf.format(st.total)} Trades</span>
+            </div>
+          </div>
+          {transMsg && (
+            <div className="fade-in rounded-md border border-[var(--gold)] bg-[rgba(240,195,90,0.08)] px-3 py-1.5 text-[13px] font-semibold text-[var(--gold)]" data-testid="ln-transition" data-phase={r.holding ? "hold" : "pause"}>
+              ⏭ {transMsg}
+            </div>
+          )}
+          {r.playing && r.waiting && <div className="text-[12px] text-[var(--gold)]">Wartet auf Nachladen – kein Trade wird übersprungen.</div>}
 
           <div className="flex flex-wrap gap-x-6 gap-y-1 text-[11px] text-[var(--fg-dim)]" data-testid="ln-stats">
             {L.segs.map((s, i) => {

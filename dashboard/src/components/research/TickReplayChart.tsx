@@ -21,7 +21,9 @@ export interface ReplaySlot {
 
 /** Marker eines Journal-Trades – der Aufrufer uebergibt NUR bereits eingetretene Ereignisse. */
 export interface ReplayMarker {
-  kind: "signal" | "entry" | "exit";
+  kind: "signal" | "entry" | "exit" | "step";
+  /** Nur bei kind "step": Farbe des Punkts. */
+  color?: string;
   slot: number;
   price: number;
   side: string;
@@ -43,11 +45,24 @@ interface Props {
   onSlotClick?: (slot: number) => void;
   /** Optional: hervorgehobenes Intervall (Footprint-Auswahl). */
   selectedSlot?: number | null;
+  /** Optional: waagerechte Level (z. B. fixiertes 5m-Level, Triggerlevel) – der Aufrufer übergibt NUR bereits bekannte. */
+  levels?: { price: number; label: string; color: string; dashed?: boolean }[];
+  /** Optional: Linien je Intervall im Kerzenpanel (z. B. VWAP, Stop-Treppe) – null = an dieser Stelle (noch) keine Linie. */
+  overlays?: ReplayOverlay[];
+  /** Optional: Preiszonen als Fläche ab einem Intervall (z. B. POI-Zone ab „bekannt ab“) – nur bereits bekannte übergeben. */
+  zones?: ReplayZone[];
+  /** Optional: Klick mit Preis (z. B. Zone unter dem Mauszeiger auswählen). */
+  onPriceClick?: (slot: number, price: number) => void;
 }
+
+export interface ReplayOverlay { name: string; color: string; data: (number | null)[]; dashed?: boolean; step?: boolean; width?: number }
+export interface ReplayZone { fromSlot: number; toSlot?: number; low: number; high: number; color: string; label?: string; opacity?: number }
 
 const markerPoint = (k: ReplayMarker) => {
   const long = k.side === "Long";
-  const style = k.kind === "signal"
+  const style = k.kind === "step"
+    ? { symbol: "circle", symbolSize: 10, color: k.color ?? RUN, labelPos: "right" }
+    : k.kind === "signal"
     ? { symbol: "diamond", symbolSize: 13, color: RUN, labelPos: "left" }
     : k.kind === "entry"
       ? { symbol: "triangle", symbolSize: 13, color: long ? UP : DOWN, labelPos: long ? "bottom" : "top", rotate: long ? 0 : 180 }
@@ -68,16 +83,19 @@ const statusText: Record<CandleStatus, string> = {
   "rand-unvollstaendig": "Randkerze – Intervall nur teilweise im Aufnahmefenster",
 };
 
-export function TickReplayChart({ slots, currentSlot, lastPrice, follow, height = 440, markers = [], delta = null, onSlotClick, selectedSlot = null }: Props) {
+export function TickReplayChart({ slots, currentSlot, lastPrice, follow, height = 440, markers = [], delta = null, onSlotClick, selectedSlot = null, levels = [], overlays = [], zones = [], onPriceClick }: Props) {
   const withDelta = !!delta;
   const clickRef = useRef(onSlotClick);
   clickRef.current = onSlotClick;
+  const priceRef = useRef(onPriceClick);
+  priceRef.current = onPriceClick;
   const el = useRef<HTMLDivElement | null>(null);
   const chart = useRef<echarts.ECharts | null>(null);
   const zoom = useRef<{ start: number; end: number } | null>(null);
   const slotsRef = useRef(slots);
   slotsRef.current = slots;
   const labelsKey = slots.map((s) => s.label).join("|");
+  const overlayKey = overlays.map((o) => `${o.name}:${o.color}:${o.dashed ? 1 : 0}:${o.step ? 1 : 0}`).join("|");
 
   useEffect(() => {
     if (!el.current) return;
@@ -86,12 +104,16 @@ export function TickReplayChart({ slots, currentSlot, lastPrice, follow, height 
     const onResize = () => c.resize();
     window.addEventListener("resize", onResize);
     c.getZr().on("click", (e: any) => {
-      if (!clickRef.current) return;
+      if (!clickRef.current && !priceRef.current) return;
       const pt = [e.offsetX, e.offsetY];
       if (!c.containPixel({ gridIndex: 0 }, pt)) return;
       const v = c.convertFromPixel({ xAxisIndex: 0 }, pt) as any;
       const i = Array.isArray(v) ? v[0] : v;
-      if (typeof i === "number" && i >= 0 && i < slotsRef.current.length) clickRef.current(Math.round(i));
+      if (typeof i !== "number" || i < 0 || i >= slotsRef.current.length) return;
+      clickRef.current?.(Math.round(i));
+      const y = c.convertFromPixel({ yAxisIndex: 0 }, pt) as any;
+      const price = Array.isArray(y) ? y[1] ?? y[0] : y;
+      if (priceRef.current && typeof price === "number") priceRef.current(Math.round(i), price);
     });
     c.on("datazoom", () => {
       const dz = (c.getOption() as any).dataZoom?.[0];
@@ -152,9 +174,11 @@ export function TickReplayChart({ slots, currentSlot, lastPrice, follow, height 
           { type: "bar", name: "Delta", xAxisIndex: 2, yAxisIndex: 2, data: [] },
           { type: "line", name: "CVD", xAxisIndex: 2, yAxisIndex: 3, data: [], symbol: "none", lineStyle: { color: LINE, width: 1.2 }, connectNulls: false },
         ] : []),
+        ...overlays.map((o) => ({ type: "line", name: o.name, xAxisIndex: 0, yAxisIndex: 0, data: [], symbol: "none", silent: true, connectNulls: false,
+          step: o.step ? "end" : false, lineStyle: { color: o.color, width: o.width ?? 1.5, type: o.dashed ? "dashed" : "solid" } })),
       ],
     }, { notMerge: true });
-  }, [labelsKey, withDelta]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [labelsKey, withDelta, overlayKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Daten: gebuendelt (hoechstens einmal je Frame vom Aufrufer) – nur Serien, Zoom bleibt.
   useEffect(() => {
@@ -185,17 +209,29 @@ export function TickReplayChart({ slots, currentSlot, lastPrice, follow, height 
       series: [
         {
           data: candles,
-          markLine: lastPrice == null ? { data: [] } : {
+          markLine: {
             symbol: "none", silent: true, animation: false,
-            lineStyle: { color: LINE, type: "dashed", width: 1 },
-            label: { position: "end", color: "#020d1e", backgroundColor: LINE, padding: [2, 4], formatter: () => String(lastPrice) },
-            data: [{ yAxis: lastPrice }],
+            data: [
+              ...(lastPrice == null ? [] : [{ yAxis: lastPrice, lineStyle: { color: LINE, type: "dashed", width: 1 },
+                label: { position: "end", color: "#020d1e", backgroundColor: LINE, padding: [2, 4], formatter: () => String(lastPrice) } }]),
+              ...levels.map((l) => ({ yAxis: l.price, lineStyle: { color: l.color, type: l.dashed ? "dashed" : "solid", width: 1.5 },
+                label: { position: "insideStartTop", color: l.color, fontSize: 10, fontFamily: MONO, formatter: () => l.label } })),
+            ],
           },
           // Immer vollstaendig ersetzen (auch leer): Wechsel des Trades oder Zuruecksprung hinterlaesst keine alten Marker.
           markPoint: { silent: true, animation: false, data: markers.map(markerPoint) },
-          markArea: selectedSlot == null || !slots[selectedSlot] ? { data: [] } : {
-            silent: true, itemStyle: { color: "rgba(34,184,240,0.10)", borderColor: "rgba(34,184,240,0.6)", borderWidth: 1 },
-            data: [[{ xAxis: selectedSlot }, { xAxis: selectedSlot }]],
+          markArea: {
+            silent: true,
+            data: [
+              ...zones.map((z) => [
+                { xAxis: z.fromSlot, yAxis: z.low, itemStyle: { color: z.color, opacity: z.opacity ?? 0.16, borderColor: z.color, borderWidth: 1 },
+                  label: z.label ? { show: true, position: "insideTopLeft", color: z.color, fontSize: 10, fontFamily: MONO, formatter: () => z.label! } : { show: false } },
+                { xAxis: Math.min(slots.length - 1, z.toSlot ?? slots.length - 1), yAxis: z.high },
+              ]),
+              ...(selectedSlot == null || !slots[selectedSlot] ? [] : [[
+                { xAxis: selectedSlot, itemStyle: { color: "rgba(34,184,240,0.10)", borderColor: "rgba(34,184,240,0.6)", borderWidth: 1 } }, { xAxis: selectedSlot },
+              ]]),
+            ],
           },
         },
         { data: vols },
@@ -203,6 +239,7 @@ export function TickReplayChart({ slots, currentSlot, lastPrice, follow, height 
           { data: delta.delta.map((d) => (d == null ? "-" : { value: d, itemStyle: { color: d >= 0 ? UP : DOWN, opacity: 0.75 } })) },
           { data: delta.cvd.map((v) => (v == null ? "-" : v)) },
         ] : []),
+        ...overlays.map((o) => ({ data: o.data.map((v) => (v == null ? "-" : v)) })),
       ],
     }, { lazyUpdate: true });
 

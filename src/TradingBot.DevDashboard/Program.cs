@@ -1,4 +1,4 @@
-using TradingBot.DevDashboard.Services;
+﻿using TradingBot.DevDashboard.Services;
 using TradingBot.DevDashboard.Services.Quant;
 using TradingBot.DevDashboard.Services.Sessions;
 using TradingBot.Quant.Research;
@@ -83,8 +83,13 @@ var atasLiveFeed = new TradingBot.DevDashboard.Services.Live.AtasLiveFeed(sessio
     return st.Current is { } c ? c.Label : "außerhalb London/New York";
 });
 var atasLivePort = int.TryParse(builder.Configuration["AtasLive:Port"], out var alp) ? alp : 5036;
-var atasLiveListener = new TradingBot.DevDashboard.Services.Live.AtasLiveListener(atasLiveFeed, atasLivePort);
+// Mehrere Charts gleichzeitig: jede Bridge-Verbindung ist eine Quelle; Marktdaten je Instrument nur aus einer Quelle verbucht.
+var atasCaptureRoot = Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "atas-capture");
+var chartSources = new TradingBot.DevDashboard.Services.Live.ChartSourceRegistry(atasLiveFeed)
+    { Capture = new TradingBot.DevDashboard.Services.Live.AtasCaptureWriter(atasCaptureRoot) };
+var atasLiveListener = new TradingBot.DevDashboard.Services.Live.AtasLiveListener(atasLiveFeed, chartSources, atasLivePort);
 builder.Services.AddSingleton(atasLiveFeed);
+builder.Services.AddSingleton(chartSources);
 builder.Services.AddSingleton(atasLiveListener);
 builder.Services.AddHostedService(_ => atasLiveListener);
 builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Live.RecordingProvenanceService(
@@ -93,8 +98,76 @@ builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Live.Recordin
 // MULTI-TIMEFRAME-LAUF (5m/1m/rangeXV) über die bestehende Tick-Engine + Entscheidungsspur + Trade-Rewind (artifacts/mtf-runs, gitignored).
 builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Mtf.MtfRunService(backtestApi, tickReplay,
     sp.GetRequiredService<TradingBot.DevDashboard.Services.Live.RecordingProvenanceService>(),
-    Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "mtf-runs")));
+    Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "mtf-runs"))
+{
+    CaptureRoot = atasCaptureRoot,
+    RangeScaleBySession = sessionSchedule?.Sessions.Where(s => s.RangeXvScale is > 0).ToDictionary(s => s.Key, s => s.RangeXvScale!.Value) ?? new Dictionary<string, int>(),
+    ContextChartScales = sessionSchedule?.ContextChartScales ?? new Dictionary<string, int>(),
+    // Paper: Mitschrift je Paper-Lauf (artifacts/paper-runs, gitignored) und Sessionplan für die durchgehende Sessionregel.
+    PaperRoot = Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "paper-runs"),
+    Schedule = liveSchedule,
+    InventoryCacheDir = Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "tick-sessions"),
+});
+// PAPER (nur lokale simulierte Fills über die bestehende Engine; liest den laufenden ATAS-Mitschnitt nur, kein Broker, keine Orders nach außen).
+builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Paper.PaperService(sp.GetRequiredService<TradingBot.DevDashboard.Services.Mtf.MtfRunService>(),
+    atasCaptureRoot, Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "paper-runs"), liveSchedule));
+// ATAS-Paritätsabnahme: Referenzmitschnitt (artifacts/atas-capture) gegen Strategieeingang; Berichte getrennt von der Ergebnisliste.
+builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Mtf.AtasParityService(sp.GetRequiredService<TradingBot.DevDashboard.Services.Mtf.MtfRunService>(),
+    atasCaptureRoot, Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "atas-parity")));
 
+// STRATEGIESUCHE V2 (Kerzenvarianten A/B/C, nur Simulation; Regeln: docs/STRATEGY_RESEARCH_V2_FREEZE.md)
+if (liveSchedule is not null)
+    builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Research.StrategySearchService(backtestApi, liveSchedule,
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles"),
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "runs")));
+// FEHLAUSBRUCH – ORDERFLOW AM 1M-SCHLUSS (Regel vorab: docs/ORDERFLOW_1M_VARIANTS.md; Daten: docs/SESSION_DATA_INVENTORY.md). Nur Simulation.
+if (liveSchedule is not null)
+    builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Research.OrderflowVariantService(backtestApi, liveSchedule,
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles"),
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "footprint1m"),
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "orderflow-runs"),
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "runs"),
+        sessionSchedule?.ContextChartScales.GetValueOrDefault("1m") ?? 4));
+// MOMENTUM AM PREISLEVEL (POI): Regeln vorab docs/POI_MOMENTUM_RULES.md; 448 Sessions + Tick-Studie London 03.12. Nur Simulation, keine Orders.
+if (liveSchedule is not null)
+    builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Research.PoiMomentumService(backtestApi, liveSchedule,
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles"),
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles-fresh"),
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "footprint1m"),
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "poi-runs"),
+        atasCaptureRoot, Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "tick-sessions"),
+        sessionSchedule?.ContextChartScales.GetValueOrDefault("1m") ?? 4));
+// NY POC REACTION V1: eingefrorene Einzelstrategie (docs/NY_POC_REACTION_V1.md) – Backtest, Kennzahlen, Monte Carlo, Auswahlbias. Nur Simulation.
+if (liveSchedule is not null)
+    builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Research.NyPocV1Service(backtestApi, liveSchedule,
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles"),
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles-fresh"),
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "footprint1m"),
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "poi-runs"),
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "nypoc-runs"),
+        sessionSchedule?.ContextChartScales.GetValueOrDefault("1m") ?? 4));
+// MNQ ORDERFLOW SCALPER (docs/SCALPER_RULES.md): S1–S6 + Kombi, Management-Pläne, Vergleich mit NY POC V1. Nur Simulation – keine Orders.
+if (liveSchedule is not null)
+    builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Research.ScalperService(backtestApi, liveSchedule,
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles"),
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "footprint1m"),
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "nypoc-runs"),
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "scalp-runs"),
+        sessionSchedule?.ContextChartScales.GetValueOrDefault("1m") ?? 4));
+// SMART POI ORDERFLOW SCALPER (docs/SMART_POI_RULES.md): Zonen, Bestätigungen, Strategien A–E, Ablation, Vergleich mit NY POC V1. Nur Simulation – keine Orders.
+if (liveSchedule is not null)
+    builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Research.SmartPoiService(backtestApi, liveSchedule,
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles"),
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "footprint1m"),
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "nypoc-runs"),
+        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "smartpoi-runs"),
+        sessionSchedule?.ContextChartScales.GetValueOrDefault("1m") ?? 4));
+// ROBUSTHEIT für Tick-/Session-Läufe und Strategiesuche: Monte Carlo auf GESPEICHERTEN Trades (dieselbe Berechnung wie im Bericht),
+// Ergebnisse unter artifacts/robustness (gitignored). Keine neuen Backtests, keine Orders.
+builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Research.RobustnessService(
+    sp.GetService<TradingBot.DevDashboard.Services.Mtf.MtfRunService>(), sp.GetService<SessionRunService>(),
+    Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "runs"),
+    Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "robustness")) { Ofv = sp.GetService<TradingBot.DevDashboard.Services.Research.OrderflowVariantService>() });
 var app = builder.Build();
 
 app.UseCors(ReactCors);
@@ -235,9 +308,37 @@ ss.MapGet("/runs/{runId}", (string runId, SessionRunService s) => s.Get(runId) i
 
 // Marktdaten: Live-Zustand aus ATAS (gedrosselt abgefragt; Zähler zeigen empfangen/verarbeitet/verworfen) und Herkunft von Aufnahmen.
 var md = app.MapGroup("/api/marketdata").RequireCors(ReactCors);
+// Paper-Modus: Start/Stopp/Zustand (nur simulierte Fills; keine Order-/Broker-Endpunkte).
+var paper = app.MapGroup("/api/paper").RequireCors(ReactCors);
+paper.MapGet("/state", (TradingBot.DevDashboard.Services.Paper.PaperService p) => Results.Ok(p.State()));
+paper.MapPost("/start", (PaperStartBody? body, TradingBot.DevDashboard.Services.Paper.PaperService p) =>
+{
+    try { return Results.Ok(p.Start(body?.Variant)); }
+    catch (InvalidOperationException ex) { return Results.Conflict(new { error = ex.Message }); }
+});
+paper.MapPost("/stop", async (TradingBot.DevDashboard.Services.Paper.PaperService p) => Results.Ok(await p.StopAsync()));
+
 md.MapGet("/live/state", (int? trades, int? tape, int? candles, TradingBot.DevDashboard.Services.Live.AtasLiveFeed f, TradingBot.DevDashboard.Services.Live.AtasLiveListener l) =>
     Results.Ok(new { listener = new { port = l.Port, error = l.ListenError }, state = f.Snapshot(Math.Clamp(trades ?? 200, 1, 2000), Math.Clamp(tape ?? 100, 1, 1000), Math.Clamp(candles ?? 120, 1, 240)) }));
 md.MapGet("/live/compare", (TradingBot.DevDashboard.Services.Live.AtasLiveFeed f) => Results.Ok(f.Compare()));
+// Mehrere Charts: Quellen und der zuletzt bekannte Stand jedes Charts zu einer gemeinsamen Marktzeit (at, ISO; ohne = gemeinsamer Stand).
+md.MapGet("/live/charts", (TradingBot.DevDashboard.Services.Live.ChartSourceRegistry r) => Results.Ok(r.Sources()));
+md.MapGet("/live/charts/snapshot", (string? at, TradingBot.DevDashboard.Services.Live.ChartSourceRegistry r) =>
+    Results.Ok(r.Snapshot(string.IsNullOrWhiteSpace(at) ? null : TradingBot.DevDashboard.Services.Live.AtasLiveFeed.ParseTime(at))));
+md.MapGet("/live/charts/{source:int}/bars", (int source, int? n, TradingBot.DevDashboard.Services.Live.ChartSourceRegistry r) =>
+    Results.Ok(r.RecentBars(source, Math.Clamp(n ?? 60, 1, 2000))));
+md.MapGet("/live/charts/{source:int}/bars/{bar:int}", (int source, int bar, string? at, TradingBot.DevDashboard.Services.Live.ChartSourceRegistry r) =>
+    r.BarDetail(source, bar, string.IsNullOrWhiteSpace(at) ? null : TradingBot.DevDashboard.Services.Live.AtasLiveFeed.ParseTime(at)) is { } d ? Results.Ok(d) : Results.NotFound());
+// Indikatorvergleich (zweite ATAS-Instanz ↔ eigene Rechnung). Abgleichpunkte zusätzlich lokal unter artifacts/live-compare (gitignored).
+md.MapGet("/live/indicator-compare", (int? rows, TradingBot.DevDashboard.Services.Live.AtasLiveFeed f) => Results.Ok(f.IndicatorCompare(Math.Clamp(rows ?? 400, 1, 5000))));
+md.MapPost("/live/indicator-checkpoint", async (LiveCheckpointRequest r, TradingBot.DevDashboard.Services.Live.AtasLiveFeed f) =>
+{
+    var cp = f.IndicatorCheckpoint(string.IsNullOrWhiteSpace(r.Label) ? "Abgleichpunkt" : r.Label.Trim(), r.OriginalReading);
+    var dir = Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "live-compare");
+    Directory.CreateDirectory(dir);
+    await File.AppendAllTextAsync(Path.Combine(dir, "checkpoints.jsonl"), System.Text.Json.JsonSerializer.Serialize(cp) + "\n");
+    return Results.Ok(cp);
+});
 md.MapGet("/recordings/{recordingId}/provenance", (string recordingId, TradingBot.DevDashboard.Services.Live.RecordingProvenanceService p) =>
     recordingId.Any(c => !(char.IsLetterOrDigit(c) || c is '_' or '-')) ? Results.BadRequest(new { error = "ungültige Aufnahme-ID" }) : Results.Ok(p.Get(recordingId)));
 
@@ -254,10 +355,72 @@ mtf.MapPost("/run", async (TradingBot.DevDashboard.Services.Mtf.MtfRunRequest r,
     catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or InvalidDataException or KeyNotFoundException) { return Results.BadRequest(new { error = ex.Message }); }
 });
 mtf.MapGet("/runs", (TradingBot.DevDashboard.Services.Mtf.MtfRunService s) => Results.Ok(s.List()));
+// Welche London-/NY-Sessions der ATAS-Mitschnitte echte Tick-Reihenfolge haben (nur lesen, Ergebnis je Dateistand zwischengespeichert).
+mtf.MapGet("/tick-sessions", async (TradingBot.DevDashboard.Services.Mtf.MtfRunService s, CancellationToken ct) =>
+{
+    try { return Results.Ok(await s.TickSessionsAsync(ct)); }
+    catch (Exception ex) when (ex is InvalidOperationException or IOException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+// ATAS-Parität (Diagnose, keine Orders, nicht in der Ergebnisliste)
+mtf.MapGet("/parity/checklist", (TradingBot.DevDashboard.Services.Mtf.AtasParityService p) => Results.Ok(p.ChecklistOnly()));
+// Bereitschaft eines Laufs über den normalen Einstieg (ohne Ablage in „Ergebnisse“): je Session erster verlässlicher Tick, 4RxV-Einschwingen,
+// gesperrte Einstiege und die Feldaussagen des Datenchecks.
+mtf.MapPost("/readiness", async (TradingBot.DevDashboard.Services.Mtf.MtfRunRequest r, TradingBot.DevDashboard.Services.Mtf.MtfRunService s, CancellationToken ct) =>
+{
+    try
+    {
+        var res = await s.RunUnsavedAsync(r, ct);
+        return Results.Ok(new { res.Status, res.Error, res.Events, res.BlockedSignals, res.ContextScales, res.Readiness, Trades = res.Trades.Count,
+            Statements = res.DataCheck?.Statements, Requirements = res.DataCheck?.Requirements, Segments = res.DataCheck?.Segments });
+    }
+    catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return Results.BadRequest(new { error = e.Message }); }
+});
+// Start C: offene 4RxV-Kerze einmal aus ATAS übernehmen, danach nur Rohtrades (echter RangeXvBarBuilder); Tick-für-Tick-Vergleich für das Replay.
+mtf.MapGet("/parity/start-c", async (string capture, int raw, int @ref, int scale, string at, int? bars, TradingBot.DevDashboard.Services.Mtf.MtfRunService m, CancellationToken ct) =>
+{
+    try { return Results.Ok(TradingBot.DevDashboard.Services.Mtf.RangeXvStartC.Run(atasCaptureRoot, capture, raw, @ref, scale, await m.InstrumentTickAsync(ct),
+        TradingBot.DevDashboard.Services.Live.AtasLiveFeed.ParseTime(at), bars ?? 1)); }
+    catch (Exception e) when (e is ArgumentException or InvalidOperationException or FormatException) { return Results.BadRequest(new { error = e.Message }); }
+});
+mtf.MapGet("/parity/start-c/summary", async (string capture, int raw, int @ref, int scale, TradingBot.DevDashboard.Services.Mtf.MtfRunService m, CancellationToken ct) =>
+{
+    try { return Results.Ok(TradingBot.DevDashboard.Services.Mtf.RangeXvStartC.Summary(atasCaptureRoot, capture, raw, @ref, scale, await m.InstrumentTickAsync(ct))); }
+    catch (Exception e) when (e is ArgumentException or InvalidOperationException or FormatException) { return Results.BadRequest(new { error = e.Message }); }
+});
+mtf.MapGet("/parity/captures", (TradingBot.DevDashboard.Services.Mtf.AtasParityService p) => Results.Ok(p.Captures()));
+// 4RxV je Scale: Bot-Barbau (derselbe Builder wie Strategie) gegen native ATAS-Range-XV-Bars eines Mitschnitts; Bericht unter artifacts/atas-parity.
+mtf.MapGet("/parity/range-xv", async (string capture, string sources, TradingBot.DevDashboard.Services.Mtf.MtfRunService m, CancellationToken ct) =>
+{
+    try
+    {
+        var ids = sources.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(int.Parse).ToList();
+        var rep = TradingBot.DevDashboard.Services.Mtf.RangeXvParity.Run(atasCaptureRoot, capture, ids, await m.InstrumentTickAsync(ct));
+        var dir = Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "atas-parity"); Directory.CreateDirectory(dir);
+        await File.WriteAllTextAsync(Path.Combine(dir, $"rangexv-{capture}-{string.Join("_", ids)}.json"),
+            System.Text.Json.JsonSerializer.Serialize(rep, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }), ct);
+        return Results.Ok(rep);
+    }
+    catch (Exception e) when (e is ArgumentException or InvalidOperationException or FormatException) { return Results.BadRequest(new { error = e.Message }); }
+});
+mtf.MapGet("/parity/reports", (TradingBot.DevDashboard.Services.Mtf.AtasParityService p) => Results.Ok(p.Reports()));
+mtf.MapGet("/parity/reports/{id}", (string id, TradingBot.DevDashboard.Services.Mtf.AtasParityService p) => p.Get(id) is { } r ? Results.Ok(r) : Results.NotFound(new { error = "Bericht nicht gefunden" }));
+mtf.MapPost("/parity/run", async (ParityRunRequest r, TradingBot.DevDashboard.Services.Mtf.AtasParityService p, TradingBot.DevDashboard.Services.Live.ChartSourceRegistry reg, CancellationToken ct) =>
+{
+    reg.Capture?.Flush();
+    try { return Results.Ok(await p.RunAsync(r.CaptureId ?? "", r.Checkpoints, r.CutAtUtc, ct)); }
+    catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or DirectoryNotFoundException) { return Results.BadRequest(new { error = ex.Message }); }
+});
 mtf.MapGet("/runs/{runId}", (string runId, TradingBot.DevDashboard.Services.Mtf.MtfRunService s) => s.Get(runId) is { } r ? Results.Ok(r) : Results.NotFound(new { error = "Lauf nicht gefunden" }));
 mtf.MapGet("/runs/{runId}/replay", async (string runId, int trade, int? preroll, int? postroll, TradingBot.DevDashboard.Services.Mtf.MtfRunService s, CancellationToken ct) =>
 {
     try { return Results.Ok(await s.ReplayAsync(runId, trade, preroll ?? 60, postroll ?? 30, ct)); }
+    catch (KeyNotFoundException ex) { return Results.NotFound(new { error = ex.Message }); }
+    catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+// „Setup ansehen“: gespeicherter Setup-Kandidat eines Beobachterlaufs, Fenster vom Ausbruch bis Trigger/letztem Schritt (read-only).
+mtf.MapGet("/runs/{runId}/setup", async (string runId, int? id, string? at, int? postroll, TradingBot.DevDashboard.Services.Mtf.MtfRunService s, CancellationToken ct) =>
+{
+    try { return Results.Ok(await s.ReplaySetupAsync(runId, id, at, postroll ?? 20, ct)); }
     catch (KeyNotFoundException ex) { return Results.NotFound(new { error = ex.Message }); }
     catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return Results.BadRequest(new { error = ex.Message }); }
 });
@@ -378,6 +541,196 @@ quant.MapPost("/research/campaign/{groupId}/holdout/evaluate", async (string gro
 
 // BACKTESTING — Ein-Knopf-Bericht: Vorschau (Daten/Kosten/mögliche Prüfungen), Start (EIN Auftrag, alle anwendbaren
 // Analysen im Backend), gespeicherte Berichte und Vergleich OHNE Neuberechnung. Simulation-only, keine Orders.
+var search = app.MapGroup("/api/backtest/strategy-search").RequireCors(ReactCors);
+search.MapPost("/run", async (IServiceProvider sp, CancellationToken ct) =>
+{
+    var svc = sp.GetService<TradingBot.DevDashboard.Services.Research.StrategySearchService>();
+    if (svc is null) return Results.BadRequest(new { error = "Sessionplan fehlt – Strategiesuche nicht verfügbar." });
+    try { return Results.Ok(await svc.RunAsync(ct)); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+// Gespeicherte Strategiesuchen (nur lesen) – Liste, Zellen ohne Trades, Trades einer Zelle.
+search.MapGet("/runs", (TradingBot.DevDashboard.Services.Research.RobustnessService r) => Results.Ok(r.ListSearchRuns()));
+search.MapGet("/runs/{id}", (string id, TradingBot.DevDashboard.Services.Research.RobustnessService r) =>
+    r.GetSearchRun(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Strategiesuche nicht gefunden." }));
+search.MapGet("/runs/{id}/trades", (string id, string config, string session, string period, decimal? slippage,
+    TradingBot.DevDashboard.Services.Research.RobustnessService r) =>
+    r.SearchTrades(id, config, session, period, slippage) is { } t ? Results.Ok(t) : Results.NotFound(new { error = "Strategiesuche nicht gefunden." }));
+// Orderflow am 1m-Schluss: Lauf starten, gespeicherte Läufe lesen, Journal, Kandidat mit Entscheidungskette, Session-Kerzen fürs Replay.
+var ofv = app.MapGroup("/api/backtest/orderflow-variants").RequireCors(ReactCors);
+TradingBot.DevDashboard.Services.Research.OrderflowVariantService? Ofv(IServiceProvider sp) => sp.GetService<TradingBot.DevDashboard.Services.Research.OrderflowVariantService>();
+ofv.MapPost("/run", async (string? dataset, IServiceProvider sp, CancellationToken ct) =>
+{
+    if (Ofv(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Variantenlauf nicht verfügbar." });
+    // Nur feste, vorab dokumentierte Datensätze: "ungenutzt" = Tage außerhalb der 448 (docs/OR15_FRESH_DAYS_FREEZE.md).
+    TradingBot.DevDashboard.Services.Research.OfDataSet? ds = null;
+    if (dataset == "ungenutzt")
+        ds = new("ungenutzt", Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles-fresh"),
+            "Ungenutzte Tage (nicht in den 448)",
+            "1m-OHLC aus der ATAS-1m-Chart-Historie der Live-Mitschnitte (Rohpreise, Raster 0,25), Auswahl nach docs/OR15_FRESH_DAYS_FREEZE.md. Kein Footprint, daher Filtervarianten „Daten fehlen“.",
+            "docs/OR15_FRESH_DAYS_FREEZE.md",
+            new[] { "Unveränderte Regel; geprüft wird nur „15-min-Opening-Range · Preisregel allein“ – die übrigen Varianten laufen mit, haben ohne Footprint aber keine Filterdaten.",
+                    "Tage und Ausschlussgründe vor dem Lauf festgelegt: artifacts/strategy-research/candles-fresh/days.json.",
+                    "Wenige Tage: Zusatzbeleg, keine Bestätigung.", "Stop vor Ziel, wenn eine Kerze beide berührt (konservativ, wie V2)." });
+    else if (!string.IsNullOrEmpty(dataset)) return Results.BadRequest(new { error = "Unbekannter Datensatz: " + dataset });
+    try { var r = await svc.RunAsync(ct, ds); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+ofv.MapGet("/catalog", () => Results.Ok(TradingBot.DevDashboard.Services.Research.OrderflowVariantService.Catalog.Select(d => new { d.Id, d.Level, d.Filter, d.Label })));
+ofv.MapGet("/runs", (IServiceProvider sp) => Results.Ok(Ofv(sp)?.List() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.OfRunSummary>()));
+ofv.MapGet("/runs/{id}", (string id, IServiceProvider sp) => Ofv(sp)?.View(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
+ofv.MapGet("/runs/{id}/journal", (string id, string variant, string session, decimal? slippage, string? group, IServiceProvider sp) =>
+    Ofv(sp)?.Journal(id, variant, session, slippage, group) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Journal nicht gefunden." }));
+ofv.MapGet("/runs/{id}/candidate", (string id, string variant, int cid, string? tv, IServiceProvider sp) =>
+    Ofv(sp)?.Candidate(id, variant, cid, tv) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Kandidat nicht gefunden." }));
+ofv.MapGet("/bars", (string session, string day, IServiceProvider sp) =>
+    Ofv(sp)?.SessionBars(session, day) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Keine 1m-Footprints für diese Session." }));
+// MOMENTUM AM PREISLEVEL – Lauf, Ergebnisse, Journal, Trade mit Entscheidungsspur, 1m-Kerzen mit VWAP. Nur lesen/simulieren.
+var poi = app.MapGroup("/api/backtest/poi-momentum").RequireCors(ReactCors);
+TradingBot.DevDashboard.Services.Research.PoiMomentumService? Poi(IServiceProvider sp) => sp.GetService<TradingBot.DevDashboard.Services.Research.PoiMomentumService>();
+poi.MapPost("/run", async (decimal? riskBudget, int? maxContracts, decimal? dailyLoss, string? sizingSource, IServiceProvider sp, CancellationToken ct) =>
+{
+    if (Poi(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – POI-Lauf nicht verfügbar." });
+    // Positionsgröße nur, wenn ausdrücklich eingestellt (kein Budget im Profil → kein erfundenes Budget).
+    TradingBot.Backtesting.Ohlc.PoiSizing? sz = null;
+    if (riskBudget is { } rb)
+    {
+        if (rb <= 0 || maxContracts is not > 0 || dailyLoss is <= 0) return Results.BadRequest(new { error = "riskBudget > 0, maxContracts > 0 und dailyLoss > 0 (optional) nötig." });
+        sz = new(rb, maxContracts.Value, dailyLoss);
+    }
+    try { var r = await svc.RunAsync(sz, sizingSource, ct); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+poi.MapGet("/runs", (IServiceProvider sp) => Results.Ok(Poi(sp)?.List() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.PoiRunSummary>()));
+poi.MapGet("/runs/{id}", (string id, IServiceProvider sp) => Poi(sp)?.View(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
+poi.MapGet("/runs/{id}/journal", (string id, string variant, string plan, string mode, string? session, string? setup, string? poi, string? ids, IServiceProvider sp) =>
+    Poi(sp)?.Journal(id, variant, plan, mode, session ?? "Beide", setup ?? "alle", poi ?? "alle", ids) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Journal nicht gefunden." }));
+poi.MapGet("/runs/{id}/trade", (string id, int rid, IServiceProvider sp) =>
+    Poi(sp)?.Trade(id, rid) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Reaktion nicht gefunden." }));
+poi.MapGet("/bars", (string session, string day, IServiceProvider sp) =>
+    Poi(sp)?.Bars(session, day) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Keine 1m-Footprints für diese Session." }));
+// NY POC REACTION V1 – Lauf starten (Simulation), Berichte, Trade mit Entscheidungsspur und Vorprofil. Keine Orders.
+var nypoc = app.MapGroup("/api/backtest/nypoc").RequireCors(ReactCors);
+TradingBot.DevDashboard.Services.Research.NyPocV1Service? NyPoc(IServiceProvider sp) => sp.GetService<TradingBot.DevDashboard.Services.Research.NyPocV1Service>();
+nypoc.MapGet("/config", async (IServiceProvider sp, CancellationToken ct) =>
+{
+    var (instrument, fee, _, feeExample) = await sp.GetRequiredService<BacktestApiService>().ResolveProfilesAsync(new BacktestRunRequest { Symbol = "MNQ", DataSourceId = "csv" }, ct);
+    decimal side = fee.CommissionPerSide + fee.ExchangeFeePerSide + fee.ClearingFeePerSide + fee.RoutingFeePerSide + fee.NfaFeePerSide + fee.OtherFeePerSide;
+    return Results.Ok(new { strategy = TradingBot.Application.Strategies.Research.NyPocReactionV1.Name, id = TradingBot.Application.Strategies.Research.NyPocReactionV1.Id,
+        frozenAt = TradingBot.Application.Strategies.Research.NyPocReactionV1.FrozenAt, rulesDoc = TradingBot.Application.Strategies.Research.NyPocReactionV1.RulesDoc,
+        feePerSide = side, slippageTicks = fee.EstimatedSlippageTicks, feeIsExample = feeExample, tickSize = instrument.TickSize, pointValue = instrument.PointValue,
+        dataFrom = "2026-01-02", dataTo = "2026-11-24" });
+});
+nypoc.MapPost("/run", async (TradingBot.DevDashboard.Services.Research.NyPocRequest req, IServiceProvider sp, CancellationToken ct) =>
+{
+    if (NyPoc(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – NY-POC-Lauf nicht verfügbar." });
+    if (req.SlippageTicks is < 0 or > 10) return Results.BadRequest(new { error = "Slippage 0–10 Ticks." });
+    if (req.Risk is { } rk && (rk.FixedContracts < 1 || rk.MaxContracts < 1 || rk.RiskPerTrade is <= 0 || rk.DailyLossLimit is <= 0 || rk.MaxTradesPerDay is < 1 || rk.DrawdownLimit is <= 0))
+        return Results.BadRequest(new { error = "Risikomodell: Kontrakte ≥ 1, Budget/Limits > 0." });
+    try { var r = await svc.RunAsync(req, ct); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+nypoc.MapGet("/runs", (IServiceProvider sp) => Results.Ok(NyPoc(sp)?.List() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.NyPocRunSummary>()));
+nypoc.MapGet("/runs/{id}", (string id, IServiceProvider sp) => NyPoc(sp)?.View(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
+nypoc.MapGet("/runs/{id}/trade", (string id, int rid, IServiceProvider sp) =>
+    NyPoc(sp)?.Trade(id, rid) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Reaktion nicht gefunden." }));
+// MNQ ORDERFLOW SCALPER – Lauf (Simulation), Berichte, Trades je Variante/Plan, Trade-Replay mit Entscheidungsspur, Session-Kerzen mit Merkmalen. Keine Orders.
+var scalp = app.MapGroup("/api/backtest/scalp").RequireCors(ReactCors);
+TradingBot.DevDashboard.Services.Research.ScalperService? Scalp(IServiceProvider sp) => sp.GetService<TradingBot.DevDashboard.Services.Research.ScalperService>();
+scalp.MapGet("/config", async (IServiceProvider sp, CancellationToken ct) =>
+{
+    var (instrument, fee, _, feeExample) = await sp.GetRequiredService<BacktestApiService>().ResolveProfilesAsync(new BacktestRunRequest { Symbol = "MNQ", DataSourceId = "csv" }, ct);
+    decimal side = fee.CommissionPerSide + fee.ExchangeFeePerSide + fee.ClearingFeePerSide + fee.RoutingFeePerSide + fee.NfaFeePerSide + fee.OtherFeePerSide;
+    return Results.Ok(new { strategy = TradingBot.DevDashboard.Services.Research.ScalperService.Name, rulesDoc = TradingBot.DevDashboard.Services.Research.ScalperService.RulesDoc,
+        frozenAt = TradingBot.DevDashboard.Services.Research.ScalperService.FrozenAt, v1Run = TradingBot.DevDashboard.Services.Research.ScalperService.V1Run,
+        variants = TradingBot.Application.Strategies.Research.ScalpDetector.Variants.Select(v => new { id = v.Id, label = v.Label })
+            .Append(new { id = TradingBot.Application.Strategies.Research.ScalpDetector.ComboId, label = TradingBot.Application.Strategies.Research.ScalpDetector.ComboLabel }),
+        plans = TradingBot.DevDashboard.Services.Research.ScalperService.Plans.Select(p => new { id = p.Id, label = p.Label }),
+        feePerSide = side, slippageTicks = fee.EstimatedSlippageTicks, feeIsExample = feeExample, tickSize = instrument.TickSize, pointValue = instrument.PointValue });
+});
+scalp.MapPost("/run", async (TradingBot.DevDashboard.Services.Research.ScalpRequest req, IServiceProvider sp, CancellationToken ct) =>
+{
+    if (Scalp(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Scalper-Lauf nicht verfügbar." });
+    if (req.SlippageTicks is < 0 or > 10) return Results.BadRequest(new { error = "Slippage 0–10 Ticks." });
+    try { var r = await svc.RunAsync(req, ct); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+scalp.MapGet("/runs", (IServiceProvider sp) => Results.Ok(Scalp(sp)?.List() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.ScalpRunSummary>()));
+scalp.MapGet("/runs/{id}", (string id, IServiceProvider sp) => Scalp(sp)?.Get(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
+scalp.MapGet("/runs/{id}/trades", (string id, string variant, string plan, IServiceProvider sp) =>
+    Scalp(sp)?.Trades(id, variant, plan) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Trades nicht gefunden." }));
+scalp.MapGet("/runs/{id}/trade", async (string id, string variant, string plan, int rid, IServiceProvider sp, CancellationToken ct) =>
+    Scalp(sp) is { } svc && await svc.Trade(id, variant, plan, rid, ct) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Trade nicht gefunden." }));
+scalp.MapGet("/bars", async (string session, string day, IServiceProvider sp, CancellationToken ct) =>
+    Scalp(sp) is { } svc && await svc.Bars(session, day, ct) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Session nicht gefunden." }));
+// SMART POI ORDERFLOW SCALPER – Lauf (Simulation), Bericht, Trades/Skips je Zelle, Kandidaten-Journal, Trade mit Stopänderungen, Session-Replay. Keine Orders.
+var spoi = app.MapGroup("/api/backtest/smartpoi").RequireCors(ReactCors);
+TradingBot.DevDashboard.Services.Research.SmartPoiService? Spoi(IServiceProvider sp) => sp.GetService<TradingBot.DevDashboard.Services.Research.SmartPoiService>();
+spoi.MapGet("/config", async (IServiceProvider sp, CancellationToken ct) =>
+{
+    var (instrument, fee, _, feeExample) = await sp.GetRequiredService<BacktestApiService>().ResolveProfilesAsync(new BacktestRunRequest { Symbol = "MNQ", DataSourceId = "csv" }, ct);
+    decimal side = fee.CommissionPerSide + fee.ExchangeFeePerSide + fee.ClearingFeePerSide + fee.RoutingFeePerSide + fee.NfaFeePerSide + fee.OtherFeePerSide;
+    return Results.Ok(new { strategy = TradingBot.DevDashboard.Services.Research.SmartPoiService.Name, rulesDoc = TradingBot.DevDashboard.Services.Research.SmartPoiService.RulesDoc,
+        frozenAt = TradingBot.DevDashboard.Services.Research.SmartPoiService.FrozenAt,
+        strategies = TradingBot.Application.Strategies.Research.SmartPoi.SmartPoiEngine.Strategies.Select(s => new { id = s.Id, label = s.Label }),
+        variants = TradingBot.DevDashboard.Services.Research.SmartPoiService.Variants,
+        feePerSide = side, slippageTicks = fee.EstimatedSlippageTicks, feeIsExample = feeExample, tickSize = instrument.TickSize, pointValue = instrument.PointValue });
+});
+spoi.MapPost("/run", async (TradingBot.DevDashboard.Services.Research.SpRequest req, IServiceProvider sp, CancellationToken ct) =>
+{
+    if (Spoi(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Smart-POI-Lauf nicht verfügbar." });
+    if (req.SlippageTicks is < 0 or > 10) return Results.BadRequest(new { error = "Slippage 0–10 Ticks." });
+    try { var r = await svc.RunAsync(req, ct); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+spoi.MapGet("/runs", (IServiceProvider sp) => Results.Ok(Spoi(sp)?.List() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.SpRunSummary>()));
+spoi.MapGet("/runs/{id}", (string id, IServiceProvider sp) => Spoi(sp)?.Get(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
+spoi.MapGet("/runs/{id}/trades", (string id, string strategy, string variant, string exit, IServiceProvider sp) =>
+    Spoi(sp)?.Trades(id, strategy, variant, exit) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Trades nicht gefunden." }));
+spoi.MapGet("/runs/{id}/skips", (string id, string strategy, string variant, string exit, IServiceProvider sp) =>
+    Spoi(sp)?.Skips(id, strategy, variant, exit) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Skips nicht gefunden." }));
+spoi.MapGet("/runs/{id}/candidates", (string id, string? strategy, IServiceProvider sp) =>
+    Spoi(sp)?.Candidates(id, strategy) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Kandidaten nicht gefunden." }));
+spoi.MapGet("/runs/{id}/journal", (string id, string strategy, string variant, string exit, string? kind, string? key, int? offset, int? limit, IServiceProvider sp) =>
+    Spoi(sp)?.Journal(id, strategy, variant, exit, kind, key, offset ?? 0, limit ?? 200) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Journal nicht gefunden." }));
+spoi.MapGet("/runs/{id}/trade", async (string id, string strategy, string variant, string exit, int rid, IServiceProvider sp, CancellationToken ct) =>
+    Spoi(sp) is { } svc && await svc.Trade(id, strategy, variant, exit, rid, ct) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Trade nicht gefunden." }));
+spoi.MapGet("/session", async (string session, string day, IServiceProvider sp, CancellationToken ct) =>
+    Spoi(sp) is { } svc && await svc.Session(session, day, ct) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Session nicht gefunden." }));
+// Datenbestand der Session-Tage (docs/SESSION_DATA_INVENTORY.md) – Zusammenfassung für „X von 448 Sessions auswertbar“.
+app.MapGet("/api/backtest/data-inventory", () =>
+{
+    var p = Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "data-audit", "2026-12-04", "session_inventory.json");
+    if (!File.Exists(p)) return Results.NotFound(new { error = "Inventar fehlt – research/data-audit/session_inventory.py ausführen." });
+    using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(p));
+    var z = doc.RootElement.GetProperty("zusammenfassung");
+    return Results.Ok(new
+    {
+        source = "artifacts/data-audit/2026-12-04/session_inventory.json", doc = "docs/SESSION_DATA_INVENTORY.md",
+        sessions = z.GetProperty("sessionTage").GetInt32(), london = z.GetProperty("london").GetInt32(), newYork = z.GetProperty("newYork").GetInt32(),
+        candles = z.GetProperty("kerzen").GetInt32(), orderflow1m = z.GetProperty("orderflow1m").GetInt32(), real4RxV = z.GetProperty("echter4RxV").GetInt32(),
+        serverHistory5m = z.GetProperty("serverhistorie5m").GetInt32(),
+        perVariant = new[]
+        {
+            new { kind = "Preisregel (Kerzen)", usable = z.GetProperty("kerzen").GetInt32(), note = "1m-OHLC aus belegten Originaldaten" },
+            new { kind = "+ Delta am 1m-Schluss", usable = z.GetProperty("orderflow1m").GetInt32(), note = "Schlussdelta aus Bid/Ask je Minute; Max/Min-Delta fehlt" },
+            new { kind = "+ HVN", usable = z.GetProperty("orderflow1m").GetInt32(), note = "nur „erfüllt“ oder „nicht auswertbar“ – 2 530 1m-Kerzen Historie fehlen" },
+            new { kind = "+ Heavy Absorption", usable = z.GetProperty("orderflow1m").GetInt32(), note = "ab der 100. 1m-Kerze der Session" },
+            new { kind = "4RxV-Einstieg (Tick)", usable = z.GetProperty("echter4RxV").GetInt32(), note = "keine echte Tradefolge in den 448; einziger Tick-Mitschnitt: London 03.12." },
+        }
+    });
+});
+// Monte Carlo auf gespeicherten Trades: GET = vorhandenes Ergebnis (204 = noch nicht berechnet), POST = berechnen und speichern.
+var robust = app.MapGroup("/api/backtest/robustness").RequireCors(ReactCors);
+robust.MapGet("/montecarlo", (string kind, string runId, string? config, string? session, string? period,
+    TradingBot.DevDashboard.Services.Research.RobustnessService r) =>
+    r.Cached(new(kind, runId, config, session, period)) is { } m ? Results.Ok(m) : Results.NoContent());
+robust.MapPost("/montecarlo", (string kind, string runId, string? config, string? session, string? period,
+    TradingBot.DevDashboard.Services.Research.RobustnessService r, CancellationToken ct) =>
+{
+    var (res, reason) = r.Compute(new(kind, runId, config, session, period), ct);
+    return res is not null ? Results.Ok(res) : Results.BadRequest(new { error = reason });
+});
 var bk = app.MapGroup("/api/backtesting").RequireCors(ReactCors);
 bk.MapGet("/strategies", (BacktestApiService s) => Results.Ok(s.GetStrategies()));
 bk.MapPost("/preview", async (TradingBot.DevDashboard.Services.Quant.Report.BacktestingStartRequest body,
@@ -435,3 +788,11 @@ static async Task<IResult> RithmicCall<T>(Func<Task<T>> call)
 
 /// <summary>Auswahl gespeicherter Berichte für den Vergleich (keine Neuberechnung).</summary>
 internal sealed record CompareRequestDto(IReadOnlyList<string>? RunIds);
+
+/// <summary>Abgleichpunkt im Indikatorvergleich; OriginalReading = von Hand aus dem ATAS-Chart abgelesener Wert (optional).</summary>
+record LiveCheckpointRequest(string? Label, string? OriginalReading);
+
+public sealed record ParityRunRequest(string? CaptureId, IReadOnlyList<string>? Checkpoints, string? CutAtUtc);
+
+/// <summary>Paper starten: Variante „basis“ oder „filter“ (Basis + HVN + Heavy Absorption).</summary>
+public sealed record PaperStartBody(string? Variant);

@@ -21,9 +21,13 @@ export type SessionChoice = "london" | "newyork" | "both";
 export const mainOf = (v: View): MainView => (v === "research" ? "results" : v);
 
 const KEEP: Record<View, string[]> = {
-  backtest: ["data"],
-  results: ["run", "srun", "mrun", "compare", "trade"],
-  replay: ["day", "sess", "chart", "srun", "run", "mrun", "trade"],
+  backtest: ["data", "ms"],
+  results: ["run", "srun", "mrun", "search", "compare", "trade", "cmp", "cand", "ofv", "var", "osess", "grp", "cid",
+    "poi", "pvar", "pplan", "pmode", "psess", "psetup", "ppoi", "rid", "ids", "idsl", "nypoc", "ntab", "scalp", "stab", "svar", "splan", "sacc",
+    "spoi", "sptab", "sps", "spv", "spx", "spacc", "spk", "spc"],
+  replay: ["day", "sess", "chart", "srun", "run", "mrun", "trade", "parity", "pt", "startc", "scat", "sct", "setup", "sid", "sat", "back", "ofv", "var", "cid", "osess", "grp", "tv",
+    "poi", "rid", "plan", "pvar", "pplan", "pmode", "psess", "psetup", "ppoi", "ids", "idsl", "nypoc", "ntab", "scalp", "stab", "svar", "splan", "sacc",
+    "spoi", "sptab", "sps", "spv", "spx", "spacc", "spk", "spc"],
   research: ["run"],
 };
 

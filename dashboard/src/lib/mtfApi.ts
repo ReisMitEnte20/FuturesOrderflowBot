@@ -3,10 +3,30 @@
 import { apiUrl } from "./apiBase.ts";
 
 export interface MtfRunRequest {
-  dataset: "synthetic" | "recording"; seed: number; minutes: number; day: string | null; sessions: "London" | "NewYork" | "both";
+  dataset: "synthetic" | "recording" | "synthetic-setup" | "atas-capture" | "tick-sessions" | "paper"; seed: number; minutes: number; day: string | null; sessions: "London" | "NewYork" | "both";
   strategy: string; oneMinuteDeltaMin: number; rangePeriod: number; demoWithGenerated: boolean; initialBalance: number; closeOutMinutes: number;
+  /** synthetic-setup: long-ziel | short-stop | filter-vergleich */
+  scenario?: string | null;
+  /** atas-capture: Mitschnitt, Marktquelle (Rohtrades), Start-C-Quelle, Scales */
+  captureId?: string | null; captureMarketSource?: number | null; startCRefSource?: number | null; rangeScale?: number | null; m1Scale?: number | null; m5Scale?: number | null;
+  /** tick-sessions: letzter Handelstag des Zeitraums [day, toDay]; Slippage je Fill in Ticks (leer = Gebührenprofil). */
+  toDay?: string | null; slippageTicks?: number | null;
 }
-export interface MtfSegmentInfo { id: string; session: string; day: string; windowStartUtc: string; windowEndUtc: string; recordingId: string | null; provenance: string; streams: Record<string, string>; drops: number | null; conflict: string | null; events: number; }
+/** Eine London-/NY-Session der ATAS-Mitschnitte und ob sie echte Tick-Reihenfolge hat (Server-Inventar). */
+export interface TickSession {
+  id: string; day: string; key: string; label: string; startUtc: string; endUtc: string; closeOutUtc: string; captureId: string; sourceFile: string;
+  status: string; use: string; evidence: string; sessionTrades: number; coverageFromUtc: string | null; coverageToUtc: string | null; warmupMinutes: number; duplicateOf: string | null;
+}
+export interface TickSessionInventory { createdUtc: string; rule: string; sessions: TickSession[]; notes: string[]; }
+export interface MtfSegmentInfo { id: string; session: string; day: string; windowStartUtc: string; windowEndUtc: string; recordingId: string | null; provenance: string; streams: Record<string, string>; drops: number | null; conflict: string | null; events: number;
+  /** „Generierte Replay-Ticks“ | „Echte Einzeltrades belegt“ | „Herkunft unbekannt“ (Inventar bzw. Live-Erkennung) */
+  origin?: string; originEvidence?: string; }
+/** Ab wann eine Session verlässlich auswertbar war (je Datensegment). */
+export interface SegmentReadiness {
+  session: string; segmentStart: string; rangeScale: number; firstEvent: number | null; firstTick: string | null; rangeSettledEvent: number | null; rangeSettledAt: string | null;
+  firstCompleteRangeClose: string | null; firstCompleteM1Close: string | null; firstCompleteM5Close: string | null; firstReadyEvent: number | null; firstReadyAt: string | null;
+  blockedSignals: number; firstBlockReason: string | null; events: number; lastTick: string | null;
+}
 export interface MtfDataCheck {
   dataset: string; label: string; segments: MtfSegmentInfo[]; statements: { category: string; text: string }[];
   requirements: { need: string; availability: string; status: string; text: string }[]; runnable: boolean; requiresDemoFlag: boolean; blockers: string[]; rangeSemantics: string;
@@ -34,12 +54,65 @@ export interface MtfRunResult {
   strategy: string; strategyVersion: string; parameters: Record<string, string>; symbol: string; tickSize: number; pointValue: number; feePerSide: number; slippageTicks: number;
   rangeSemantics: string; processingOrder: string; events: number; trades: MtfTrade[]; traces: DecisionTrace[]; transitions: { eventIndex: number; marketTime: string; from: string; to: string; avgPrice: number; tickPrice: number }[];
   startBalance: number; endBalance: number; netPnL: number; grossPnL: number; fees: number; maxDrawdown: number; finalPosition: string; openValuation: number; fingerprint: string; elapsedSeconds: number; notes: string[];
+  readiness?: SegmentReadiness[]; blockedSignals?: number; contextScales?: Record<string, number>;
+  /** Nur beim Setup-Beobachter: gespeicherte Entscheidungen der Regel (das Dashboard rechnet nichts nach). */
+  setup?: MtfSetupReport | null;
+}
+/** Ein gespeicherter Schritt eines Setup-Kandidaten – bekannt ab `event`. */
+export interface SetupStep { kind: string; event: number; time: string; text: string; level: number | null; rawPrice: number | null; displayedPrice: number | null; view: string | null; bar: number | null; }
+export interface SetupCandidate {
+  id: number; direction: "Long" | "Short"; session: string; status: string; level: number; levelBar5: number; levelBarStart: string; levelKnownAtEvent: number;
+  breakEvent: number; breakTime: string; breakRawPrice: number; breakDisplayed5m: number; confirmBar1: number; confirmBar1Start: string;
+  confirmEvent: number | null; confirmTime: string | null; confirm1mExtreme: number | null; confirm1mClose: number | null;
+  triggerBarIndex: number | null; triggerBarFirstEvent: number | null; triggerBarClosedEvent: number | null; triggerBarClosedTime: string | null; triggerBarDelta: number | null; triggerLevel: number | null;
+  triggerEvent: number | null; triggerTime: string | null; triggerRawPrice: number | null; triggerDisplayed: number | null;
+  endReason: string | null; endEvent: number | null; endTime: string | null; steps: SetupStep[]; anchorEvent: number; anchorTime: string;
+  confirmRawLow?: number | null; confirmRawHigh?: number | null;
+  /** Nur Filtervariante. */
+  filter?: SetupFilterVerdict | null;
+  /** Nur Backtest. */
+  trade?: SetupTradeRecord | null;
+}
+export interface SetupZone { low: number; high: number; profileStart: string; profileEnd: string; profileOpen: boolean; containsPoc: boolean; }
+export interface SetupHvnCheck { result: string; source: string; text: string; event: number; time: string; rawPrice: number; priceLevel: number; zone: SetupZone | null; activeZones: SetupZone[]; historyBars: number;
+  rowSize?: number; instrumentTick?: number; rowRawLow?: number; rowRawHigh?: number; zoneRawLow?: number | null; zoneRawHigh?: number | null;
+  lastIncludedRawTop?: number | null; firstRawAbove?: number | null; firstRawBelow?: number | null; rule?: string;
+  chartHistoryStart?: string | null; chartConnected?: string | null; footprintStart?: string | null; historyCovered?: boolean | null; coverage?: string; }
+export interface SetupHaCheck { result: string; source: string; text: string; wick: string; firstSeenEvent: number | null; firstSeenTime: string | null; price: number | null; value: number | null;
+  threshold: number | null; presentAtClose: boolean | null; priceAtClose: number | null; valueAtClose: number | null; closeEvent: number | null; historyBars: number; }
+export interface SetupFilterVerdict { result: string; text: string; decidedAtEvent: number | null; decidedAt: string | null; hvn: SetupHvnCheck | null; ha: SetupHaCheck | null; }
+export interface SetupTradeRecord {
+  status: string; reason: string | null; signalEvent: number; signalTime: string; signalRawPrice: number; stop: number | null; stopBasis: string;
+  entryEvent: number | null; entryTime: string | null; entryPrice: number | null; r: number | null; target: number | null;
+  exitKind: string | null; exitTriggerEvent: number | null; exitTriggerTime: string | null; exitTriggerRawPrice: number | null; exitEvent: number | null; exitTime: string | null; exitPrice: number | null;
+  tradeIndex: number | null; grossPnL: number | null; fees: number | null; netPnL: number | null;
+}
+export interface SetupLevel { bar5: number; start: string; low: number; high: number; knownAtEvent: number; knownAt: string; longBreakEvent: number | null; shortBreakEvent: number | null;
+  lowestRawUntilNext: number | null; highestRawUntilNext: number | null; validUntilEvent: number | null; validUntil: string | null; outcome: string | null; }
+export interface MtfSetupReport { rule: string; version: string; candidates: SetupCandidate[]; levels: SetupLevel[]; notes: SetupStep[]; startC: string | null; fingerprint: string;
+  variant: string; testModel: string | null; counts: { label: string; count: number; note: string | null }[];
+  handCalc: { case: string; field: string; expected: string; engine: string; equal: boolean }[]; handCalcText: string | null; expectedVerdicts: string[];
+  windowFrom?: string | null; windowTo?: string | null; }
+export interface StartCBar { source: string; atasBar: number | null; start: string; startTrade: number | null; open: number; high: number; low: number; close: number; volume: number; delta: number; trades: number | null; footprint: { p: number; b: number; a: number }[]; }
+export interface StartCTick { trade: number; marketTime: string; receivedUtc: string | null; rawPrice: number; price: number; volume: number; side: string; usableByStrategy: boolean; bot: StartCBar; botClosed: StartCBar | null; atas: StartCBar | null; atasKind: string | null; differences: string[]; }
+export interface StartCHandover {
+  resolved: boolean; resolution: string; snapshotBar: number; snapshotSeq: number; atasBarStart: string; atasMarketTime: string; snapshotReceivedUtc: string | null;
+  prevBar: number; prevOpen: number; prevClose: number; prevDirection: number; prevReceivedUtc: string | null; barStartTrade: number | null; cutAfterTrade: number | null;
+  firstBotTrade: number | null; groupCompleteAtTrade: number | null; usableFromTrade: number | null; usableFromReceivedUtc: string | null; bufferedTrades: number;
+  cutsMatching: number; tradesAtCutTimestamp: number; includedOfCutTimestamp: number; seed: StartCBar | null;
+}
+export interface StartCReport {
+  captureId: string; rawSource: number; refSource: number; scale: number; grid: number; checks: string[]; blocked: boolean; handover: StartCHandover | null; skipped: string[];
+  ticks: StartCTick[]; momentHandover: number | null; momentMiddle: number | null; momentNextOpen: number | null; atasCompared: number; atasEqual: number;
+  firstDeviation: string | null; prefixCheck: string | null; notes: string[]; origin: string; originEvidence: string;
 }
 export interface MtfRunIndexEntry { runId: string; createdUtc: string; status: string; runKind: string; strategy: string; trades: number; netPnL: number; isDemonstration: boolean; dataset: string | null; }
 export interface MtfReplayWindow {
   runId: string; trade: number; fromUtc: string; toUtc: string; fromEvent: number; toEvent: number; reproduced: boolean; firstDifference: string | null;
   events: [number, string, number, number, number][]; states: any[][]; closedBars: Record<string, any[][]>; traces: DecisionTrace[];
-  transitions: { eventIndex: number; marketTime: string; from: string; to: string; avgPrice: number; tickPrice: number }[]; tradeInfo: MtfTrade; stateLegend: string; barLegend: string;
+  transitions: { eventIndex: number; marketTime: string; from: string; to: string; avgPrice: number; tickPrice: number }[]; tradeInfo: MtfTrade | null; stateLegend: string; barLegend: string;
+  /** Nur bei „Setup ansehen“. */
+  setup?: SetupCandidate | null; startEvent?: number | null; levels?: SetupLevel[]; setupNotes?: SetupStep[]; setupStartC?: string | null;
 }
 
 const BASE = apiUrl("/api/backtest/mtf");
@@ -52,10 +125,34 @@ export const mtfApi = {
   check: async (r: MtfRunRequest, s?: AbortSignal) => j<MtfDataCheck>(await post(`${BASE}/check`, r, s), "Datenprüfung"),
   run: async (r: MtfRunRequest) => j<MtfRunResult>(await post(`${BASE}/run`, r), "Lauf"),
   runs: async () => j<MtfRunIndexEntry[]>(await fetch(`${BASE}/runs`), "Läufe"),
+  tickSessions: async (s?: AbortSignal) => j<TickSessionInventory>(await fetch(`${BASE}/tick-sessions`, { signal: s }), "Tick-Sessions"),
   get: async (id: string) => j<MtfRunResult>(await fetch(`${BASE}/runs/${encodeURIComponent(id)}`), "Lauf"),
   replay: async (id: string, trade: number, preroll: number, postroll: number, s?: AbortSignal) =>
     j<MtfReplayWindow>(await fetch(`${BASE}/runs/${encodeURIComponent(id)}/replay?trade=${trade}&preroll=${preroll}&postroll=${postroll}`, { signal: s }), "Replay"),
+  /** „Setup ansehen“: gespeicherter Kandidat (id) oder gespeicherter Moment ohne Kandidat (at, ISO). */
+  setup: async (id: string, pick: { id?: number; at?: string }, s?: AbortSignal) =>
+    j<MtfReplayWindow>(await fetch(`${BASE}/runs/${encodeURIComponent(id)}/setup?${new URLSearchParams(pick.id != null ? { id: String(pick.id) } : { at: pick.at ?? "" })}`, { signal: s }), "Setup"),
+  // ATAS-Parität (Diagnose, keine Orders, nicht in der Ergebnisliste)
+  parityChecklist: async () => j<ParityRow[]>(await fetch(`${BASE}/parity/checklist`), "Prüfliste"),
+  parityCaptures: async () => j<string[]>(await fetch(`${BASE}/parity/captures`), "Mitschnitte"),
+  startC: async (capture: string, raw: number, ref: number, scale: number, at: string) =>
+    j<StartCReport>(await fetch(`${BASE}/parity/start-c?${new URLSearchParams({ capture, raw: String(raw), ref: String(ref), scale: String(scale), at })}`), "Start C"),
+  parityReports: async () => j<string[]>(await fetch(`${BASE}/parity/reports`), "Berichte"),
+  parityReport: async (id: string) => j<ParityReport>(await fetch(`${BASE}/parity/reports/${encodeURIComponent(id)}`), "Bericht"),
+  parityRun: async (captureId: string, checkpoints: string[], cutAtUtc: string | null) =>
+    j<ParityReport>(await post(`${BASE}/parity/run`, { captureId, checkpoints, cutAtUtc }), "Abgleich"),
 };
+
+export interface ParityRow { chart: string; output: string; instance: string; visibility: string; referenceSource: string; atasExample: string; botValue: string; checked: string; firstDeviation: string; verdict: string; }
+export interface ParityField { name: string; atas: string; bot: string; diff: string; equal: boolean; }
+export interface ParityBarComparison { chart: string; atasBar: number; start: string; end: string; equal: boolean; fields: ParityField[]; }
+export interface ParityCheckpointView { time: string; chart: string; atasKnown: string; fields: ParityField[]; }
+export interface ParityReport {
+  id: string; captureId: string; createdUtc: string; determinism: string; prefix: string; sessionRule: string; sessionBoundaryCheck: string; sources: string[]; notes: string[];
+  stream: { marketSource: number; trades: number; seqMissing: number; outOfOrder: number; unknownAggressor: number; sameTimestampGroups: number; maxSameTimestamp: number; timeResolution: string; otherSourcesTradeCounts: string[]; notes: string[] } | null;
+  barBuild: { chart: string; nativeBars: number; consecutiveEqualFromStart: number; equalTotal: number; firstDeviation: string | null; verdict: string }[];
+  rows: ParityRow[]; bars: ParityBarComparison[]; checkpoints: ParityCheckpointView[];
+}
 
 // ------------------------------------------------------------------------------------------------ Rewind-Logik (rein)
 
@@ -94,4 +191,29 @@ export function tradeStats(trades: { netPnL: number }[]) {
   const wins = trades.filter((t) => t.netPnL > 0), losses = trades.filter((t) => t.netPnL < 0);
   const gw = wins.reduce((a, t) => a + t.netPnL, 0), gl = -losses.reduce((a, t) => a + t.netPnL, 0);
   return { trades: trades.length, winRate: trades.length ? wins.length / trades.length : null, profitFactor: gl > 0 ? gw / gl : null, net: trades.reduce((a, t) => a + t.netPnL, 0) };
+}
+
+/** Art des Filterurteils: eine nachweislich verfehlte Regel ist etwas anderes als fehlende Daten für ein Urteil.
+ *  UND-Verknüpfung: ein belegtes „nicht erfüllt“ entscheidet, auch wenn der andere Filter nicht auswertbar war. */
+export function filterCategory(f: { result: string } | null | undefined): "zugelassen" | "Filterregel nicht erfüllt" | "Daten reichen für ein Urteil nicht" | "ohne Filterentscheidung" {
+  if (!f) return "ohne Filterentscheidung";
+  if (f.result === "erfüllt") return "zugelassen";
+  if (f.result === "Filter nicht erfüllt") return "Filterregel nicht erfüllt";
+  if (f.result === "nicht auswertbar") return "Daten reichen für ein Urteil nicht";
+  return "ohne Filterentscheidung";
+}
+
+/** Warum ein Signal ohne Fill blieb – nur aus dem gespeicherten Lauf. „Position offen“ wird mit dem Journal-Trade belegt,
+ *  der zur Signalzeit lief (Einstieg ≤ Signal < Ausstieg). Fehlt ein Grund in der Aufzeichnung: „unbekannt“. */
+export function noFillReason(t: { status: string; reason: string | null; signalTime: string } | null | undefined,
+  journal: { index: number; entryTimeUtc: string; exitTimeUtc: string }[]): { reason: string; blockedBy: number | null; known: boolean } {
+  if (!t) return { reason: "kein Signal", blockedBy: null, known: true };
+  if (!t.reason) return { reason: "Grund nicht aufgezeichnet (unbekannt)", blockedBy: null, known: false };
+  if (t.reason.startsWith("Position offen")) {
+    const s = Date.parse(t.signalTime);
+    const open = journal.find((j) => Date.parse(j.entryTimeUtc) <= s && s < Date.parse(j.exitTimeUtc));
+    return open ? { reason: `${t.reason} – Journal-Trade #${open.index + 1} lief noch`, blockedBy: open.index, known: true }
+      : { reason: `${t.reason} – offener Trade im Journal nicht gefunden (unbekannt)`, blockedBy: null, known: false };
+  }
+  return { reason: t.reason, blockedBy: null, known: true };
 }
