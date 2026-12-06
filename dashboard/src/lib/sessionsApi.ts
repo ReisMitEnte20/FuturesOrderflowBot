@@ -70,7 +70,11 @@ export interface SessionRunResult {
   ordersRejectedByRisk: number; ordersUnfilledAtEnd: number; finalPosition: string; indicatorPolicy: IndicatorPolicy[]; rules: string[]; elapsedSeconds: number;
   stop?: SessionRunStop | null; contractCheck?: string; reasonCounts?: SessionReasonCount[]; integrity?: JournalIntegrity | null;
 }
-export interface SessionRunIndexEntry { runId: string; createdUtc: string; status: string; from: string; to: string; days: number; trades: number; netPnL: number; strategyName: string; }
+export interface SessionRunIndexEntry {
+  runId: string; createdUtc: string; status: string; from: string; to: string; days: number; trades: number; netPnL: number; strategyName: string;
+  /** Instrument und gelaufene Sessions (ältere Backends: fehlen). */
+  symbol?: string | null; sessions?: string[] | null;
+}
 
 async function read<T>(r: Response, what: string): Promise<T> {
   if (r.ok) return r.json();

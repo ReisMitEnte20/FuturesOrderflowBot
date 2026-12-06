@@ -392,31 +392,8 @@ public sealed class OhlcBacktestEngine
     /// </summary>
     private static ExitCheck CheckStopTarget(Candle bar, PositionSide side, decimal sl, decimal tp, decimal tickSize, decimal slip)
     {
-        if (side == PositionSide.Long)
-        {
-            // Stop-Gap unter SL: Stop wird zur Market-Order, Fill zum (bereits schlechteren) OPEN
-            // abzüglich der konfigurierten nachteiligen Slippage.
-            if (bar.Open <= sl) return ExitCheck.At(bar.Open - slip, OhlcExitReason.StopLoss, market: true, atOpen: true);
-            // Limit-Gap über TP: Preisverbesserung zum OPEN (>= Limit tp), KEINE adverse Slippage (Limit).
-            if (bar.Open >= tp) return ExitCheck.At(bar.Open, OhlcExitReason.TakeProfit, market: false, atOpen: true);
-            bool slHit = bar.Low <= sl, tpHit = bar.High >= tp;
-            if (slHit && tpHit) return ExitCheck.At(sl - slip, OhlcExitReason.StopLoss, market: true, ambiguous: true);
-            if (slHit) return ExitCheck.At(sl - slip, OhlcExitReason.StopLoss, market: true);                            // Stop: Market + Slippage
-            if (tpHit) return ExitCheck.At(tp, OhlcExitReason.TakeProfit, market: false);                                // Limit-Fill exakt an tp
-            return ExitCheck.None;
-        }
-        else
-        {
-            // Stop-Gap über SL (Short): Fill zum OPEN zuzüglich der konfigurierten nachteiligen Slippage.
-            if (bar.Open >= sl) return ExitCheck.At(bar.Open + slip, OhlcExitReason.StopLoss, market: true, atOpen: true);
-            // Limit-Gap unter TP (Short): Preisverbesserung zum OPEN (<= Limit tp), KEINE adverse Slippage (Limit).
-            if (bar.Open <= tp) return ExitCheck.At(bar.Open, OhlcExitReason.TakeProfit, market: false, atOpen: true);
-            bool slHit = bar.High >= sl, tpHit = bar.Low <= tp;
-            if (slHit && tpHit) return ExitCheck.At(sl + slip, OhlcExitReason.StopLoss, market: true, ambiguous: true);
-            if (slHit) return ExitCheck.At(sl + slip, OhlcExitReason.StopLoss, market: true);                            // Stop: Market + Slippage
-            if (tpHit) return ExitCheck.At(tp, OhlcExitReason.TakeProfit, market: false);                                // Limit-Fill exakt an tp
-            return ExitCheck.None;
-        }
+        var x = OhlcFillRules.CheckStopTarget(bar, side, sl, tp, slip);
+        return x.Hit ? ExitCheck.At(x.Price, x.Reason, x.Market, x.Ambiguous, x.AtOpen) : ExitCheck.None;
     }
 
     private readonly struct ExitCheck

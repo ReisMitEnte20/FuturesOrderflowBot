@@ -20,6 +20,7 @@ public sealed class PaperDemoService
     private readonly string? _root;
     private readonly object _sync = new();
     private PaperTradingSession? _session;
+    private Task<PaperTradingSession?>? _starting; // laufender Startvorgang (Config laden + Engine.Start)
     private string? _lastError;
 
     public PaperDemoService(string? repoRoot) => _root = repoRoot;
@@ -43,14 +44,31 @@ public sealed class PaperDemoService
     /// wird sie unverändert zurückgegeben (kein Doppelstart).
     /// <paramref name="replayOptions"/>: Standard RealTime (~60s Demo); Tests nutzen Fast.
     /// </summary>
-    public async Task<PaperTradingSession?> StartDemoAsync(ReplayOptions? replayOptions = null)
+    /// <remarks>
+    /// Threadsicher: Prüfung und Start-Reservierung geschehen atomar unter <c>_sync</c>. Gleichzeitige Aufrufer
+    /// teilen sich denselben Startvorgang. „Aktiv“ heißt: <see cref="PaperTradingSession.Completion"/> ist noch nicht
+    /// abgeschlossen – nicht <see cref="PaperTradingSession.IsRunning"/>, denn den Status setzt der Hintergrund-Loop
+    /// erst verzögert (direkt nach dem Start steht er noch auf NotStarted).
+    /// </remarks>
+    public Task<PaperTradingSession?> StartDemoAsync(ReplayOptions? replayOptions = null)
     {
         lock (_sync)
         {
-            if (_session is { IsRunning: true } || _session?.Status == PaperTradingRunStatus.Paused)
-                return _session;
+            if (_starting is { IsCompleted: false } pending)
+                return pending;
+            if (_session is { } active && IsActive(active))
+                return Task.FromResult<PaperTradingSession?>(active);
             _lastError = null;
+            _starting = StartCoreAsync(replayOptions);
+            return _starting;
         }
+    }
+
+    private static bool IsActive(PaperTradingSession session) => !session.Completion.IsCompleted;
+
+    private async Task<PaperTradingSession?> StartCoreAsync(ReplayOptions? replayOptions)
+    {
+        await Task.Yield(); // Config-Laden nie synchron innerhalb von _sync ausführen
 
         try
         {
@@ -103,8 +121,11 @@ public sealed class PaperDemoService
 
     public async Task StopAsync()
     {
+        Task<PaperTradingSession?>? pending;
+        lock (_sync) pending = _starting;
+        if (pending is not null) await pending; // ein gerade laufender Start wird erst fertig, dann gestoppt
         var session = Session;
-        if (session is not null && session.Status is PaperTradingRunStatus.Running or PaperTradingRunStatus.Paused)
+        if (session is not null && IsActive(session))
             await session.StopAsync();
     }
 }

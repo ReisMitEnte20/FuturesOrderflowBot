@@ -1,15 +1,14 @@
-// Backtesting → „London + New York“: Zeitraum wählen → Plan prüfen → EIN Start → derselbe Bot (eine Strategieinstanz,
-// ein Konto, ein Lauf der bestehenden Tick-Engine) läuft durch London, springt ohne Wartezeit über die Pause nach New York
-// und weiter durch alle vollständigen Handelstage. Bericht getrennt nach London / New York / Gesamt, Übergänge mit Beleg
-// (Kontostand vor/nach dem Sprung, keine Trades im Sprung), Journal mit Sprung in „Chart & Replay“.
+// Bericht eines London+New-York-Laufs (Backtesting → Ergebnisse) und die Plantabelle für den Start (Backtesting → Backtest).
+// Ein Lauf = derselbe Bot (eine Strategieinstanz, ein Konto, ein Lauf der bestehenden Tick-Engine) durch London, über die
+// Pause ohne Wartezeit nach New York und weiter durch alle vollständigen Handelstage. Bericht getrennt nach London / New York /
+// Gesamt, Übergänge mit Beleg (Kontostand vor/nach dem Sprung, keine Trades im Sprung), Journal mit Sprung ins Replay.
 // Simulation-only: keine Orders, keine Broker-Anbindung, keine Live-Controls.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { money, num } from "@/lib/backtestingApi";
-import { sessionsApi, type PlannedDay, type SessionPlan, type SessionRunIndexEntry, type SessionRunResult } from "@/lib/sessionsApi";
+import type { PlannedDay, SessionPlan, SessionRunResult } from "@/lib/sessionsApi";
+import { clearReportScroll, journalFilterMatch, readReportUi, restoreReportScroll, writeReportUi, type JournalFilter } from "@/lib/reportState";
 
-const iso = (d: Date) => d.toISOString().slice(0, 10);
 const t7 = (s: string | null | undefined) => (s ? s.replace("T", " ").replace(/(\.\d{3})\d*Z$/, "$1 UTC").replace(/Z$/, " UTC") : "–");
 const DAY_STATUS: Record<PlannedDay["status"], { text: string; cls: string }> = {
   complete: { text: "vollständig", cls: "border-[var(--key)] text-[var(--key)]" },
@@ -18,109 +17,11 @@ const DAY_STATUS: Record<PlannedDay["status"], { text: string; cls: string }> = 
   ambiguous: { text: "nicht eindeutig – ausgelassen", cls: "border-[var(--red)] text-[var(--red)]" },
 };
 const SES_STATUS: Record<string, string> = { ok: "ok", missing: "fehlt", defective: "fehlerhaft", conflict: "Konflikt" };
-const inp = "h-[28px] rounded-md border border-[var(--line-2)] bg-[var(--bg-2)] px-2 text-xs text-[var(--fg)]";
 const btn = "h-[28px] px-2.5 rounded-md border border-[var(--line-2)] text-[var(--fg)] text-xs disabled:opacity-40 hover:border-[var(--cyan)]";
 const btnOn = "h-[30px] px-3.5 rounded-md bg-grad-brand text-[var(--bg)] text-[13px] font-semibold disabled:opacity-40";
 const pnlCls = (v: number) => (v > 0 ? "text-[var(--key)]" : v < 0 ? "text-[var(--red)]" : "text-[var(--fg)]");
 
-export function SessionsBacktest({ runId, onRun }: { runId: string | null; onRun: (id: string | null) => void }) {
-  const navigate = useNavigate();
-  const yesterday = useMemo(() => { const d = new Date(); d.setUTCDate(d.getUTCDate() - 1); return iso(d); }, []);
-  const [from, setFrom] = useState(yesterday);
-  const [to, setTo] = useState(yesterday);
-  const [tpb, setTpb] = useState(500);
-  const [thr, setThr] = useState(30);
-  const [bal, setBal] = useState(10_000);
-  const [mdl, setMdl] = useState<string>("");
-  const [closeOut, setCloseOut] = useState(5);
-  const [fees, setFees] = useState(true);
-  const [plan, setPlan] = useState<SessionPlan | null>(null);
-  const [planErr, setPlanErr] = useState<string | null>(null);
-  const [running, setRunning] = useState(false);
-  const [runErr, setRunErr] = useState<string | null>(null);
-  const [run, setRun] = useState<SessionRunResult | null>(null);
-  const [runs, setRuns] = useState<SessionRunIndexEntry[]>([]);
-
-  const loadRuns = () => sessionsApi.runs().then(setRuns).catch(() => setRuns([]));
-  useEffect(() => { loadRuns(); }, []);
-  useEffect(() => {
-    if (!runId) { setRun(null); return; }
-    if (run?.runId === runId) return;
-    const ac = new AbortController();
-    sessionsApi.get(runId, ac.signal).then((r) => { setRun(r); setFrom(r.request.from); setTo(r.request.to); }).catch((e) => !ac.signal.aborted && setRunErr(String(e?.message ?? e)));
-    return () => ac.abort();
-  }, [runId]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!from || !to) return;
-    const ac = new AbortController();
-    setPlanErr(null);
-    sessionsApi.plan(from, to, closeOut, ac.signal).then(setPlan).catch((e) => { if (!ac.signal.aborted) { setPlan(null); setPlanErr(String(e?.message ?? e)); } });
-    return () => ac.abort();
-  }, [from, to, closeOut]);
-
-  const start = async () => {
-    setRunning(true); setRunErr(null);
-    try {
-      const r = await sessionsApi.run({ from, to, ticksPerBar: tpb, deltaThreshold: thr, initialBalance: bal, applyFees: fees,
-        maxDailyLoss: mdl.trim() ? Number(mdl.replace(",", ".")) : null, closeOutMinutes: closeOut });
-      setRun(r); onRun(r.runId); loadRuns();
-    } catch (e: any) { setRunErr(String(e?.message ?? e)); }
-    finally { setRunning(false); }
-  };
-  const openChart = (day?: string, trade?: number) => {
-    if (!run) return;
-    const q = new URLSearchParams({ view: "chart", mode: "sessions", srun: run.runId });
-    if (day) q.set("day", day);
-    if (trade != null) q.set("trade", String(trade));
-    navigate(`/backtesting?${q}`);
-  };
-
-  return (
-    <div className="p-4 space-y-3" data-testid="sessions-backtest">
-      <section className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 space-y-2">
-        <div className="flex flex-wrap items-baseline gap-2">
-          <b className="text-[13px] text-[var(--fg)]">London + New York</b>
-          <span className="text-[11px] text-[var(--fg-dim)]">Ein Start: derselbe Bot läuft durch London, überspringt die Pause ohne Wartezeit, handelt in New York weiter und dann durch den Zeitraum. Ein Konto, eine Strategieinstanz, bestehende Tick-Engine.</span>
-        </div>
-        <div className="flex flex-wrap items-end gap-3 text-[11px] text-[var(--fg-dim)]">
-          <label className="flex flex-col gap-0.5">Von<input type="date" className={inp} value={from} onChange={(e) => setFrom(e.target.value)} data-testid="ln-from" /></label>
-          <label className="flex flex-col gap-0.5">Bis<input type="date" className={inp} value={to} onChange={(e) => setTo(e.target.value)} data-testid="ln-to" /></label>
-          <label className="flex flex-col gap-0.5">Strategie<select className={inp} disabled><option>DeltaFlow (Orderflow, Ticks)</option></select></label>
-          <label className="flex flex-col gap-0.5">Ticks/Bar<input type="number" min={10} className={cn(inp, "w-[80px]")} value={tpb} onChange={(e) => setTpb(Number(e.target.value))} /></label>
-          <label className="flex flex-col gap-0.5">Delta-Schwelle<input type="number" className={cn(inp, "w-[80px]")} value={thr} onChange={(e) => setThr(Number(e.target.value))} /></label>
-          <label className="flex flex-col gap-0.5">Startkapital<input type="number" className={cn(inp, "w-[96px]")} value={bal} onChange={(e) => setBal(Number(e.target.value))} /></label>
-          <label className="flex flex-col gap-0.5">Tagesverlustlimit (USD)<input placeholder="Risikoprofil" className={cn(inp, "w-[110px]")} value={mdl} onChange={(e) => setMdl(e.target.value)} data-testid="ln-mdl" /></label>
-          <label className="flex flex-col gap-0.5">Close-Out vor Sessionende (min)<input type="number" min={1} max={60} className={cn(inp, "w-[70px]")} value={closeOut} onChange={(e) => setCloseOut(Number(e.target.value))} /></label>
-          <label className="flex items-center gap-1"><input type="checkbox" checked={fees} onChange={(e) => setFees(e.target.checked)} /> Gebühren</label>
-          <button className={btnOn} disabled={running || !plan || plan.completeDays === 0} onClick={start} data-testid="ln-start">{running ? "Läuft …" : "▶ Start"}</button>
-        </div>
-        {planErr && <p className="text-xs text-[var(--red)]">{planErr}</p>}
-        {runErr && <p className="text-xs text-[var(--red)]" data-testid="ln-error">{runErr}</p>}
-        {running && <p className="text-[11px] text-[var(--fg-dim)]">Lauf rechnet: Sessions werden tageweise aus beiden Datenordnern gelesen (beim ersten Mal je Session einmaliger Cache-Aufbau), die Engine verarbeitet jeden Tick ohne Wartezeit.</p>}
-        {plan && <PlanTable plan={plan} />}
-      </section>
-
-      {run && <RunReport run={run} onOpenChart={openChart} />}
-
-      <section className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 text-[11px]">
-        <b className="text-[12px] text-[var(--fg)]">Gespeicherte Läufe</b> <span className="text-[var(--fg-faint)]">(lokal unter artifacts/sessions-runs)</span>
-        {!runs.length ? <p className="text-[var(--fg-dim)]">Noch keine.</p> : (
-          <table className="mt-1 w-full font-mono">
-            <thead><tr className="text-left text-[var(--fg-faint)]">{["Lauf", "Zeitraum", "Tage", "Trades", "Netto", "Status", ""].map((h) => <th key={h} className="pr-3 font-normal">{h}</th>)}</tr></thead>
-            <tbody>{runs.map((r) => (
-              <tr key={r.runId} className={r.runId === run?.runId ? "text-[var(--fg)]" : "text-[var(--fg-dim)]"}>
-                <td className="pr-3">{r.runId}</td><td className="pr-3">{r.from} – {r.to}</td><td className="pr-3">{r.days}</td><td className="pr-3">{r.trades}</td>
-                <td className={cn("pr-3", pnlCls(r.netPnL))}>{money(r.netPnL)}</td><td className="pr-3">{r.status}</td>
-                <td><button className={btn} onClick={() => onRun(r.runId)}>öffnen</button></td>
-              </tr>))}</tbody>
-          </table>
-        )}
-      </section>
-    </div>
-  );
-}
-
-function PlanTable({ plan }: { plan: SessionPlan }) {
+export function SessionPlanTable({ plan }: { plan: SessionPlan }) {
   return (
     <div className="space-y-1" data-testid="ln-plan">
       <div className="text-[11px] text-[var(--fg-dim)]">
@@ -162,14 +63,49 @@ function Box({ title, children, testid }: { title: string; children: ReactNode; 
   );
 }
 
-function RunReport({ run, onOpenChart }: { run: SessionRunResult; onOpenChart: (day?: string, trade?: number) => void }) {
-  const [sessFilter, setSessFilter] = useState<string>("all");
+export function SessionRunReport({ run, selectedTrade = null, onOpenChart, uiKey }: {
+  run: SessionRunResult; selectedTrade?: number | null; onOpenChart: (day?: string, trade?: number) => void;
+  /** Schlüssel für den Bedienzustand (Filter, Scrollposition) dieses Laufs. */
+  uiKey?: string;
+}) {
+  const ui = uiKey ? readReportUi(uiKey) : {};
+  const [sessFilter, setSessFilterState] = useState<string>(ui.sess ?? "all");
+  const [filter, setFilterState] = useState<JournalFilter>(ui.filter ?? "all");
+  const setSessFilter = (v: string) => { setSessFilterState(v); if (uiKey) writeReportUi(uiKey, { sess: v }); };
+  const setFilter = (v: JournalFilter) => { setFilterState(v); if (uiKey) writeReportUi(uiKey, { filter: v }); };
+  const rowRefs = useRef<Record<number, HTMLTableRowElement | null>>({});
+  const restored = useRef(false);
+  // Zurück aus dem Replay: gemerkte Lage von Zeile und Journal wiederherstellen; sonst die gewählte Zeile zentrieren.
+  useEffect(() => {
+    if (!uiKey) return;
+    const a = window.setTimeout(() => { restored.current = restoreReportScroll(uiKey) || restored.current; }, 60);
+    const b = window.setTimeout(() => { if (restoreReportScroll(uiKey)) clearReportScroll(uiKey); }, 400);
+    return () => { clearTimeout(a); clearTimeout(b); };
+  }, [uiKey]);
+  useEffect(() => { if (selectedTrade != null) window.setTimeout(() => { if (!restored.current) rowRefs.current[selectedTrade]?.scrollIntoView({ block: "center" }); }, 140); }, [selectedTrade]);
+  const toJournal = () => document.querySelector('[data-testid="ln-journal"]')?.scrollIntoView({ block: "start" });
   const rows = [...run.bySession, ...(run.total ? [run.total] : [])];
   const keys = ["London", "NewYork"];
   for (const k of keys) if (!rows.some((r) => r.key === k)) rows.splice(rows.length - 1, 0, { key: k, label: k === "NewYork" ? "New York" : k, sessions: 0, trades: 0, winners: 0, losers: 0, grossPnL: 0, fees: 0, netPnL: 0, entrySignals: 0, suppressedAfterCloseOut: 0 });
-  const trades = run.trades.filter((t) => sessFilter === "all" || t.session === sessFilter);
+  const bySess = run.trades.filter((t) => sessFilter === "all" || t.session === sessFilter);
+  const trades = bySess.filter((t) => journalFilterMatch(filter, t.netPnL));
+  const net = run.total?.netPnL ?? run.endBalance - run.startBalance;
+  const tile = (label: string, value: string, cls: string, testid: string) => (
+    <div className="min-w-[150px] rounded-md border border-[var(--line)] bg-[var(--bg-2)] px-2.5 py-1.5" data-testid={testid}>
+      <div className="text-[11px] text-[var(--fg-dim)]">{label}</div>
+      <div className={cn("font-mono text-[17px] font-semibold", cls)}>{value}</div>
+      <div className="text-[10px] text-[var(--cyan)]">gesamter Lauf · {run.byDay.length} Handelstag{run.byDay.length === 1 ? "" : "e"}</div>
+    </div>
+  );
   return (
-    <div className="space-y-3" data-testid="ln-report" data-run={run.runId}>
+    <div className="space-y-3" data-testid="ln-report" data-run={run.runId} data-report-root>
+      <div className="flex flex-wrap items-end gap-2 rounded-lg border border-[var(--line-2)] bg-[var(--panel)] p-3" data-testid="report-head">
+        {tile("Netto nach Kosten", money(net), pnlCls(net), "head-net")}
+        {tile("Max. Drawdown", money(run.maxDrawdown), "text-[var(--gold)]", "head-dd")}
+        {tile("Trades", String(run.trades.length), "text-[var(--fg)]", "head-trades")}
+        <button onClick={toJournal} disabled={run.trades.length === 0} data-testid="report-to-journal"
+          className="ml-auto h-9 rounded-md bg-grad-brand px-4 text-[13px] font-semibold text-[var(--bg)] disabled:opacity-40">Zum Journal ({run.trades.length})</button>
+      </div>
       <Box title={`Ergebnis · ${run.strategyName || "–"} · ${run.request.from} – ${run.request.to}`} testid="ln-summary">
         <div className="text-[var(--fg-dim)]">
           Lauf {run.runId} · Status <b className={run.status === "Completed" ? "text-[var(--key)]" : "text-[var(--red)]"}>{run.status}</b>{run.error ? ` – ${run.error}` : ""} ·
@@ -190,7 +126,7 @@ function RunReport({ run, onOpenChart }: { run: SessionRunResult; onOpenChart: (
           Position am Ende {run.finalPosition} · vom RiskManager abgelehnt {run.ordersRejectedByRisk} · Null Trades in einer Session sind ein gültiges Ergebnis.
         </div>
         <div className="flex flex-wrap gap-2 pt-1">
-          <button className={btnOn} onClick={() => onOpenChart()} data-testid="ln-open-chart">Trades im Chart</button>
+          <button className={btnOn} onClick={() => onOpenChart()} data-testid="ln-open-chart">Im Replay ansehen</button>
         </div>
         {run.skippedAtLoad.length > 0 && <ul className="list-disc pl-4 text-[var(--gold)]">{run.skippedAtLoad.map((s) => <li key={s}>{s}</li>)}</ul>}
         {run.contractCheck && <div className={run.contractCheck.startsWith("geprüft") ? "text-[var(--fg-dim)]" : "text-[var(--gold)]"} data-testid="ln-contract">{run.contractCheck}</div>}
@@ -261,7 +197,7 @@ function RunReport({ run, onOpenChart }: { run: SessionRunResult; onOpenChart: (
               <td className="pr-3 text-[var(--fg)]">{d.day}</td><td className="pr-3">{d.trades}</td><td className={cn("pr-3", pnlCls(d.grossPnL))}>{money(d.grossPnL)}</td>
               <td className="pr-3">{money(d.fees)}</td><td className={cn("pr-3", pnlCls(d.netPnL))}>{money(d.netPnL)}</td>
               <td className="pr-3 text-[10px]">{d.dailyLimitHitUtc ? d.notes.join(" ") : "nicht erreicht"}</td>
-              <td><button className={btn} onClick={() => onOpenChart(d.day)}>im Chart</button></td>
+              <td><button className={btn} onClick={() => onOpenChart(d.day)}>Im Replay</button></td>
             </tr>))}</tbody>
         </table>
       </Box>
@@ -284,21 +220,27 @@ function RunReport({ run, onOpenChart }: { run: SessionRunResult; onOpenChart: (
       )}
 
       <Box title={`Journal (${run.trades.length} Trades)`} testid="ln-journal">
-        <div className="flex gap-1">
-          {[["all", "Alle"], ["London", "London"], ["NewYork", "New York"]].map(([k, l]) => (
-            <button key={k} className={cn(btn, sessFilter === k && "border-[var(--cyan)]")} onClick={() => setSessFilter(k)}>{l}</button>))}
+        <div className="flex flex-wrap items-center gap-1">
+          {(["all", "loss", "win"] as const).map((f) => (
+            <button key={f} className={cn(btn, filter === f && "border-[var(--cyan)] bg-[rgba(34,184,240,0.12)]")} aria-pressed={filter === f} onClick={() => setFilter(f)} data-testid={`journal-filter-${f}`}>
+              {f === "all" ? "Alle" : f === "loss" ? "Nur Verlusttrades" : "Nur Gewinner"} ({bySess.filter((t) => journalFilterMatch(f, t.netPnL)).length})
+            </button>))}
+          <span className="mx-1 h-4 w-px bg-[var(--line-2)]" aria-hidden />
+          {[["all", "Beide Sessions"], ["London", "London"], ["NewYork", "New York"]].map(([k, l]) => (
+            <button key={k} className={cn(btn, sessFilter === k && "border-[var(--cyan)]")} aria-pressed={sessFilter === k} onClick={() => setSessFilter(k)}>{l}</button>))}
         </div>
-        <div className="max-h-[360px] overflow-y-auto">
+        <div className="max-h-[360px] overflow-y-auto" data-journal-scroll data-filter={filter}>
           <table className="w-full font-mono">
             <thead className="sticky top-0 bg-[var(--panel)]"><tr className="text-left text-[var(--fg-faint)]">{["#", "Tag", "Session", "Seite", "Einstieg (UTC)", "Ausstieg (UTC)", "Brutto", "Gebühren", "Netto", "Grund", "Konto", "IDs", ""].map((h) => <th key={h} className="pr-2 font-normal">{h}</th>)}</tr></thead>
-            <tbody>{trades.slice(0, 2000).map((t) => (
-              <tr key={t.index} className={t.crossedPause ? "text-[var(--red)]" : ""}>
+            <tbody>{(selectedTrade != null && !trades.slice(0, 2000).some((t) => t.index === selectedTrade) ? trades.filter((t) => t.index === selectedTrade) : []).concat(trades.slice(0, 2000)).map((t) => (
+              <tr key={t.index} ref={(el) => { rowRefs.current[t.index] = el; }} data-testid={`ln-journal-row-${t.index}`} data-trade-row={t.index} aria-selected={t.index === selectedTrade}
+                className={cn(t.crossedPause && "text-[var(--red)]", t.index === selectedTrade && "bg-[rgba(34,184,240,0.14)] ring-1 ring-inset ring-[var(--cyan)]")}>
                 <td className="pr-2">{t.index + 1}</td><td className="pr-2">{t.day}</td><td className="pr-2">{t.sessionLabel}</td><td className="pr-2">{t.side}</td>
                 <td className="pr-2">{t.entryTimeUtc.slice(11, 23)} @ {num(t.entryPrice)}</td><td className="pr-2">{t.exitTimeUtc.slice(11, 23)} @ {num(t.exitPrice)}</td>
                 <td className={cn("pr-2", pnlCls(t.grossPnL))}>{money(t.grossPnL)}</td><td className="pr-2">{money(t.fees)}</td>
                 <td className={cn("pr-2", pnlCls(t.netPnL))}>{money(t.netPnL)}</td><td className="pr-2 text-[10px]" title={t.entryCause ? `Einstieg: ${t.entryCause}` : undefined}>{t.exitCause || t.exitReason}</td><td className="pr-2">{money(t.balanceAfter)}</td>
                 <td className="pr-2 text-[10px] text-[var(--fg-faint)]" title={t.entryOrderId ? `Signal ${t.entrySignalId} → Order ${t.entryOrderId} → Fill ${t.entryFillId}\nSignal ${t.exitSignalId} → Order ${t.exitOrderId} → Fill ${t.exitFillId}` : undefined}>{t.entryFillId ? `${t.entryFillId.slice(0, 8)}/${t.exitFillId?.slice(0, 8)}` : "–"}</td>
-                <td><button className={btn} onClick={() => onOpenChart(t.day, t.index)} data-testid={`ln-trade-chart-${t.index}`}>Im Chart</button></td>
+                <td><button className={btn} onClick={() => onOpenChart(t.day, t.index)} data-testid={`ln-trade-chart-${t.index}`}>Im Replay</button></td>
               </tr>))}</tbody>
           </table>
           {trades.length > 2000 && <p className="text-[var(--fg-faint)]">Erste 2000 von {trades.length} angezeigt.</p>}

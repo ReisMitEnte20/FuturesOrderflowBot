@@ -1,0 +1,125 @@
+// Navigation im Bereich „Backtesting“: genau drei Hauptansichten (Backtest | Ergebnisse | Replay) plus die Expertenansicht
+// (Holdout/klassische Läufe), die als Teil von „Ergebnisse“ geführt wird. Alte Direktlinks werden auf einen nachvollziehbaren
+// Ort umgeschrieben (reine Funktion, ohne React – mit node --test prüfbar).
+//
+// URLs:
+//   ?view=backtest[&data=sessions|mtf]
+//   ?view=results[&run=<id>|&srun=<id>|&mrun=<id>|&compare=<id,id>][&trade=<n>]
+//   ?view=replay[&day=YYYY-MM-DD][&sess=london|newyork|both][&chart=1m|5m|range][&srun=<id>|&run=<id>|&mrun=<id>][&trade=<n>]
+//   ?view=research[&run=<id>]
+
+export type MainView = "backtest" | "results" | "replay";
+export type View = MainView | "research";
+export const MAIN_VIEWS: { key: MainView; label: string }[] = [
+  { key: "backtest", label: "Backtest" },
+  { key: "results", label: "Ergebnisse" },
+  { key: "replay", label: "Replay" },
+];
+export type SessionChoice = "london" | "newyork" | "both";
+
+/** Hauptansicht, die in der Leiste aktiv markiert wird. */
+export const mainOf = (v: View): MainView => (v === "research" ? "results" : v);
+
+const KEEP: Record<View, string[]> = {
+  backtest: ["data", "ms"],
+  results: ["run", "srun", "mrun", "search", "compare", "trade", "cmp", "cand", "ofv", "var", "osess", "grp", "cid",
+    "poi", "pvar", "pplan", "pmode", "psess", "psetup", "ppoi", "rid", "ids", "idsl", "nypoc", "ntab", "scalp", "stab", "svar", "splan", "sacc",
+    "spoi", "sptab", "sps", "spv", "spx", "spacc", "spk", "spc"],
+  replay: ["day", "sess", "chart", "srun", "run", "mrun", "trade", "parity", "pt", "startc", "scat", "sct", "setup", "sid", "sat", "back", "ofv", "var", "cid", "osess", "grp", "tv",
+    "poi", "rid", "plan", "pvar", "pplan", "pmode", "psess", "psetup", "ppoi", "ids", "idsl", "nypoc", "ntab", "scalp", "stab", "svar", "splan", "sacc",
+    "spoi", "sptab", "sps", "spv", "spx", "spacc", "spk", "spc"],
+  research: ["run"],
+};
+
+/**
+ * Schreibt alte Parameter (view=test|sessions|history|compare|chart|orderflow, mode=…) auf die neue Struktur um.
+ * changed=false, wenn die URL bereits passt (dann wird nichts ersetzt).
+ */
+export function normalizeBacktestingParams(input: URLSearchParams, defaultView: View = "backtest"): { params: URLSearchParams; view: View; changed: boolean } {
+  const p = new URLSearchParams(input);
+  const raw = p.get("view");
+  const run = p.get("run"), srun = p.get("srun"), trade = p.get("trade"), day = p.get("day");
+  let view: View;
+  const out = new URLSearchParams();
+  const set = (k: string, v: string | null | undefined) => { if (v != null && v !== "") out.set(k, v); };
+
+  switch (raw) {
+    case "backtest": case "results": case "replay": case "research":
+      view = raw;
+      for (const k of KEEP[view]) set(k, p.get(k));
+      break;
+    case "test":
+      view = run ? "results" : "backtest";
+      set("run", run);
+      break;
+    case "sessions":
+      view = srun ? "results" : "backtest";
+      if (srun) set("srun", srun); else set("data", "sessions");
+      break;
+    case "history":
+      view = "results";
+      break;
+    case "mtf": {
+      // Direktlinks des Multi-Timeframe-Laufs (PR #24): ?view=mtf[&mrun=<id>][&mtrade=<n>]
+      const mrun = p.get("mrun"), mtrade = p.get("mtrade");
+      if (mrun && mtrade != null) { view = "replay"; set("mrun", mrun); set("trade", mtrade); }
+      else if (mrun) { view = "results"; set("mrun", mrun); }
+      else { view = "backtest"; set("data", "mtf"); }
+      break;
+    }
+    case "compare":
+      view = "results";
+      set("compare", p.get("ids") ?? p.get("compare"));
+      break;
+    case "chart": case "orderflow": {
+      const mode = raw === "orderflow" ? "files" : p.get("mode") ?? (run ? "run" : srun ? "sessions" : "run");
+      if (mode === "quick") { view = "backtest"; break; }
+      view = "replay";
+      if (mode === "run") { set("run", run); set("trade", run ? trade : null); }
+      else if (mode === "sessions") { set("srun", srun); set("day", day); set("trade", srun ? trade : null); set("sess", "both"); }
+      else if (mode === "day") set("day", day);
+      break;
+    }
+    case null:
+      view = run ? "results" : defaultView;
+      if (run) set("run", run);
+      else for (const k of KEEP[view]) set(k, p.get(k));
+      break;
+    default:
+      view = defaultView;
+  }
+  out.set("view", view);
+  // Reihenfolge: view zuerst (lesbare Links).
+  const ordered = new URLSearchParams([["view", view], ...[...out.entries()].filter(([k]) => k !== "view")]);
+  const canon = (q: URLSearchParams) => [...q.entries()].map(([k, v]) => `${k}=${v}`).sort().join("&");
+  const changed = canon(ordered) !== canon(input);
+  return { params: ordered, view, changed };
+}
+
+/** Zurück-Ziel aus einem Trade-Replay: derselbe Bericht, dieselbe Journalzeile. */
+export function reportLink(kind: "run" | "srun" | "mrun", id: string, trade: number | null): string {
+  const q = new URLSearchParams({ view: "results", [kind]: id });
+  if (trade != null) q.set("trade", String(trade));
+  return `/backtesting?${q}`;
+}
+
+/** Trade eines gespeicherten Laufs im Replay öffnen. */
+export function replayLink(kind: "run" | "srun" | "mrun", id: string, opts: { trade?: number | null; day?: string | null } = {}): string {
+  const q = new URLSearchParams({ view: "replay", [kind]: id });
+  if (opts.day) q.set("day", opts.day);
+  if (kind === "srun") q.set("sess", "both");
+  if (opts.trade != null) q.set("trade", String(opts.trade));
+  return `/backtesting?${q}`;
+}
+
+/** Datum lesbar: „17.11.2026“ (ISO-Tag bleibt die Quelle). */
+export const deDay = (iso: string | null | undefined) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : "–");
+
+/** Zeitraum lesbar: ein Tag „17.11.2026“, sonst „17.11.–18.11.2026“ bzw. mit Jahr links, wenn verschieden. */
+export function dePeriod(from: string | null | undefined, to: string | null | undefined): string {
+  if (!from && !to) return "–";
+  if (!from || !to) return deDay(from ?? to);
+  const a = from.slice(0, 10), b = to.slice(0, 10);
+  if (a === b) return deDay(a);
+  return a.slice(0, 4) === b.slice(0, 4) ? `${deDay(a).slice(0, 6)}–${deDay(b)}` : `${deDay(a)}–${deDay(b)}`;
+}

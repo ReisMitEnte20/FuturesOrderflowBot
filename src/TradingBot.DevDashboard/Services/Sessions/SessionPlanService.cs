@@ -11,6 +11,8 @@ public sealed record SessionScheduleFile
     public int CloseOutMinutesBeforeEnd { get; init; } = 5;
     public List<SessionDefinitionFile> Sessions { get; init; } = new();
     public string? Note { get; init; }
+    /// <summary>Scale der Kontextcharts wie im ATAS-Workspace (z. B. {"1m": 4, "5m": 6}); fehlt → Rohpreis.</summary>
+    public Dictionary<string, int>? ContextChartScales { get; init; }
 
     public static (SessionScheduleFile File, string Path) Load(string repoRoot)
     {
@@ -34,7 +36,11 @@ public sealed record SessionScheduleFile
         new(Definitions(), TimeSpan.FromMinutes(closeOutMinutes ?? CloseOutMinutesBeforeEnd));
 }
 
-public sealed record SessionDefinitionFile(string Key, string Label, string TimeZone, string Start, string End);
+public sealed record SessionDefinitionFile(string Key, string Label, string TimeZone, string Start, string End)
+{
+    /// <summary>ATAS-Scale des 4RxV-Charts in dieser Session (Preisgruppierung und Barbau; z. B. London 2, New York 4).</summary>
+    public int? RangeXvScale { get; init; }
+}
 
 /// <summary>Eine geplante Session eines Handelstags samt gefundener Aufnahme und Prüfergebnis.
 /// Status: ok | missing (keine Aufnahme) | defective (Drops/unsauber/unvollständig) | conflict (mehrere Fassungen, nicht still gewählt).</summary>

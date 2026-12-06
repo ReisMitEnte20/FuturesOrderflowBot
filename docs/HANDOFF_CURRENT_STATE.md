@@ -2,6 +2,525 @@
 
 > Stand: **2026-09-27**. Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
 
+## Projektstand gesichert, Lizenztrennung, PaperDemo-Race behoben (2026-12-06) — Commits auf `feature/atas-workspace-bridge`, danach lokal in `main`
+
+- **Backup vor den Commits:** `A:\Projects\FOB-backups\2026-12-06-pre-smart-orderflow-v2` (Bundle aller Refs, Arbeitsbaum-Archiv, Patch, Laufergebnisse,
+  Bundle des privaten Moduls). Rohaufnahmen `artifacts/atas-capture` (5,5 GB) und Tick-Cache bewusst nicht kopiert.
+- **PRs #22–#25:** alle vier Heads (`dcfe2ebe`, `5a7cb2fe`, `b7ac0741`, `407abe2b`) sind über die Merges `743323cf`/`b111e067` genau einmal enthalten;
+  auf GitHub weiterhin offen (nicht geschlossen, kein Push).
+- **Lizenz:** Heavy-Absorption-/HVN-Nachbau (Regeln aus statischer IL-Prüfung zweier FuturesFlow-DLLs, eine verschleiert – kein Clean-Room),
+  der undokumentierte Bridge-Teil (`OrderFlowLiveBridge.Inventory.cs`, private Felder) und der DLL-Regelabschnitt aus `ATAS_PARITY.md` liegen jetzt
+  im **privaten lokalen Modul `A:\Projects\FOB-private`** (eigenes Git ohne Remote). Im Repo: Fassaden `HeavyAbsorptionRule`/`HvnProfileModel`
+  + `AtasTwins`-Registrierung; `TradingBot.Application.csproj` bindet das Modul ein, wenn vorhanden. Ohne Modul: „fehlt“ mit Grund, 4 Tests übersprungen
+  (`[TwinFact]`), Wächter-Test `AtasTwinsTests`. Öffentlicher Build prüfbar mit `dotnet build -p:FobNoPrivate=true`.
+- **Konto-IDs:** echte Connector-/Konto-ID im Masking-Selbsttest von `research/atas-replay-probe/Program.cs` durch synthetische Werte ersetzt
+  (die alten Werte stehen seit `4202de2e` in der öffentlichen Historie – keine Historienumschreibung).
+- **PaperDemo-Race:** `StartDemoAsync` reserviert den Start atomar unter `_sync`, aktive Session = `Completion` nicht abgeschlossen; Regressionstests
+  (16 parallele Starts → eine Session; Neustart nach Stop). Gegenprobe: alter Code fällt im Paralleltest durch.
+
+## Smart POI Orderflow Scalper – Zonen, Bestätigungen B1–B9, Strategien A–E, Replay (2026-12-06) — Branch `feature/atas-workspace-bridge` @ 14f2abf8, uncommittet
+
+- **Regeln vor dem Lauf + Ergebnis:** [SMART_POI_RULES.md](SMART_POI_RULES.md). NY POC V1 unverändert (nur als Benchmark gelesen).
+- **Code:** `Application/Strategies/Research/SmartPoi/{SmartPoiModels,SmartPoiEngine}.cs` (Zonen mit stabilen IDs/Status aus Ereignissen, keine Rückwirkung,
+  Präfix-Invarianz getestet), `Backtesting/Ohlc/SmartPoiSimulator.cs` (Ausstiege A–D, Stop zuerst bei mehrdeutiger Kerze), `DevDashboard/Services/Research/SmartPoiService.cs`,
+  API `/api/backtest/smartpoi/{config,run,runs,runs/{id},…/trades,…/skips,…/candidates,…/journal,…/trade,session}`. Dashboard: `lib/smartPoiApi.ts`,
+  `results/SmartPoiReport.tsx` (Überblick mit Antworten 1–8, alle 260 Varianten, Detail, Indikatoren, POI & Score, Robustheit, Journal),
+  `chartreplay/SmartPoiReplay.tsx` (Zonen-Overlays mit Schaltern, Zonen-Klick → Details, Zurückspulen blendet später Bekanntes aus), `TickReplayChart` (`onPriceClick`),
+  Nav-Keys `spoi,sptab,sps,spv,spx,spacc,spk,spc`. Tests: `tests/.../Research/SmartPoiTests.cs` (9), `dashboard/tests/smartpoi.test.mjs` (5).
+- **Lauf `smartpoi-20261206-175916`** (`:5899/backtesting?view=results&spoi=smartpoi-20261206-175916`): **kein belastbarer Vorteil.** Alle Basis-Zellen negativ
+  (Basis brutto ≈ 0), 35/260 Zellen positiv mit wenigen Trades. Beste B-komplett-C +491 (103 Trades), ohne 5 beste Tage −253, Holm 1. Score-Test verworfen (ρ 0,002).
+  Nicht verfügbar: 4RxV, Naked POC, Globex-Tageslevels.
+- **Stand:** `dotnet build` 0/0; `dotnet test` 982/983 – `PaperDemoServiceTests.Double_start_returns_same_running_session` fällt in beiden vollen Läufen,
+  einzeln 3× grün. Ursache (vorbestehend, Datei unverändert): `PaperDemoService.StartDemoAsync` prüft nur `IsRunning/Paused`, die der Replay-Loop asynchron setzt → Doppelstart unter Last; `npm test` 128/128; `npm run build` ok. Headless-Sichtprüfung aller Tabs + Replay. Nicht committet.
+- **Nächster Schritt:** Keine Optimierung auf diesen Sessions. Wenn weiter, nur eine neu festgelegte Hypothese (z. B. Developing-VAL/Vor-Session-VAL-Reaktion)
+  auf **neuen** Sessions prüfen; V1 auf neuen Sessions validieren. PaperDemo-Doppelstart-Race beheben (Startzustand synchron unter `_sync` merken) – nach Freigabe.
+
+## MNQ Orderflow Scalper – S1–S6 + Kombi, 5 Management-Pläne, Vergleich mit V1 (2026-12-06) — Branch `feature/atas-workspace-bridge` @ 14f2abf8, uncommittet
+
+- **Regeln vor dem Lauf:** [SCALPER_RULES.md](SCALPER_RULES.md). Ergebnis steht im Abschnitt „nach dem Lauf“. Der im Auftrag genannte Ordner `MNQ-Scalper`
+  (`CLAUDE_START.txt`/`README.md`) wurde auf C:, A:, D: und E: nicht gefunden. Umgesetzt sind die sechs im Auftrag genannten Varianten. V1 bleibt unverändert und wird nur gelesen.
+- **Code:** `Application/Strategies/Research/ScalpDetector.cs` (nutzt `HeavyAbsorptionRule`, `HvnProfileModel`, `PoiCatalog.Lvn`),
+  `Backtesting/Ohlc/ScalpTradeSimulator.cs` (fixed/be/struct/atr/time, Fills über `OhlcFillRules`), `DevDashboard/Services/Research/ScalperService.cs`,
+  API `/api/backtest/scalp/{config,run,runs,runs/{id},runs/{id}/trades,runs/{id}/trade,bars}`. Dashboard: `lib/scalpApi.ts`, `results/ScalpReport.tsx`,
+  `chartreplay/ScalpTradeReplay.tsx`, Verdrahtung in `pages/Backtesting.tsx` und `lib/backtestingNav.ts` (`scalp`, `stab`, `svar`, `splan`, `sacc`). Tests:
+  `tests/.../Research/ScalperTests.cs` (12, inkl. „Signale hängen nicht von späteren Kerzen ab“) und `dashboard/tests/scalp.test.mjs` (4).
+- **Lauf `scalp-20261206-162621`** (448 Sessions; Link `:5899/backtesting?view=results&scalp=scalp-20261206-162621`): **alle Varianten verlieren.**
+  Kombi: 3 765 Trades (8,4 je Session), −7 917, PF 0,87. S6: −4 069. S2: −3 419. S3: −1 037. S5: −634. S4: −147. S1: −8 (nur 26 Trades, Absorptionsschwelle zu streng).
+  Vor Kosten ist das Ergebnis je Trade ≈ 0 oder negativ. Alle 35 Management-Zellen sind netto negativ, Holm/BH/Reality Check = 1. V1 im Vergleich: +3 881.
+- **Stand:** `dotnet build` 0 Fehler/0 Warnungen, `dotnet test` 974/974, `npm test` 123/123, `npm run build` ok. Headless-Edge-Sichtprüfung von Vergleich,
+  Variante, Management und Replay. Nicht committet.
+- **Nächster Schritt:** Keine Scalper-Optimierung auf diesen 448 Sessions. Falls gewünscht, eine neue Version mit neu festgelegten Regeln anlegen (z. B. S1-Absorption
+  relativ zur Kerzenbreite) und als zusätzlichen Mehrfachtest ausweisen. Sinnvoller: V1 auf neuen Sessions prüfen.
+
+## NY POC REACTION V1 – eigenständig, eingefroren, voll ausgewertet (2026-12-06) — Branch `feature/atas-workspace-bridge` @ 14f2abf8, uncommittet
+
+- **Regeln eingefroren vor dem Lauf:** [NY_POC_REACTION_V1.md](NY_POC_REACTION_V1.md) (Level = POC des NY-Fensters 09:30–12:00 ET des Vortags,
+  Setup A/B, 2R fest, 1 MNQ, max. 1 Position). Ergebnis als Abschnitt „nach dem Lauf“.
+- **Code:** `Application/Strategies/Research/NyPocReactionV1.cs`; `PoiReactionDetector(dynamicLevels:false)`; `PoiTradeSimulator`: `PoiRiskModel`
+  (fester USD-Risiko, Max-Kontrakte, gemeinsames Tageslimit, max. Trades/Tag, DD-Abschaltung) + MAE; `DevDashboard/Services/Research/NyPocAnalytics.cs`
+  (Kennzahlen, MC Permutation/Bootstrap/Tagesblock, Mehrfachtests), `NyPocV1Service.cs`, API `/api/backtest/nypoc/*`.
+  Dashboard: `lib/nypocApi.ts`, `results/NyPocStart.tsx`, `results/NyPocReport.tsx`, `results/nypocCharts.tsx`, `chartreplay/NyPocTradeReplay.tsx`.
+  **Fix:** `backtestingNav.ts` KEEP enthielt `poi`/`rid`/`plan` nicht – POI-Bericht-Links fielen auf die Liste zurück; jetzt mit Test.
+- **Lauf `nypoc-20261206-060156`:** 142 Trades, +3 880,74, PF 1,87, WR 47,2 %, MaxDD 476. Rekonstruktion +4 117 → +3 997 (1 fremder Stop) → +3 881
+  (4 Überlappungen). Mehrfachtests: Bonferroni/Holm 1,0, BH 0,89, Reality Check 0,74 → kein belegter Edge. Szenario `nypoc-20261206-060341`.
+- **Stand:** `dotnet build` 0 Fehler, `dotnet test` 962/962, `npm test` 119/119, `npm run build` ok. Sichtprüfung per Headless-Edge-Screenshots
+  (Übersicht, MC, Robustheit, Replay rid 54/133, Start). Nicht committet.
+- **Nächster Schritt:** V1 unverändert nur auf neuen Sessions mit vollständigem NY-Vortags-Footprint prüfen (getrennt ausweisen); keine Optimierung.
+
+## Momentum am Preislevel (POI) – Katalog, Setup A/B, Momentum-Varianten, 2R vs. Trailing, Positionsgröße (2026-12-06) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- **Regeln vorab:** [POI_MOMENTUM_RULES.md](POI_MOMENTUM_RULES.md) (Abschnitte 1–6), Ergebnis als Abschnitt 7 „nach dem Lauf“ angehängt.
+- **Code:** `Application/Strategies/Research/PoiMomentum.cs` (PoiCatalog, PoiReactionDetector), `Backtesting/Ohlc/PoiTradeSimulator.cs`
+  (2R | Trailing, paarweise/sequenziell, Positionsgröße + gemeinsames Tageslimit), `OhlcFillRules.cs` (Fill-Regeln jetzt mit der Engine geteilt),
+  `DevDashboard/Services/Research/PoiMomentumService.cs` + `/api/backtest/poi-momentum/*`. Dashboard: `lib/poiApi.ts`,
+  `results/PoiMomentumReport.tsx`, `chartreplay/PoiTradeReplay.tsx`, `TickReplayChart` (optionale `overlays`/`zones`, rückwärtskompatibel).
+- **Lauf `poi-20261204-185534`** (448 Sessions, bekannte Historie, kein Holdout): Link `:5899/backtesting?view=results&poi=poi-20261204-185534`.
+  Preisreaktion paarweise 2R −5 727 (2 626 Trades), Trailing −6 883. Einziger POI-Typ mit deutlichem Plus: `ny-poc` 146 / +4 117 (+1 Tick +3 971),
+  Mehrfachvergleich beachten. Momentum (Kerze + Delta) je Trade schlechter; nur „+ Volumen“ knapp positiv (+0,65/Trade, +1 Tick negativ).
+  Trailing: London besser, NY schlechter; 102 Gewinner → Verlust. Vortag-Typen gesperrt (kein Globex-Tag), Supertrend nicht verfügbar.
+- **Stand:** `dotnet build` 0 Fehler/0 Warnungen, `dotnet test` 953/953, `npm test` 115/115, `npx tsc` ok, `npm run build` ok.
+  Browser-Sichtprüfung **nicht** erfolgt (kein Browser in der Sitzung); API und Vite-Module geprüft. Nicht committet.
+- **Nächster Schritt:** `ny-poc` als einzelnen Kandidaten fixieren und nur auf neuen Mitschnitten (ab 05.12.) prüfen; Vortag-Levels erst mit Globex-Daten.
+
+## Kandidat or15-preis fixiert, Ausreißer-Check, Prüfung auf ungenutzten Tagen (2026-12-04, nachts) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- **Kandidat:** „15-min-Opening-Range · Preisregel allein“ (`or15-preis`) aus `ofv-20261204-174125`, Regeln fixiert in
+  [OR15_FRESH_DAYS_FREEZE.md](OR15_FRESH_DAYS_FREEZE.md). Direktlink `:5899/backtesting?view=results&ofv=ofv-20261204-174125&var=or15-preis&osess=Beide`.
+- **448 (in-sample):** +608,50 aus 300 Trades, hängt an Ausreißertagen: ohne die 3 besten Tage in London, New York und Beide jeweils negativ
+  (Beide −146,04). NY trägt +446,44, davon +266,44 an einem Tag (05.08.).
+- **Ungenutzte Tage:** `research/strategy-search/extract_fresh_candles.py` → `artifacts/strategy-research/candles-fresh` (1m-Chart-Historie der
+  ATAS-Mitschnitte, Rohpreise). Geeignet nur London 27.11., London 02.12., NY 02.12. Lauf `ofv-20261204-182141-ungenutzt`:
+  2 Trades, −30,06 (beide Stop nach 1 min). Ohne Aussagekraft.
+- **Code:** `OfDataSet` + `POST /api/backtest/orderflow-variants/run?dataset=ungenutzt` (feste Liste, sonst 400); Listenzeile mit Zeitraum/Datensatz;
+  Kerzen-Replay zeichnet bei 15-min-Range Hoch und Tief, Schrittkette nennt die Levelart.
+- **Stand:** `dotnet build` 0 Fehler, `dotnet test` 944/944, Dashboard `npm test` 112/112, `npm run build` ok. Nicht committet.
+- **Nächster Schritt:** mehr ungenutzte Tage erst durch neue Mitschnitte (ab 05.12.) – vorher keine Aussage über diesen Kandidaten.
+
+## Orderflow am 1m-Schluss, Datenbestand 448 Sessions, 4RxV im Tick-Replay (2026-12-04, spät) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- **Datenbestand:** `research/data-audit/session_inventory.py` → `artifacts/data-audit/2026-12-04/session_inventory.json`, Doku
+  [SESSION_DATA_INVENTORY.md](SESSION_DATA_INVENTORY.md). 448 Session-Tage: Kerzen 448, belegter 1m-Orderflow (Bid/Ask je Preis und Minute) 448,
+  echter 4RxV-Intrabarverlauf 0 (Ticks aus 1m-Kerzen generiert); 8 Tage zusätzlich mit 5m-Serverhistorie, London 20.11. mit 1 Live-Minute.
+  `GET /api/backtest/data-inventory`, Tabelle im Backtest-Formular („X von 448 auswertbar“ je Variante).
+- **Variantenlauf „Fehlausbruch – Orderflow am 1m-Schluss“:** Regeln vorab in [ORDERFLOW_1M_VARIANTS.md](ORDERFLOW_1M_VARIANTS.md) (Ergebnis dort angehängt).
+  `OrderflowFailedBreakoutCandleStrategy` (Application/Strategies/Research), `OrderflowVariantService` + `/api/backtest/orderflow-variants/*`,
+  Footprint-Export `research/strategy-search/extract_footprint.py` → `artifacts/strategy-research/footprint1m` (lokal). Lauf `ofv-20261204-174125`:
+  10 Varianten × London/NY/Beide × 1/2 Ticks. Kein Favorit; Filter verbessern Netto nur in London auf der verlierenden 5m-Basis, je Trade schlechter.
+- **Ergebnisse-Seite:** Kopf, KPI-Zeile (Netto | Max. DD | PF | Trades), Equity mit Drawdown (Entwicklung), Variantenvergleich mit Ergebnisklassen,
+  Wirkung je Filter (vermiedene Verluste / verpasste Gewinne / unbekannt / zusätzlich → Journal → Replay), Robustheit (MC, Kostenstress; WF/Holdout mit Grund).
+- **Replay:** Kerzen-Trades → `CandleTradeReplay` (1m-Footprint + 5m + Entscheidungskette; 4RxV mit Grund + Link). Echte Tick-Läufe → `MtfSetupReplay`
+  jetzt mit „Alle Charts“ (4RxV Scale 2 groß, 1m Scale 4, 5m Scale 6, 1m-Footprint, eine Uhr), klickbarer Kette, Fill-Marker → Journalzeile.
+  Grauer Range-Knopf: im Tages-Replay (Collection = generierte Ticks), in OHLC-Berichten und in `MtfTradeReplay` auf generierten Ticks jetzt sichtbarer Grund
+  + Direktlink auf den echten 4RxV-Replay (`mtf-20261204-042447-ticks-20261203-basis`, Trade 8). `MtfTradeReplay` erlaubt 4RxV bei belegten Einzeltrades.
+- Geprüft: .NET Build 0 Warnungen, 944/944; Dashboard 112/112, tsc ok, `npm run build` ok. Browser: Pfad Ergebnisse → Lauf → Journal → Im Replay → 4RxV,
+  Play (offene 4RxV-Kerze #2560 → #2564), Pause, 1 Tick, Chartwechsel ohne Uhr-Reset, Rücksprung vor den Einstieg (Fill verschwindet), Zurück markiert Zeile.
+- Offen: Walk-forward/Holdout für den Variantenlauf nicht implementiert; HVN „nicht erfüllt“ auf Session-Daten nicht belegbar; mehr echte Tick-Sessions (NY).
+
+## Backtesting-Dashboard überarbeitet: Replay-Play, Ergebnisse + Robustheit (2026-12-04, abends) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- **Ein Startweg:** `A:\Projects\FOB-atas-bridge\start-dashboard.cmd` → API :5034 + UI :5899 aus diesem Ordner (startet nichts doppelt),
+  öffnet `http://127.0.0.1:5899/backtesting?view=results`. Das Skript im Hauptrepo (`FuturesOrderflowBot`, älterer Stand) nicht parallel starten.
+- **Play-Fehler (Tick-Replay):** Die Uhr wurde je 100-ms-Takt aus dem aktuellen Trade neu berechnet (`Zeit(Trade) + 100 ms × Tempo`), nicht aufsummiert.
+  War der Abstand zum nächsten Trade größer, blieb der Cursor stehen (Lauf `…-basis`, 1×: 50285 → 50285 nach 3 s; 15,5 % der Abstände > 100 ms).
+  Neu: `lib/replayClock.ts` (summierende Marktuhr, Stopp am Ende) + `useReplayPlayer` + `ReplayBar` (feste Leiste unter dem Chart).
+  Gilt für Setup-, Trade- und Kerzen-Replay; im freien Tages-Replay sitzt die Leiste jetzt ebenfalls unter dem Chart.
+- **Ergebnisse:** Liste Strategie | Zeitraum | Session | Daten | Trades | Netto (inkl. Strategiesuche `search-…`, 448 Session-Tage).
+  Je Lauf: Equity + Drawdown auf gleicher Zeitachse, 4 Kernzahlen + „Alle Kennzahlen“, darunter **Robustheit** (Monte Carlo | Walk-forward | Holdout |
+  Kostenstress) mit Status: Ergebnis / berechenbar / nicht möglich + Grund / nicht implementiert. Berichte: Werte aus dem gespeicherten Bericht.
+  Tick-/Session-Läufe und Strategiesuche: Monte Carlo per „Berechnen“ auf gespeicherten Netto-Trades (`RobustnessService`,
+  `/api/backtest/robustness/montecarlo`, Ablage `artifacts/robustness`). Kostenstress Tick-Lauf = Lauf mit gleicher Anfrage und anderer Slippage.
+  „Zurück“ aus dem Replay markiert dieselbe Journal-/Kandidatenzeile.
+- **Backtest:** Zeile „Rechnet auf … · Kosten …“ (aus Vorschau/Gebührenprofil), „Erweitert“ heißt jetzt „Einstellungen“.
+- Geprüft: .NET 944/944 (1 Lauf mit flackerndem `PaperDemoServiceTests.Double_start_returns_same_running_session`, einzeln 3× grün), Dashboard 112/112,
+  tsc ok, `npm run build` ok. Browser (Playwright): Play/Pause/Schritt, Ein-/Ausstiegsmarker, Zurückspulen, Ende, Rücksprung.
+- Offen: erstes Laden großer Sierra-Kerzen für den Kerzen-Replay ~80 s (danach Cache); Walk-forward/Holdout für Tick-Läufe nicht implementiert.
+
+## Strategiesuche V2: A/B/C auf Kerzenhistorie + Tick-Paarvergleich (2026-12-04) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- Freeze vor dem Lauf: [STRATEGY_RESEARCH_V2_FREEZE.md](STRATEGY_RESEARCH_V2_FREEZE.md). Ergebnisse: [STRATEGY_RESEARCH_V2_RESULTS.md](STRATEGY_RESEARCH_V2_RESULTS.md).
+- Neu: `research/strategy-search/extract_candles.py` erzeugt 1m-Kerzen je Session-Tag aus den ATAS-Collections, nur lokal unter
+  `artifacts/strategy-research/candles`. Außerdem `SessionCandleSetupStrategy` + `CandleStrategyCatalog` (Application/Strategies/Research,
+  Varianten A/B/C mit je 1R/2R), `StrategySearchService` + `POST /api/backtest/strategy-search/run` (bestehende `OhlcBacktestEngine`),
+  Tick-Variante `fehlausbruch-v1-ohne-orderflow` (dieselben Kandidaten, Signal beim 1m-Schluss).
+- Ergebnis: 448 Session-Tage (London 228, NY 220). **Keine Variante erfüllt die Auswahlregel, also kein Favorit.** Am knappsten war C-1R NY:
+  Entwicklung +1875,86 (PF 1,08), Schluss −549,50. Tick-Paarvergleich (nur London 03.12.): 4RxV +2,30 $/Trade auf 10 Paaren, 4 besser / 6 schlechter, damit kein Beleg.
+- Der Schlusszeitraum 01.09.–24.11.2026 ist verbraucht. Nächster Schritt: mehr Tick-Sessions mit Rohstrom (vor allem NY), neue Ideen nur mit neuem Freeze.
+- Geprüft: .NET 944/944, Dashboard 102/102.
+
+## Strategieauswertung V1 auf echten Tick-Sessions (2026-12-04, 05:30 UTC) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- Eingefroren vor den Läufen: [STRATEGY_V1_FREEZE.md](STRATEGY_V1_FREEZE.md). Ergebnisse: [STRATEGY_V1_RESULTS.md](STRATEGY_V1_RESULTS.md).
+- Neu: Dataset `tick-sessions` (Backtest = Paper-Pfad, 8 h Vorlauf, Sessionplan je Auswahl), `TickSessionInventory` + `GET /api/backtest/mtf/tick-sessions`
+  (geeignet = Live-Rohstrom Scale 1, lückenlos Sessionbeginn–Close-Out, Vorlauf ≥ 10 min; Doppelaufnahmen zählen einmal),
+  Varianten `-hvn` / `-ha` (nur Entwicklung), `slippageTicks` für die Sensitivität. UI: Backtest → Strategie → Daten „Echte Tick-Sessions“ → Von/Bis/Sessions → Start.
+- Ergebnis: nur **London 03.12.** geeignet (Entwicklung). Basis 10 Trades **+149,20** (PF 2,02, DD 50,28; 2 Ticks: +144,70; ohne besten Trade +55,48);
+  HVN + HA 1 Trade +44,72. HVN fast nie auswertbar (braucht 2.530 1m-Kerzen Profilverlauf). Keine NY-Session mit Rohstrom.
+- Entscheidung: Basis V1 unverändert auf Paper beobachten; Filterauswahl: Daten reichen noch nicht.
+- Nächster Schritt: nach 11:10 UTC London 04.12. (Schlussprüfung) einmalig mit Basis und HVN + HA rechnen; NY-Session mit Rohstrom aufnehmen.
+- Geprüft: .NET 938/938, Dashboard 102/102, tsc ok, Replay der drei Beispielfälle `reproduced: true`.
+
+## Erster benutzbarer Paper-Modus (2026-12-04, früh) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- Bedienweg: Marktdaten → Tab „Live“ → Panel „Paper“: Variante „Basis“ / „Basis + HVN + Heavy Absorption“ → „Paper starten“ / „Paper stoppen“.
+  Darüber der eine Satz zum aktuellen Grund (Warte auf 5m-Bruch / 1m-Schluss / 4RxV-Delta / Trigger, Sessionpause, Datensperre, Feed fehlt …),
+  offene Position (Richtung, Einstieg, Stop, Ziel, Paper-PnL), 1m-Chart mit Level/Trigger/Stop/Ziel, Journal mit „Im Replay öffnen“
+  (`/backtesting?view=replay&setup=<runId>&sid=<Kandidat>` → bestehende Setup-Replay-Ansicht, Cursor 15 s vor dem Trigger).
+- Technik: `PaperService` (DevDashboard/Services/Paper) liest den laufenden ATAS-Mitschnitt (`artifacts/atas-capture/<neuester>`, MNQ-Rohchart
+  Scale 1) nur lesend nach (Aufnahme bleibt ungestört), nimmt nur Live-Trades (Empfang − Marktzeit ≤ 30 s), schreibt jeden verarbeiteten Trade
+  nach `artifacts/paper-runs/<runId>/ticks.ndjson` und gibt ihn an die BESTEHENDE `BacktestEngine` (BacktestExecutionAdapter + FillModel,
+  RiskManager, OrderManager; kein Broker). Regel/Chart-Builder wie Backtest (`SetupBacktestStrategy`, `MultiTimeframeHost`).
+  `PaperSessionGate` (Application): Sessionplan London 08–11 (Scale 2) / New York 09:30–12 (Scale 4), Close-Out 5 min → Glattstellung,
+  Pause → keine Einstiege, Datenlücke > 60 s → neues Segment, „Paper stoppen“ marktzeitbasiert (Wiederholung identisch).
+  Entscheidungen (Kandidaten, Entscheidungsspuren mit damals bekannten Bars, Vorfälle) in `decisions.ndjson`. Ergebnis als `mtf-paper-…` in
+  `artifacts/mtf-runs`; nach jedem geschlossenen Trade Zwischenstand per Wiederholung (Abgleich → „reproduziert“).
+- Geprüft 04.12. ~04:58 MEZ (Test-Backend :5035, Mitschnitt 20261204-031839): Vorlauf ~68.500 Trades, danach live; Zustand „Sessionpause –
+  nächste Session London ab 09:00“; Stopp speichert Lauf; Setup-Replay über die Mitschrift `reproduced: true`. Noch KEIN Paper-Trade erlebt.
+- Tests .NET 930/930 (neu `PaperSessionGateTests` 7), Dashboard 102/102 (neu `paper.test.mjs`).
+- Offen: erster echter Paper-Trade in London/New York; Paper braucht einen laufenden Mitschnitt (Bridge → Backend mit Listener 5036);
+  HVN-Filter im Paper meist „nicht auswertbar“ (2530 1m-Kerzen Vorgeschichte fehlen) → Filtervariante handelt dann bewusst nicht.
+
+## London 03.12. abgeschlossen, Lückentest, fehlende 1m-Bridge (2026-12-03, abends) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- 13 Trigger → 10 Trades: die 3 ohne Fill (#96, #114, #115) = „Position offen“, belegt durch Journal-Trade #5 bzw. #10. Ergebnisse-Ansicht zeigt das
+  je Kandidat; Vergleich trennt „Filterregel nicht erfüllt“ (10, alle HA) von „Daten reichen für ein Urteil nicht“ (3, alle HVN-Vorgeschichte).
+- Lücken: `DataGaps.Split` (Application/MarketState) teilt bei > 60 s (genau 60 s nicht); Art je Lücke: CME-Pause / Feed-Ausfall (belegt über
+  `artifacts/atas-capture-feed/<id>.json` aus `research/atas-live-bridge/feed_outages.py`) / unbelegt. Neue Tests `DataGapTests` (7).
+  London neu gerechnet (mtf-20261203-180631/-180646): Lauf-Fingerabdrücke identisch zu -160450/-160511.
+- „UNKNOWN“: Der Bridge auf „MNQ 1m Chart“ (Scale 4) fehlt im gespeicherten Workspace (Backup 02.12. 16:52 noch vorhanden, 03.12. nicht mehr).
+  Die UNKNOWN-Verbindungen = eine vom Chart getrennte Bridge-Instanz, deren Sender weiterlief (gleiche sessionId, 612 Offline-Trades, dann keine).
+  Neu: `check_sources.py` (+ Selbsttest), in `capture-session.ps1` ~3 min nach Start und alle 15 min; meldet fehlende/stumme/abweichende Quellen.
+- Nächster Schritt: In ATAS „MNQ 1m Chart“ → „OF Live Bridge (read-only)“ ergänzen, dann neue Session aufnehmen. Kein weiterer Mitschnitt vorhanden.
+- Tests .NET 923/923, Dashboard 99/99.
+
+## Erster echter London-Vergleich 03.12. (2026-12-03) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- Mitschnitt `20261202-225508`: Rohquelle MNQZ6 M1 Scale 1 (902.417 Trades, 00:00:00–12:10:17 MEZ), 4RxV Scale 2, 5m Scale 6; 1m Scale 4 FEHLTE
+  (zwei Bridge-Instanzen „UNKNOWN“ ohne Trades). Drei Rithmic-Ausfälle laut ATAS-Log 02:16–03:23 MEZ → Mitschnitt in Abschnitte geteilt; London in Abschnitt 4.
+- Code: Abschnitte an Datenlücken > 60 s, `EvaluateFromUtc` (Testfenster, Vorlauf nur Aufbau), Start C im Abschnitt des Fensters, Kontrakt MNQ+Monatscode.
+- London 09:00–12:00 MEZ: Basis 38 Kandidaten / 13 Trigger / 10 Trades / 7,80 Gebühren / +149,20 netto; Filter 1 erfüllt / 10 nicht erfüllt / 3 n. a. /
+  1 Trade / 0,78 / +44,72. Läufe mtf-20261203-160450 (Basis), -160511 (Filter). Tests .NET 916/916, Dashboard 96/96.
+
+## London-Mitschnitt 03.12. läuft an, HVN-Abdeckungsregel (2026-12-02, 19:45 UTC) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- `capture-session.ps1 -Session London -Date 2026-12-03 -FromGlobexOpen` gestartet (wartet bis 22:55 UTC, Empfänger :5035/5036 bis 11:10 UTC).
+  Während des Mitschnitts im Worktree NICHT bauen/testen (DLL-Sperren). Test-Backend :5035 vorher beendet; :5899/:5034 unberührt.
+- HVN „nicht erfüllt“ nur bei belegter Abdeckung (≥ 2530 Kerzen ODER 1m-Chart-Historie bei Verbindung ≥ Footprint-Beginn); `CaptureSource.ConnectedUtc/HistStartUtc`.
+- Offen: ATAS starten, MNQ-Chart Scale 1 + Bridge (nicht speichern); nach Aufnahme Prüfung + Basis/Filter-Lauf. Tests .NET 916/916.
+
+## Fall #11 geklärt, keine geeignete echte Session, Mitschnitt-Skript (2026-12-02, spät) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- HVN rechnet in 1,0-Zeilen des Scale-4-Charts (`InstrumentInfo.TickSize` = 1, IL belegt); Vergleich war korrekt, Zahlen unverändert. Replay zeigt
+  Rohpreis/Zeile/Zonen-Rohbereich/Regel/Grenz-Ticks; Grenztest (19796,75 drin, 19797,00 draußen). Tests .NET 914/914, Dashboard 96/96.
+- Neue Mitschnitte seit 30.11.: nur Fragmente ohne Rohquelle/4RxV Scale 4 → kein Vergleich auf echter Session. Bridge-Hist-Kerzen ohne Footprint.
+- `research/atas-live-bridge/capture-session.ps1` (Startbefehl) + `check_capture.py` (Prüfung). Nächster Schritt: Mitschnitt London 03.12. mit
+  zusätzlichem MNQ-Chart Scale 1 + Bridge; Entscheidung des Nutzers zur HVN-Vorgeschichte (2530 Bars vs. ATAS-Ladebereich 1 Tag).
+
+## Technischer Backtest V1 + Filter HVN/Heavy Absorption (2026-12-02, abends) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- `SetupBacktestStrategy` (`fehlausbruch-delta-v1`, `…-hvn-ha`) auf derselben Regelinstanz wie der Beobachter; Testmodell v1 (1 MNQ, Stop 1 Rohtick
+  jenseits Rohtief/-hoch der Bestätigungskerze, Ziel 2R vom Fill, Marktorder beim nächsten Ereignis); `FillGuard` in Engine/Adapter (optional).
+- `HvnHaFilter`: C#-Nachbauten auf 1m (HA „Nachbau, bestätigt“, HVN „Nachbau, ungeprüft“); DLL-Hashes = Uploads; keine Originalausgaben aufgezeichnet.
+- Synthetische Abnahme: Long/Short-Handrechnung 10/10 Felder gleich; Filtervergleich Basis 4 Trades ↔ Filter 1 (A n. a., C durch HA, D durch HVN).
+  27.11. NY: beide Varianten 0/0/0, Bericht → Level-Bilanz 14:55. Bericht `docs/SETUP_BACKTEST_2026-12-02.md`. Tests .NET 912/912, Dashboard 96/96.
+- Nächster Schritt: HVN-Zonengrenzen gegen ATAS prüfen (Bridge-Export der Zonen) und längere Live-Aufnahme (≥ 2530 1m-Kerzen Vorgeschichte).
+
+## Setup-Beobachter „Gescheiterter Ausbruch mit Delta-Bestätigung“ V1 (2026-12-02) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- **Regel (eine C#-Implementierung):** `src/TradingBot.Application/MarketState/Setups/FailedBreakoutDeltaSetup.cs` + `SetupObserverStrategy`
+  (`setup-beobachter`, erzeugt nie ein Signal). Level = Tief/Hoch der letzten abgeschlossenen, vollständigen 5m-Kerze (Scale 6), 1m-Bestätigung
+  (Scale 4) strikt zurück, 4RxV-Kerze (Session-Scale) nach der Bestätigung mit passendem Delta, Trigger = erster Rohtrade strikt jenseits (Signal,
+  kein Fill). Frist 5 Marktminuten, Datenlücke/Sessionende/unsynchrone Kette beenden mit Grund; Level-Bilanz („warum kein Ausbruch“) je Level.
+- **Lauf:** `MtfRunRequest` `M1Scale`/`M5Scale`/`StartCRefSource`; Start C im echten Lauf (`RangeXvStartC.Plan` → `MultiTimeframeHost.ScheduleRangeResume`).
+  Endpunkt `GET /api/backtest/mtf/runs/{id}/setup?id=|at=`. Dashboard: Replay → „Setup ansehen“ (`MtfSetupReplay.tsx`).
+- **27.11. NY (Quelle 6 roh, 7 Start C, 4RxV Scale 4):** kein Kandidat. Erstes Level ab 14:50:00.003 (5m 14:45: Tief 26224,5 / Hoch 26364), Kurs
+  bis 14:55:00.011 nur 26259,25–26353,25; zweites Level (14:50: 26259/26352) bis Datenende 14:55:02.683 nur 26308,5–26321,5.
+- **Tests:** .NET 908/908 (10 synthetische Setup-Tests: Long/Short-Trigger, Berührung, Schluss auf Level, Sessionende, Lücke, Präfix, Frist,
+  Ereignisreihenfolge, Vorgeschichte), Dashboard 96/96.
+- **Nächster Schritt:** fachliche Entscheidung zum Level (siehe Abschlussbericht), danach längere Live-Aufnahme mit 5m-Vorgeschichte; Stop/Ziel/Fill später.
+
+## 4RxV-Start C im C#-Pfad + Replay-Nachweis 27.11. (2026-11-30) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- `RangeXvBarBuilder.ResumeInBar` / `MultiTimeframeHost.ResumeRange`: offene Kerze einmal aus ATAS, danach nur Rohtrades. Übergabe zur Laufzeit über
+  Empfangszeit + gepufferte Rohtrades + kumuliertes Volumen (`RangeXvStartC`). Referenz 41164: nutzbar ab Trade 41164, 4/4 ATAS-Meldungen gleich.
+  588/602 Zwischenstände zur Laufzeit eindeutig (166 im Zeitstempel geschnitten), 14 mehrdeutig → gesperrt; 37 Starts 574/574 gleich.
+- Dashboard: Backtesting → Replay → „4RxV-Start C (27.11. NY, Diagnose)“. Bericht `docs/START_C_2026-11-30.md`. Tests .NET 898/898, Dashboard 96/96.
+- Nächster Schritt: Heavy Absorption (erste Sichtung) mit unabhängiger ATAS-Referenz.
+
+## Datenherkunft inventarisiert, 4RxV-Start A/B/C gemessen, Herkunft im Dashboard (2026-11-30) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- **Inventar (967 Aufnahmen):** 470 generiert (London 228 / NY 223 Session-Tage), 216 echte Live-Fragmente (nur 20.11. im Sessionfenster, 8,5 + 2,7 min),
+  281 unbekannt (272 leer). 20 Aufnahmen mit Drops (alle NY, generiert). Bericht `docs/DATA_ORIGIN_AND_START_2026-11-30.md`.
+- **Start 27.11. NY Scale 4:** A (Kaltstart) nie synchron; B (3 Zahlen) Grenzen sofort, Footprint ab nächster Kerze; C (Zwischenstand) sofort alles.
+  Übergaberegel: nur Zwischenstand mit eindeutigem `tLast` (402/601); `seq` ist dafür unbrauchbar.
+- **Code:** Herkunft je Segment (`DataOrigin`, Inventar + `CaptureOrigin`), Dashboard „Datenherkunft und 4RxV-Synchronität je Session“, Bridge-Drops vor
+  Verbindungsaufbau nicht als Lücke. Tests .NET 893/893, Dashboard 96/96.
+- **Nächster Schritt:** Start C im C#-Builder (`ResumeInBar`) und vollständige Live-Session London/NY mit Bridge (4RxV-Zwischenstände).
+
+## Datenbereitschaft 17.11. geprüft, Einstiegssperre und 1m/5m-Scale (2026-11-30) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- **Befund 17.11.:** Recorder-Charts Scale 1 → Preise roh 0,25 (nicht gruppiert); Ticks im ATAS-Replay „CandlesAndGeneratedBestPrices“
+  generiert (gleichmäßig 60/N s je Minute). 4RxV London (Scale 2) erst ab 10:14:05.884 belegbar, NY (Scale 4) gar nicht. Bericht:
+  `docs/DATA_READINESS_2026-11-17.md`.
+- **Code:** `TimeBarBuilder` mit Scale-Raster (Sessionplan `contextChartScales` 1m 4 / 5m 6; Fix: Open einer Zeitkerze war Rohpreis),
+  `MultiTimeframeHost` sperrt Einstiege bis 4RxV eingeschwungen + vollständige Kerzen (`SegmentReadiness`, Spur „gesperrt_unbelegt“),
+  `POST /api/backtest/mtf/readiness`.
+- **Tests:** .NET 890/890.
+- **Nächster Schritt:** 4RxV-Kettenzustand zum Sessionbeginn je Tag exportieren (kurzer Replay mit Bridge) und prüfen, ob Replay-Chart-Zustand
+  = normaler ATAS-Chart.
+
+## 4RxV-Regel je Scale abgeleitet und im Bot umgesetzt (2026-11-27) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- **Regel:** Preis = Rohpreis abgerundet auf 0,25 × Scale; R = 4 Stufen; Grenzen Open+R / Open der Vorkerze−R (gespiegelt); Close = Grenze,
+  High/Low bis Bruchpreis, Bruchtrade eröffnet neue Kerze. Details und Belege: `docs/ATAS_PARITY.md` (Abschnitt 4RxV).
+- **Code:** `RangeXvBarBuilder` (Scale, Gruppierung, Einschwingen `Settled`, `ResumeAfter`), `MultiTimeframeHost` (Ketten je Scale, Sicht je
+  Session), Sessionplan `rangeXvScale` (London 2, NewYork 4), `RangeXvParity` + `GET /api/backtest/mtf/parity/range-xv`.
+  `VerifiedAgainstAtas = true`; Aufnahmen mit 4RxV laufen wieder, Entscheidungen erst nach Einschwingen ATAS-gleich.
+- **Belege:** London-Replay 25.11. (Scale 1/2/4: 2 753/861/263 Bars gleich), Live-NY 27.11. (3 156/910/224) inkl. offener Zwischenstände.
+- **Tests:** .NET 888/888. Dashboard unverändert.
+- **Offen:** Max/Min-Delta bei Nulldurchgang; Scale-4-Einschwingen bis > 1 h → NY-Aufnahmen mit Vorlauf; ATAS-1m/5m gruppieren ebenfalls
+  nach Scale (Bot rechnet 1m/5m roh); Bridge im Workspace teils doppelt angehängt (Workspace am 27.11. 15:15 vom Nutzer gespeichert).
+- **Nächster Schritt:** Aufnahmen für NY mit ≥ 2 h Vorlauf; Max/Min-Delta-Regel klären.
+
+## Erster echter ATAS-Replay-Abgleich (2026-11-27) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- **Installation:** Bridge 4 installiert (SHA-256 `50F99B01…`); ATAS-Indikatoren neu geladen; je genau eine Instanz in MNQ 1m, 5m und 4RXV
+  (Workspace nicht gespeichert).
+- **Replay:** 22.11. 23:00 bis 23.11. 01:45:39 UTC, pausiert. Mitschnitt `artifacts/atas-capture/20261127-102433`, Bericht
+  `artifacts/atas-parity/20261127-102433-105230.json`.
+- **Ergebnis:** siehe [ATAS_PARITY.md](ATAS_PARITY.md), Abschnitt „Ergebnis Replay-Abgleich“.
+- **Probe-Werkzeug:** `research/atas-replay-probe`, neue Befehle `add-bridge` (je Chart, genau einmal) und `transport`; `setdate` findet den Datumsdialog jetzt global.
+- **Tests:** `dotnet test` 884/884, `npm test` 96/96.
+- **Offen:**
+  - 4RxV-Regel aus den nativen Bars ableiten;
+  - Min.Delta-Sonderfall bei 0;
+  - Profilquelle (Server);
+  - Nachbau von Super Trend und Delta-Punkten;
+  - live (echte Ticks) wiederholen.
+
+## ATAS-Parität am Strategieeingang (2026-11-27) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- **Details:** [ATAS_PARITY.md](ATAS_PARITY.md).
+- **Weg A:** Jede Bridge-Zeile wird je Chart in `artifacts/atas-capture/` mitgeschrieben (gitignored).
+- **Weg B:** Der Mitschnitt wird als **ein** Marktstrom über `MtfRunService` (Dataset `atas-capture`) mit dem Beobachter `atas-parity-observer` verarbeitet; keine Orders.
+- **Prüfung:** Reproduzierbarkeit, Lauf bis T, Kerzen- und Footprint-Vergleich, 4RxV-Barbau, Zeitpunkte T. Die Berichte liegen in `artifacts/atas-parity/`, nicht in „Ergebnisse“.
+- **Nachbauten (eigener Code):**
+  - Heavy Absorption und HVN (Regeln und Implementierung seit 06.12.2026 im privaten Modul `FOB-private`, Lizenzlage ungeklärt).
+  - Kerzen-VWAP und Kerzen-CVD wie ATAS, Vortag, Profil m15/Woche, gelbe Zelle.
+  - Am Bar: Max/Min-Delta und Trades je Stufe.
+- **UI:** Replay → „ATAS-Abgleich (Diagnose)“.
+- **Tests:** `dotnet test` 884/884, `npm test` 96/96, Dashboard-Build ok.
+- **Offen:**
+  - Referenzmitschnitt: Bridge in 1m, 5m und 4RXV, ATAS-Replay laufen lassen.
+  - Nachbau von Super Trend und Delta-Punkten.
+  - Prüfen, ob die Lizenz die öffentliche Veröffentlichung der HA- und HVN-Nachbauten erlaubt.
+
+## Bridge 4: nur dokumentierte Wege, bereit für den Replay-Test (2026-11-27) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- **Bridge 4** (Standard-Build): Kerzen/Footprint (Original), zweite Instanzen (öffentliche Datenreihen), Nachbau (Profil, Vortag).
+  - Der Bridge-3-Teil (undokumentiert, private Felder) ist nur mit `build.ps1 -Undocumented` enthalten.
+  - Die DLL wurde auf diese Bezeichner geprüft und enthält keinen davon: `ChartCore`, `_bigTrades`, `_c1`.
+- **Workspace 06:13 neu ausgewertet:**
+  - „Volume Profile & TPO“ ist in allen drei MNQ-Charts als `MarketProfiliesSettings` gespeichert:
+    - 4RXV m15 mit Value Area
+    - 1m m15, ausgeblendet
+    - 5m wöchentlich mit vPOC und VAH/VAL. Daher stammen VAH und vPOC im 5m-Screenshot.
+  - Die gelben Footprint-Zellen sind das Max-Level der Cluster-Einstellung (1m/5m nach Volumen, 4RXV nach Trades), nicht Imbalance Ratio.
+- **Backend:** eine bestimmte Kerze je Chart zur Marktzeit (`/live/charts/{quelle}/bars/{bar}`); Marker aus öffentlichen Datenreihen.
+- **Dashboard:** Je Chart die Liste der aktiven Ausgaben mit Zugriffsart und Bot-Wert, dazu „Bestimmte Kerze prüfen“.
+- **Tests:** `dotnet test` 877/877, `npm test` 96/96, Build ok.
+- **Offen:** DLL installieren, Bridge in 1m/5m/4RXV, Abnahme im Market Replay (je Ausgabe ATAS-Wert gegen Bot-Wert).
+
+## Gleichzeitig: drei MNQ-Charts + Originalinstanzen (2026-11-27) — Branch `feature/atas-workspace-bridge`, uncommittet
+
+- **Befund:** [ATAS_WORKSPACE_INVENTORY.md](ATAS_WORKSPACE_INVENTORY.md). 30 bekannte MNQ-Instanzen, davon **0 gemessen**.
+  - Der Dialog „Hinzugefügt (10)“ gehört zum 4RXV-Chart und enthält dort zusätzlich „Volume Profile & TPO“ (nicht gespeichert).
+  - „Volume Profile & TPO“ ist ein Plattform-Modul, kein Indikator-Objekt.
+- **Bridge 3:** Inventar und Originalwerte der übrigen Instanzen (nicht dokumentierter Lesezugriff), private Felder für Heavy
+  Absorption, HVN und OFK, `tm`, `chartKey`. Gegen ATAS 8.0.15.306 gebaut, **nicht installiert**: Das Kopieren in den
+  ATAS-Ordner wurde abgelehnt.
+- **Backend:**
+  - `ChartSourceRegistry`: mehrere Quellen, eine Marktquelle je Instrument, Schnappschuss zur Marktzeit (`/api/marketdata/live/charts/snapshot`).
+  - `AtasLiveListener` nimmt jetzt mehrere Verbindungen an.
+- **Dashboard:** Marktdaten → Live → „Charts zur selben Marktzeit“.
+- **Tests:** `dotnet test` 874/874, `npm test` 96/96, Build ok; Durchlauf mit drei Testquellen.
+- **Offen:** DLL installieren, Bridge in 1m/5m/4RXV, Abnahme im Market Replay, Bedeutung der privaten Felder (HA/HVN) am
+  sichtbaren Marker festlegen, Zugriff auf „Volume Profile & TPO“.
+
+## ATAS-Bestandsaufnahme + erster Datenweg VWAP/Delta (2026-11-27) — Branch `feature/atas-workspace-bridge` (auf `integrate/backtesting-three-views`), uncommittet
+
+- **Bestandsaufnahme** (nur lesend): [ATAS_WORKSPACE_INVENTORY.md](ATAS_WORKSPACE_INVENTORY.md).
+  - ATAS 8.0.15.306, Workspace „Trading321“, live über Rithmic.
+  - MNQZ6: 1m (Footprint), 5m und rangeXV 4.
+  - Sessionvorlage Id 7 (Definition unbekannt), UTC+1.
+  - Live-Bridge nicht installiert; heute ist nichts numerisch angebunden.
+- **Bridge 2:** zweite Instanzen `VWAP#2` und `CVD#2` mit den Workspace-Einstellungen (ATAS rechnet sie selbst),
+  `ns`/`hist`/`reset`, Sessionhistorie beim Verbinden. Gegen ATAS gebaut, **nicht in ATAS installiert**.
+- **Backend:** `IndicatorTwinCompare`. Es rechnet eigene Werte aus denselben Kerzen ab dem ATAS-Sessionbeginn und meldet die
+  erste Abweichung mit seq und Marktzeit. Dazu kommen Abgleichpunkte (`/api/marketdata/live/indicator-checkpoint`, lokal
+  `artifacts/live-compare`).
+- **Dashboard:** Marktdaten → Live → „Indikatorabgleich ATAS ↔ Dashboard“.
+- **Tests:** `dotnet test` 866/866, `npm test` 96/96, Build ok. Durchlauf mit TESTDATEN: Differenz 0 bis zur eingespielten
+  Abweichung, die dann als erste Abweichung erscheint.
+- **Offen:**
+  - echter ATAS-Wertevergleich (dafür muss die Bridge im MNQ-1m-Chart laufen),
+  - Definition der Sessionvorlage 7,
+  - weitere Charts (5m, 4RXV),
+  - mehrere gleichzeitige Bridge-Quellen (das Backend nimmt heute nur eine Quelle an),
+  - 4RxV-Referenzexport.
+
+## Integration in die drei Ansichten (2026-11-26) — Branch `integrate/backtesting-three-views` (lokal, nicht gepusht)
+
+**Basis:** `feature/backtesting-cleanup` (`3b9c9493` Cleanup, `3f31888b` Bericht).
+
+**Aufbau des Branches:**
+- **Merge #25** (`407abe2b`, Cache-Fix).
+- **Merge #24** (`b7ac0741`); das enthält #22 und #23, nichts doppelt übernommen.
+- **Eigener Commit:** 4RxV-Sperre.
+- Kein Merge in `main`. Offene PRs bleiben offen.
+
+**Navigation:**
+- Weiterhin eine Leiste **Backtest | Ergebnisse | Replay**.
+- #24s Aufgaben- und Unterreihe sowie die Berichtstabs wurden **nicht** übernommen.
+
+**Funktionen aus #24, eingeordnet:**
+- **Backtest:** Strategie „MTF-Funktionstest“ (`data=mtf`), Lauf konfigurieren und starten.
+- **Ergebnisse:**
+  - MTF-Läufe stehen in der Liste; `mrun` öffnet sie mit Kennzahlen, Datenprüfung, Entscheidungsspur, Journal und
+    Beinahe-Einstiegen.
+  - Im Bericht sind „Kennzahlen kompakt“ (Profit Factor, Sharpe, Sortino, Calmar, Kurven) und „Ergebnis je Session“ neue
+    Abschnitte.
+- **Replay:** `mrun` + `trade` öffnet den Trade-Rewind mit Markern zur passenden Zeit.
+- **Altlinks:** `?view=mtf…` werden umgeschrieben.
+
+**Aus #23 und #25 erhalten:**
+- Herkunftsbanner (#23).
+- `DayReplay` und `useTickReplay` für Marktdaten → Aufzeichnung.
+- Cache-Fix (#25).
+
+**4RxV:**
+- `RangeXvBarBuilder.VerifiedAgainstAtas = false`.
+- Die Datenprüfung sperrt Strategien, die `rangeXV` brauchen, auf Aufnahmen und nennt den Grund.
+- Synthetischer Funktionstest:
+  - Er bleibt lauffähig.
+  - Die Bars heißen dort „Range-Modell (vorläufig)“, nicht „4RxV“.
+- Im Replay der Aufnahmen bleibt Range gesperrt.
+- Benötigter Referenzexport: siehe [MTF_BACKTEST.md](MTF_BACKTEST.md#4rxv).
+
+**Geprüft im Browser** (Produktionsbuild, Chromium):
+- **London + New York über den Startknopf.**
+  - Isoliertes Backend mit zwei synthetischen Aufnahmen vom 17.11.2026; eigener Datenordner, `artifacts/` im Worktree.
+  - Ein Klick ergibt genau einen Lauf mit beiden Sessions: London 3, New York 4 Trades.
+  - Übergang: Konto flach, 10.066,16 → 10.066,16; 0 Trades in der Pause.
+  - Lauf unter Ergebnisse sichtbar und im Replay geöffnet.
+  - Wechsel 1 Min/5 Min bei gleicher Uhr; der gespeicherte Lauf bleibt identisch.
+  - Haupt-Ergebnisliste unverändert: 5 Session-Läufe, 23 Berichte.
+- **Verlusttrade-Rückweg mit vorhandenem Bericht** (nur lesend):
+  - Filter „Nur Verlusttrades“, Replay bei 17:10 vor dem Einstieg.
+  - Zurück: gleicher Filter, gleiche Zeile, 0 px Abweichung.
+- **MTF-Weg in den drei Ansichten:** auf Aufnahme gesperrt, synthetisch Start → Ergebnis → Replay → zurück.
+
+**Tests auf dem integrierten Stand:**
+- `dotnet test` 857/857.
+- `npm test` 96/96.
+- `npm run build` ok.
+
+**Offen:**
+- 4RxV-Referenzexport fehlt.
+- Für MTF-Läufe sind keine Robustheitsprüfungen angebunden.
+- Pytest des Audit-Skripts (#22) nicht ausgeführt.
+- Push, Review und Merge-Reihenfolge brauchen deine Freigabe.
+
+## Bericht bedienbar + 4RxV-Bestandsaufnahme (2026-11-26) — Branch `feature/backtesting-cleanup`, Commit über `3b9c9493` (lokal)
+
+- **Berichtskopf:** Strategie, Instrument, Zeitraum, Sessions; Netto nach Kosten, max. Drawdown, Trades (bei Berichten zusätzlich
+  Netto auf Walk-forward-Testdaten). Jeder Wert nennt seine Basis („Entwicklung · ohne Holdout“, „Walk-forward-OOS“, „gesamter Zeitraum“).
+  Werte 1:1 aus der gespeicherten Übersicht – keine Kennzahlenberechnung geändert.
+- **„Zum Journal“** im Kopf, im Journal **„Nur Verlusttrades (n)“**; „Im Replay“ öffnet kurz vor dem Einstieg (Berichte: 3 Kerzen,
+  Session-Läufe: 15 s). Zurück (Knopf oder Browser) stellt Filter, markierte Zeile und Scrollposition wieder her (`lib/reportState.ts`, sessionStorage).
+- **„Zum Abschnitt“** (Auswahlliste) ersetzt die Chip-Reihe; Übersicht und große Detailtabellen (06, 07, 08, 09) starten eingeklappt. Keine neue Tab-Reihe.
+- **Fix:** Bericht-Replay startete bei langsam ladenden Kerzen bei Kerze 1 statt vor dem Einstieg (`SavedRunChart`).
+- **Nachweis:** zwei gespeicherte Berichte vorher (Commit `3b9c9493`) / nachher vollständig ausgelesen: 8.732 bzw. 1.527 Zahlen, keine fehlt;
+  Journal-Start lag 10.788 px tief, „Zum Journal“ jetzt im ersten Bildschirm. Klickweg im Browser geprüft (Abweichung beim Zurück 0 px).
+- **Startknopf:** synthetischer Lauf (DeltaFlow, „SYNTHETISCH: MNQ-Ticks, 1 Handelstag“) gegen ein isoliertes Zweit-Backend (:5035, eigener
+  artifacts-Ordner, leere Aufnahme-Ordner) – Lauf startet, landet im Bericht; Haupt-Berichtsliste unverändert (23).
+- **4RxV:** Die Aufnahmen enthalten **keine** rangeXV-Bars. `bars.ndjson` = abgeschlossene 5-Minuten-Kerzen (Abstand immer 300 s, je Bar
+  genau ein Eintrag, `cbAtFlush = bar + 2`); meta.json hat kein Chart-/Period-Feld (Recorder `proto-2c-sharedroot`). Range bleibt gesperrt.
+  Nötig: eine kurze lesende Aufnahme bzw. ein CSV-Export des 4RxV-Charts für 17.11. London ab 08:00 UTC (≥ 200 Bars).
+- **PRs:** #25 und #22/#23 lassen sich mit dem Cleanup kombinieren (Probe-Branch lokal `probe/kombi-pr22-23-25-cleanup`; `DayReplay` bleibt
+  dort für Marktdaten → Aufzeichnung): `dotnet test` 846/846, `npm test` 89/89. #24 kollidiert in `Backtesting.tsx` (zweite Aufgaben-/Unterreihe)
+  und `ReportView.tsx` (Berichts-Tabs) – vor dem Merge auf die drei Ansichten bringen, MTF-Funktionen (Lauf, Trade-Rewind) dabei erhalten.
+- **Tests:** `npm test` 88/88, `npm run build` ok; `dotnet test` (Cleanup-Commit) 832/832.
+
+## Backtesting aufgeräumt (2026-11-26) — Branch `feature/backtesting-cleanup` (von `main` b8890bc2), lokaler Commit, nicht gepusht
+
+Backtesting hat genau drei Hauptansichten: **Backtest | Ergebnisse | Replay** (eine Tab-Leiste, kein zweiter Reiter-Satz).
+
+- **Backtest:** Strategie, Daten, Zeitraum. Der London+New-York-Lauf ist als Datenquelle „ATAS-Aufnahmen · London + New York“
+  wählbar (nur bei DeltaFlow; bestehende Engine `/api/backtest/sessions/run`), dann nur seine Einstellungen. Eine Aktion: „Backtest starten“.
+- **Ergebnisse:** eine Liste für Berichte und Session-Läufe (Datum, Strategie, Instrument, Sessions, Netto, Status). Klick → Bericht
+  mit Kennzahlen und Journal (alle 12 Abschnitte unverändert). Zwei fertige Berichte ankreuzen → „Vergleichen“. Expertenansicht (Holdout,
+  klassische Läufe) unter Ergebnisse.
+- **Replay:** Datum, Session **London | New York | Beide**, Chart **1 Min | 5 Min | Range**. Player unverändert `useSessionsReplay`;
+  1 Min ist eine zweite Engine auf demselben Tick-Speicher (`followPosition`). **Range gesperrt:** die ATAS-Regel „rangeXV Period 4“ ist
+  nicht belegt.
+- **Trade nachvollziehen:** Journal → „Im Replay“ öffnet 15 s vor dem Einstieg (Session-Läufe, Tick für Tick) bzw. 3 Kerzen vor der
+  Einstiegskerze (Berichte, nur deren eigene Auflösung). „Zurück zum Bericht“ markiert dieselbe Journalzeile.
+- **Entfernt (UI):** Chart & Replay mit Orderflow-Lauf-Dateien und Schnelltest, `DayReplay`, `useTickReplay`, `pages/Backtest.tsx`,
+  `ResearchWorkspace`, `TickReplayPanel` und deren nur dort genutzte Bausteine. Bibliotheken (`lib/workspace`, `tradeReplay`, `chartReplay`) und
+  alle gespeicherten Läufe/Daten bleiben. Alte Links werden in `lib/backtestingNav.ts` umgeschrieben.
+- **Backend:** `SessionRunIndexEntry` + `Symbol`, `Sessions` (nur lesend).
+- **Geprüft:**
+  - Tests: `dotnet test` 832/832, `npm test` 86/86, `npm run build` ok.
+  - Browser-Abnahme A–D am laufenden Dashboard (17.11.): Chartwechsel bei gleichem Tick, Volumen und Delta gleich; Übergang
+    London → New York; Trade #6 Einstieg/Ausstieg; Offline- und Kein-Tag-Meldung.
+  - Screenshots lokal unter `artifacts/ui-review/2026-11-26/` (nicht im Repo).
+- **Offen:** 4RxV-Regel (ATAS-Einstellung bzw. Referenzbars nötig); Konflikt mit PR #24 (Backtesting-Tab) beim späteren Zusammenführen.
+- **Nächster Schritt:** Review und Commit-Freigabe; danach PR #24 auf die neue Struktur bringen.
+
+## Multi-Timeframe-Backtest + Trade-Rewind + Backtesting-Tab (2026-11-26) — Branch `feature/mtf-replay-backtest` (auf PR #23)
+
+- **Strategie-Sichten:** Die Strategie sieht 5m, 1m und rangeXV (vorläufig, Period 4) gleichzeitig aus einer Ereignisfolge
+  (`Application/MarketState`). Das läuft über die bestehende Engine; die Entscheidungsspur wird beim Entscheiden gespeichert.
+- **Rewind:** Er wiederholt deterministisch ab Sessionbeginn. Details: [MTF_BACKTEST.md](MTF_BACKTEST.md).
+- **Backtesting-Tab:**
+  - drei Aufgaben (Lauf starten / Ergebnis ansehen / Trade nachspielen),
+  - Bericht mit Kernkennzahlen und drei Ansichten plus „Alle Abschnitte“,
+  - Inventar in [BACKTEST_REPORT_INVENTORY.md](BACKTEST_REPORT_INVENTORY.md).
+- **Vorher/Nachher-Abgleich:** OHLC-, Tick- und London+NY-Bericht zeigen dieselben Werte.
+- **Offen:**
+  - Die rangeXV-Gleichheit mit ATAS ist unbestätigt.
+  - Für MTF-Läufe sind keine Robustheitsprüfungen angebunden.
+
+## Marktdaten Live | Aufzeichnung + ATAS-Live-Bridge (2026-11-25) — Branch `feature/marktdaten-atas-live` (auf `feature/data-quality-audit`)
+
+- **Startseite** `/` = Marktdaten (Live | Aufzeichnung), ohne Orders, Strategie oder Training.
+  - Der Paper-Desk liegt unter `/desk`, Rithmic unter `/market`.
+  - Bestehende Direktlinks funktionieren weiter. Details: [MARKTDATEN.md](MARKTDATEN.md).
+- **Live:** ATAS-Indikator `research/atas-live-bridge` (nur lesend, TCP 127.0.0.1:5036) → `Services/Live/AtasLiveFeed` →
+  `/api/marketdata/live/state`.
+  - Herkunft und Wertzustände je Wert.
+  - Buch wird bei Trennung verworfen; Neuaufbau aus Snapshot.
+  - Zähler für empfangen, verarbeitet und verworfen.
+  - Vergleich ATAS-Chartkerze ↔ Dashboard.
+- **Aufzeichnung:** `DayReplay` ohne Lauf, mit Herkunftsbanner aus dem Audit („ATAS-Minutenhistorie · Tickfolge im Replay
+  generiert“). Ereignisse werden nicht als Börsentrades beschriftet.
+- **Offen:** Die Bridge-DLL ist gebaut, aber nicht in ATAS installiert; die Live-Abnahme mit echtem MNQ-Feed fehlt.
+
+## Datenqualität / Herkunft der Aufnahmen (2026-11-25) — Branch `feature/data-quality-audit`
+
+- **Werkzeug:** `research/data-bridge/atas_data_audit.py` (nur lesend; Tests synthetisch).
+  - Erzeugt lokal eine Tabelle je Handelstag × Session × Aufnahme.
+  - Bewertet die Stufen A (Trades/Delta/VWAP), B (+Tape), C (+historisches BBO) und D (+historisches DOM).
+  - Details: `research/data-bridge/README.md`.
+- **Befund zur Herkunft:**
+  - Die Collector-Läufe nutzen den ATAS-Replay-Typ `CandlesAndGeneratedBestPrices`. ATAS lädt dabei nur 1-Minuten-Kerzen.
+  - Die Tick-Zeitstempel liegen je Minute exakt gleichverteilt (60 s / n). Ablauf, Zeit und Einzelgröße innerhalb der
+    Minute sind also generiert.
+  - BBO und DOM sind generiert; das DOM hat nur 1 Level je Seite.
+  - Damit sind nur Minutenaggregate belastbar. Strategien auf N-Tick-Bars (z. B. DeltaFlow mit 500 Ticks) testen einen
+    generierten Ablauf und sind kein Edge-Nachweis.
+- **Ergebnisse:** Zahlen und Tabelle liegen nur lokal unter `artifacts/data-audit/` (gitignored).
+
 ## London + New York (2026-11-25) — PR #21 (Draft), Branch `feature/london-newyork-combined` (von `main` 666783d6)
 
 Gemeinsamer Modus für Backtesting und Chart & Replay: ein Start, eine Strategieinstanz, ein Konto. Der Lauf geht über die bestehende

@@ -31,6 +31,10 @@ public sealed record BacktestRequest
     /// <summary>Optional deterministisches Reject-Kriterium (simuliert abgelehnte Orders).</summary>
     public Func<OrderRequest, bool>? RejectOrder { get; init; }
 
+    /// <summary>Optional: Prüfung im Moment des MÖGLICHEN Fills (Order, berechneter Fillpreis inkl. Slippage). Liefert sie einen Grund,
+    /// wird die Order ungefüllt verworfen (z. B. „Stop läge beim Fill auf der falschen Seite“). Ohne Wächter unverändert.</summary>
+    public Func<OrderRequest, decimal, string?>? FillGuard { get; init; }
+
     /// <summary>
     /// Optional: wird VOR jedem Tick aufgerufen – vor Uhr, Fills und Strategie. Gibt der Guard einen Grund zurück, stoppt der
     /// Lauf vor diesem Tick (<see cref="BacktestRunStatus.Stopped"/>): der Tick füllt keine offene Order und erreicht die

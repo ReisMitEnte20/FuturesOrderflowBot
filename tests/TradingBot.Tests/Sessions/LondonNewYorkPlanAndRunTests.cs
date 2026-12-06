@@ -139,6 +139,11 @@ public sealed class LondonNewYorkPlanAndRunTests
         // Gespeichert und wieder lesbar (Trades im Chart öffnen den Lauf über die Lauf-ID).
         env.Run.Get(r.RunId)!.Trades.Should().HaveCount(r.Trades.Count);
         env.Run.List().Should().ContainSingle(x => x.RunId == r.RunId);
+        // Laufliste (Backtesting → Ergebnisse): Instrument und Sessions kommen aus dem gespeicherten Lauf, in Börsenreihenfolge.
+        var entry = env.Run.List().Single(x => x.RunId == r.RunId);
+        entry.Symbol.Should().Be(r.Symbol);
+        entry.Sessions.Should().Equal(r.Segments.OrderBy(s => s.WindowStartUtc, StringComparer.Ordinal).Select(s => s.Label).Distinct());
+        entry.Sessions!.Should().NotBeEmpty();
     }
 
     [Fact]

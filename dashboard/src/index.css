@@ -194,6 +194,32 @@ input, select, textarea { accent-color: var(--key) }
   50% { opacity: 1 }
 }
 .brand-breathe { animation: brand-breathe 7s ease-in-out infinite }
+/* Kurzer, ruhiger Übergang für Panelwechsel, Auswahl und Sessionwechsel – keine Bewegung von Kurswerten. */
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(3px) }
+  to { opacity: 1; transform: none }
+}
+.fade-in { animation: fade-in 160ms ease-out both }
 @media (prefers-reduced-motion: reduce) {
   .brand-breathe { animation: none }
+  .fade-in { animation: none }
 }
+
+/* Backtesting: dezente Bewegung nur dort, wo sie Orientierung gibt (Wechsel Konfiguration ↔ Ergebnis, gewählter Trade). */
+@keyframes bt-fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.report-fade, .mtf-fade { animation: bt-fade-in 180ms ease-out; }
+.mtf-row { transition: background-color 160ms ease, box-shadow 160ms ease; }
+.mtf-row:hover { background: var(--panel-3); }
+.mtf-row-selected { background: rgba(34, 184, 240, 0.12); box-shadow: inset 3px 0 0 var(--cyan); }
+@media (prefers-reduced-motion: reduce) {
+  .report-fade, .mtf-fade { animation: none; }
+  .mtf-row { transition: none; }
+}
+
+/* NY POC V1: Balken wachsen beim Öffnen, Kacheln blenden ein – bei reduzierter Bewegung aus. */
+@keyframes nyp-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.nyp-bar { transform-origin: left center; animation: nyp-grow 520ms cubic-bezier(.2,.7,.2,1) both; }
+.nyp-tile, .nyp-cell { animation: bt-fade-in 240ms ease-out both; }
+.nyp-cell { transition: transform 120ms ease-out; }
+.nyp-cell:hover { transform: translateY(-1px); }
+@media (prefers-reduced-motion: reduce) { .nyp-bar, .nyp-tile, .nyp-cell { animation: none; transition: none; } }

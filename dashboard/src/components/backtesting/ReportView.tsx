@@ -1,7 +1,9 @@
-// Gespeicherter Ein-Knopf-Bericht: oben die Übersicht (jede Zahl mit Herkunft), darunter die zwölf Abschnitte.
+// Gespeicherter Ein-Knopf-Bericht: oben ein kurzer Kopf (Kernwerte mit ihrer Basis, „Zum Journal“, „Zum Abschnitt“),
+// darunter die Übersicht aller Kennzahlen und die zwölf Abschnitte – vollständig, nur große Detailtabellen starten eingeklappt.
 // Kein Gesamtscore, kein „bestanden“ — Status je Abschnitt: fertig / nicht anwendbar / zu wenig Daten / abgebrochen / fehlgeschlagen.
-import { useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { clearReportScroll, journalFilterMatch, readReportUi, restoreReportScroll, scopeOf, writeReportUi, type JournalFilter } from "@/lib/reportState";
 import {
   STATUS_TEXT, day, dt, money, num, pct,
   type BacktestReport, type GroupBreakdown, type ReportRun, type ReportValue, type SimulationResult,
@@ -36,12 +38,17 @@ function Basis({ children }: { children: ReactNode }) {
   return <span className="rounded bg-[var(--panel-3)] px-1.5 py-0.5 text-[10px] text-[var(--fg-dim)]">Basis: {children}</span>;
 }
 
+/** „Zum Abschnitt“ / „Zum Journal“: öffnet den Zielabschnitt, falls er zugeklappt ist (n zählt jede Anforderung). */
+const JumpCtx = createContext<{ id: string; n: number } | null>(null);
+
 function Section({ id, step, title, basis, children, defaultOpen = true }: {
   id: string; step?: ResearchStepState; title: string; basis?: string | null; children?: ReactNode; defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  const jump = useContext(JumpCtx);
+  useEffect(() => { if (jump?.id === id) setOpen(true); }, [jump, id]);
   return (
-    <section id={`sec-${id}`} className="rounded-lg border border-[var(--line)] bg-[var(--panel)]">
+    <section id={`sec-${id}`} className="scroll-mt-2 rounded-lg border border-[var(--line)] bg-[var(--panel)]">
       <button onClick={() => setOpen((o) => !o)} className="flex w-full flex-wrap items-center gap-2 px-3 py-2 text-left">
         <span className="text-[var(--key)] text-xs">{open ? "▾" : "▸"}</span>
         <h3 className="text-[13px] font-medium text-[var(--fg)]">{title}</h3>
@@ -83,12 +90,16 @@ function Notes({ items }: { items?: (string | null | undefined)[] }) {
   return <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-[var(--fg-dim)]">{list.map((n, i) => <li key={i}>{n}</li>)}</ul>;
 }
 
-function Tbl({ head, rows, className }: { head: ReactNode[]; rows: ReactNode[][]; className?: string }) {
+type RowAttrs = { className?: string; [attr: `data-${string}` | `aria-${string}`]: string | number | boolean | undefined };
+function Tbl({ head, rows, className, rowAttrs }: { head: ReactNode[]; rows: ReactNode[][]; className?: string; rowAttrs?: (i: number) => RowAttrs }) {
   return (
     <div className={cn("overflow-x-auto", className)}>
       <table className="w-full text-[11px] mono">
         <thead><tr className="text-left text-[var(--fg-faint)]">{head.map((h, i) => <th key={i} className="pr-3 py-1 font-normal whitespace-nowrap">{h}</th>)}</tr></thead>
-        <tbody>{rows.map((r, i) => <tr key={i} className="border-t border-[var(--line)] align-top">{r.map((c, j) => <td key={j} className="pr-3 py-1 whitespace-nowrap">{c}</td>)}</tr>)}</tbody>
+        <tbody>{rows.map((r, i) => {
+          const { className: rc, ...attrs } = rowAttrs?.(i) ?? {};
+          return <tr key={i} {...attrs} className={cn("border-t border-[var(--line)] align-top", rc)}>{r.map((c, j) => <td key={j} className="pr-3 py-1 whitespace-nowrap">{c}</td>)}</tr>;
+        })}</tbody>
       </table>
     </div>
   );
@@ -98,28 +109,82 @@ const Grid = ({ children, cols = 4 }: { children: ReactNode; cols?: number }) =>
   <div className={cn("grid gap-2", cols === 3 ? "grid-cols-2 md:grid-cols-3" : cols === 6 ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-6" : "grid-cols-2 md:grid-cols-4")}>{children}</div>
 );
 
+/** Große Detailtabelle: startet eingeklappt, Inhalt und Zahlen bleiben unverändert erreichbar. */
+function Fold({ label, count, children }: { label: string; count?: number; children: ReactNode }) {
+  return (
+    <details className="text-[11px]" data-fold>
+      <summary className="cursor-pointer select-none text-[var(--fg-dim)] hover:text-[var(--fg)]">{label}{count != null ? ` (${count})` : ""}</summary>
+      <div className="mt-1">{children}</div>
+    </details>
+  );
+}
+
 // ---------------------------------------------------------------------------------------------
 
-export function ReportView({ run, onOpenHoldout, onOpenChart }: { run: ReportRun; onOpenHoldout: () => void; onOpenChart?: (trade?: number) => void }) {
+/** Sprungziele in Berichtsreihenfolge – verständliche Namen statt Abschnittsnummern allein. */
+const JUMPS: { id: string; label: string }[] = [
+  { id: "overview", label: "Übersicht aller Kennzahlen (mit Herkunft)" },
+  { id: "keyfigures", label: "Kennzahlen kompakt (Profit Factor, Sharpe, Kurven)" },
+  { id: "provenance", label: "Herkunft & Reproduzierbarkeit" },
+  { id: "data", label: "01 Datenqualität" },
+  { id: "result", label: "02 Ergebnis: Netto, Trefferquote, Profit Factor" },
+  { id: "sessions", label: "Ergebnis je Session" },
+  { id: "equity", label: "03 Kapitalkurve & Drawdown" },
+  { id: "risk", label: "04 Rendite zu Risiko (Sharpe, Sortino …)" },
+  { id: "sensitivity", label: "05 Parameter-Sensitivität" },
+  { id: "oos", label: "06 Walk-forward-Testdaten (OOS)" },
+  { id: "simulation", label: "07 Monte Carlo & Bootstrap" },
+  { id: "costs", label: "08 Kosten & Slippage" },
+  { id: "stability", label: "09 Stabilität über Zeit" },
+  { id: "concentration", label: "10 Konzentration & Ausreißer" },
+  { id: "controls", label: "11 Benchmarks & Overfitting" },
+  { id: "trades", label: "12 Journal (Einzeltrades)" },
+  { id: "holdout", label: "Finaler Holdout (unbenutzt)" },
+];
+
+export interface ReportHeadFacts { strategy: string; instrument: string; period: string }
+
+export function ReportView({ run, onOpenHoldout, onOpenChart, selectedTrade = null, uiKey, head, headTiles = true }: {
+  run: ReportRun; onOpenHoldout: () => void; onOpenChart?: (trade?: number) => void;
+  /** Journalzeile, die markiert und sichtbar sein soll (z. B. nach „Zurück zum Bericht“ aus dem Replay). */
+  selectedTrade?: number | null;
+  /** Schlüssel für den Bedienzustand (Journalfilter, Scrollposition) dieses Berichts. */
+  uiKey?: string;
+  /** Kopfzeile: Strategie, Instrument, Zeitraum (Sessions kommen aus dem Bericht). */
+  head?: ReportHeadFacts;
+  /** false: Kernwerte stehen schon in der Übersicht darüber – Kopf zeigt nur Fakten, Journal und Sprungziele. */
+  headTiles?: boolean;
+}) {
   const rep = run.report;
   const step = (k: string) => run.steps.find((s) => s.key === k);
+  const [jump, setJump] = useState<{ id: string; n: number } | null>(null);
+  const [filter, setFilterState] = useState<JournalFilter>(() => (uiKey ? readReportUi(uiKey).filter : undefined) ?? "all");
+  const setFilter = (f: JournalFilter) => { setFilterState(f); if (uiKey) writeReportUi(uiKey, { filter: f }); };
+  const go = (id: string) => {
+    setJump((j) => ({ id, n: (j?.n ?? 0) + 1 }));
+    // Erst öffnen lassen, dann hinscrollen.
+    window.setTimeout(() => document.getElementById(`sec-${id}`)?.scrollIntoView({ block: "start" }), 60);
+  };
+  // Rückkehr aus dem Replay: Zeile und Scrollstand wiederherstellen (zweimal, falls Diagramme die Höhe noch ändern).
+  const restored = useRef(false);
+  const hasRep = !!rep;
+  useEffect(() => {
+    if (!uiKey || !hasRep) return;
+    const a = window.setTimeout(() => { restored.current = restoreReportScroll(uiKey) || restored.current; }, 80);
+    const b = window.setTimeout(() => { if (restoreReportScroll(uiKey)) clearReportScroll(uiKey); }, 450);
+    return () => { clearTimeout(a); clearTimeout(b); };
+  }, [uiKey, hasRep]);
   if (!rep) return <p className="text-xs text-[var(--fg-faint)]">Für diesen Lauf ist (noch) kein Bericht gespeichert.</p>;
   return (
-    <div className="space-y-3">
+    <JumpCtx.Provider value={jump}>
+    <div className="space-y-3 report-fade" data-testid="report-view" data-report-root>
+      <ReportHead rep={run.report!} run={run} facts={head} onJournal={() => go("trades")} onJump={go} tiles={headTiles} />
       <Overview rep={rep} run={run} />
+      <KeyFigures rep={rep} />
       <Provenance rep={rep} />
-      <nav className="flex flex-wrap gap-1 text-[10px]">
-        {run.steps.map((s) => {
-          const label = stepLabel(s);
-          return (
-            <a key={s.key} href={`#sec-${s.key}`} className="rounded border border-[var(--line)] px-1.5 py-0.5 text-[var(--fg-dim)] hover:text-[var(--fg)]">
-              {label.replace(/^(\d\d) .*/, "$1")} {STATUS_TEXT[s.status] === "fertig" ? "✓" : "·"} {s.key === "oos" ? "Walk-forward-Testdaten" : s.key === "holdout" ? "Holdout (unbenutzt)" : label.replace(/^\d\d /, "").split(" ")[0]}
-            </a>
-          );
-        })}
-      </nav>
       <DataSection rep={rep} step={step("data")} />
       <ResultSection rep={rep} step={step("result")} />
+      <SessionContribution rep={rep} />
       <EquitySection rep={rep} step={step("equity")} />
       <RiskSection rep={rep} step={step("risk")} />
       <SensitivitySection rep={rep} step={step("sensitivity")} />
@@ -129,8 +194,68 @@ export function ReportView({ run, onOpenHoldout, onOpenChart }: { run: ReportRun
       <StabilitySection rep={rep} step={step("stability")} />
       <ConcentrationSection rep={rep} step={step("concentration")} />
       <ControlSection rep={rep} step={step("controls")} />
-      <TradeSection rep={rep} step={step("trades")} onOpenChart={onOpenChart} />
+      <TradeSection rep={rep} step={step("trades")} onOpenChart={onOpenChart} selectedTrade={selectedTrade} filter={filter} onFilter={setFilter}
+        skipAutoScroll={() => restored.current} />
       <HoldoutSection run={run} step={step("holdout")} onOpen={onOpenHoldout} />
+    </div>
+    </JumpCtx.Provider>
+  );
+}
+
+/** Berichtskopf: worum es geht und die wenigen Kernwerte – jeder Wert sagt direkt, ob er Entwicklung, Walk-forward-OOS
+ *  oder den gesamten Zeitraum betrifft. Werte 1:1 aus der gespeicherten Übersicht (keine eigene Berechnung). */
+function ReportHead({ rep, run, facts, onJournal, onJump, tiles = true }: {
+  rep: BacktestReport; run: ReportRun; facts?: ReportHeadFacts; onJournal: () => void; onJump: (id: string) => void; tiles?: boolean;
+}) {
+  const fig = (k: string) => rep.overview.figures.find((f) => f.key === k);
+  const net = fig("net"), dd = fig("dd"), trades = fig("trades"), oos = fig("oos");
+  const p = rep.provenance;
+  const nTrades = rep.trades?.trades.length ?? 0;
+  const sessions = p.sessionsUsed.length
+    ? `${p.sessionsUsed.length} Handelstag${p.sessionsUsed.length === 1 ? "" : "e"}${p.holdoutFrom ? " · Holdout reserviert" : ""}`
+    : "–";
+  const devScope = scopeOf(net?.basis);
+  const tile = (label: string, value: ReactNode, scope: string, title: string | undefined, testid: string, cls?: string) => (
+    <div className="min-w-[150px] rounded-md border border-[var(--line)] bg-[var(--bg-2)] px-2.5 py-1.5" data-testid={testid} title={title}>
+      <div className="text-[11px] text-[var(--fg-dim)]">{label}</div>
+      <div className={cn("mono text-[17px] font-semibold", cls ?? "text-[var(--fg)]")}>{value}</div>
+      <div className="text-[10px] text-[var(--cyan)]" data-testid={`${testid}-scope`}>{scope}</div>
+    </div>
+  );
+  const val = (f: typeof net, fmt: (v: number) => string) => (f?.value == null ? <span className="text-[12px] font-normal text-[var(--fg-faint)]">nicht verfügbar</span> : fmt(f.value));
+  return (
+    <div className="space-y-2 rounded-lg border border-[var(--line-2)] bg-[var(--panel)] p-3" data-testid="report-head">
+      <dl className="flex flex-wrap gap-x-5 gap-y-1 text-[12px]" data-testid="report-facts">
+        {[["Strategie", facts?.strategy ?? p.strategyName], ["Instrument", facts?.instrument ?? p.symbol], ["Zeitraum", facts?.period ?? `${dt(p.dataFrom)} – ${dt(p.dataTo)}`],
+          ["Sessions", sessions]].map(([k, v]) => (
+          <div key={k} className="flex gap-1.5" title={k === "Sessions" ? rep.data?.sessionDefinition : undefined}><dt className="text-[var(--fg-faint)]">{k}</dt><dd className="text-[var(--fg)]">{v}</dd></div>
+        ))}
+      </dl>
+      <div className="flex flex-wrap items-end gap-2">
+        {tiles && tile("Netto nach Kosten", val(net, (v) => money(v)), devScope.short, net?.basis, "head-net",
+          net?.value == null ? undefined : net.value > 0 ? "text-[var(--key)]" : net.value < 0 ? "text-[var(--red)]" : undefined)}
+        {tiles && oos && oos.value != null && tile("Netto auf Walk-forward-Testdaten", money(oos.value), scopeOf(oos.basis).short, oos.basis, "head-oos",
+          oos.value > 0 ? "text-[var(--key)]" : oos.value < 0 ? "text-[var(--red)]" : undefined)}
+        {tiles && tile("Max. Drawdown", val(dd, (v) => money(v)), `${devScope.short} · abgeschlossene Trades`, dd?.basis, "head-dd", "text-[var(--gold)]")}
+        {tiles && tile("Trades", val(trades, (v) => num(v, 0)), scopeOf(trades?.basis).short, trades?.basis, "head-trades")}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <button onClick={onJournal} disabled={nTrades === 0} data-testid="report-to-journal"
+            className="h-9 rounded-md bg-grad-brand px-4 text-[13px] font-semibold text-[var(--bg)] disabled:opacity-40">
+            Zum Journal{nTrades ? ` (${nTrades})` : ""}
+          </button>
+          <label className="flex items-center gap-1.5 text-[12px] text-[var(--fg-dim)]">
+            Zum Abschnitt
+            <select value="" onChange={(e) => e.target.value && onJump(e.target.value)} data-testid="report-jump"
+              className="h-9 max-w-[260px] rounded-md border border-[var(--line-2)] bg-[var(--bg-2)] px-2 text-[12px] text-[var(--fg)]">
+              <option value="">Abschnitt wählen …</option>
+              {JUMPS.filter((j) => j.id === "overview" || j.id === "provenance" || j.id === "keyfigures" || (j.id === "sessions" && !!rep.stability?.breakdowns.some((b) => b.dimension === "Session")) || run.steps.some((s) => s.key === j.id)).map((j) => {
+                const s = run.steps.find((x) => x.key === j.id);
+                return <option key={j.id} value={j.id}>{j.label}{s && s.status !== "Completed" ? ` · ${STATUS_TEXT[s.status] ?? s.status}` : ""}</option>;
+              })}
+            </select>
+          </label>
+        </div>
+      </div>
     </div>
   );
 }
@@ -149,13 +274,59 @@ const FIGURE_LABELS: Record<string, string> = { oos: "Ergebnis auf Walk-forward-
 const figureBasis = (key: string, basis: string) =>
   key === "oos" || key === "sessions" ? basis.replace(/^OOS — /, "Walk-forward-Testdaten (OOS) — ").replace(/^OOS$/, "Walk-forward-Testdaten (OOS)") : basis;
 
+/** Kompakte Übersicht: Netto nach Kosten, Trades, Profit Factor, max. Drawdown, Kapital-/Drawdown-Kurve; Sharpe, Sortino, Calmar
+ *  daneben – jeweils mit Basis bzw. Grund, wenn nicht berechenbar (kein Ersatzwert). Werte 1:1 aus den Abschnitten 02–04. */
+function KeyFigures({ rep }: { rep: BacktestReport }) {
+  const st = rep.result?.stats;
+  const dd = rep.equity?.closedTrades;
+  const mtm = rep.equity?.markToMarket;
+  const metric = (k: string) => rep.risk?.metrics.find((m) => m.key === k);
+  const m = (k: string, label: string) => {
+    const x = metric(k);
+    return <Kv label={label} value={x?.value != null ? num(x.value, 2) : <span className="text-[11px] text-[var(--fg-faint)]">nicht berechenbar</span>}
+      hint={x ? (x.value != null ? `n = ${x.sampleSize ?? "?"} · ${x.method ?? ""}` : x.unavailableReason ?? "") : "nicht im Bericht"} />;
+  };
+  return (
+    <Section id="keyfigures" title="Kennzahlen kompakt: Profit Factor, Sharpe, Sortino, Calmar, Kurven" defaultOpen={false}>
+    <div data-testid="report-keyfigures">
+      <div className="grid gap-2 grid-cols-2 md:grid-cols-4 xl:grid-cols-7">
+        <Kv label="Netto nach Kosten (Basislauf)" value={st ? money(st.netPnL) : "–"} tone={tone(st?.netPnL)} hint={st ? `Brutto ${money(st.grossPnL)} · Gebühren ${money(st.fees)}` : undefined} />
+        <Kv label="Trades" value={st ? String(st.trades) : "–"} hint={st ? `${st.longs} long / ${st.shorts} short` : undefined} />
+        <Kv label="Profit Factor" value={st ? rv(st.profitFactor, (x) => num(x, 2)) : "–"} hint={st ? rvHint(st.profitFactor) : undefined} />
+        <Kv label="Max. Drawdown (geschlossene Trades)" value={dd ? money(dd.maxDrawdown) : "–"} hint={dd ? `${pct(dd.maxDrawdownFraction)} vom Hoch · ${dd.basis}` : undefined} />
+        {m("sharpe", "Sharpe")}{m("sortino", "Sortino")}{m("calmar", "Calmar")}
+      </div>
+      {mtm && mtm.t.length > 1 && (
+        <div className="mt-2 grid gap-2 md:grid-cols-2">
+          <LineChart height={110} ariaLabel="Kapitalkurve (Mark-to-Market)" series={[{ name: "Kapital (Mark-to-Market)", x: mtm.t, y: mtm.equity, color: "#22b8f0" }]} />
+          <LineChart height={110} ariaLabel="Drawdown-Verlauf" zeroLine series={[{ name: "Drawdown", x: mtm.t, y: mtm.drawdown.map((v) => -Math.abs(v)), color: "#f0566a", area: true }]} />
+        </div>
+      )}
+      <p className="mt-1 text-[10px] text-[var(--fg-faint)]">Werte unverändert aus 02 (Ergebnis), 03 (Equity) und 04 (Risiko); Kurven: {mtm?.basis ?? "–"}. Simulierte Drawdowns stehen getrennt in 07 (Monte Carlo &amp; Bootstrap).</p>
+    </div>
+    </Section>
+  );
+}
+
+/** Sessionbeiträge (aus 09, Dimension „Session“) – Gesamtquoten stammen aus der gemeinsamen Datenbasis, nicht aus Mittelwerten. */
+function SessionContribution({ rep }: { rep: BacktestReport }) {
+  const b = rep.stability?.breakdowns.find((x) => x.dimension === "Session");
+  if (!b) return null;
+  return (
+    <Section id="sessions" title="Ergebnis je Session" basis={b.definition}>
+    <div className="text-[11px]" data-testid="report-session-contribution">
+      <Tbl head={["Session", "Trades", "Netto", "Erwartungswert", "Trefferquote"]} rows={b.rows.map((r) => [r.key, r.trades, money(r.net), r.expectancy == null ? "–" : money(r.expectancy), r.winRate == null ? "–" : pct(r.winRate)])} />
+    </div>
+    </Section>
+  );
+}
+
 function Overview({ rep, run }: { rep: BacktestReport; run: ReportRun }) {
   const figs = rep.overview.figures;
   const p = rep.provenance;
   return (
-    <div className="rounded-lg border border-[var(--line-2)] bg-[var(--panel)] p-3">
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <h2 className="text-sm font-medium text-[var(--fg)]">Übersicht</h2>
+    <Section id="overview" title="Übersicht aller Kennzahlen (mit Herkunft)" defaultOpen={false}>
+      <div className="flex flex-wrap items-center gap-2">
         <span className="text-[11px] text-[var(--fg-faint)]">{rep.provenance.strategyName} · {rep.provenance.symbol} · Lauf {run.runId}</span>
         <span className="text-[10px] text-[var(--fg-faint)]">Jede Zahl nennt ihre Herkunft. Kein Gesamtscore, kein „bestanden“.</span>
       </div>
@@ -183,7 +354,7 @@ function Overview({ rep, run }: { rep: BacktestReport; run: ReportRun }) {
           ? <>{p.holdoutSessions} Session(s), {dt(p.holdoutFrom)} – {dt(p.holdoutTo)} UTC. In keiner Kennzahl, Parameterwahl, Simulation oder im Vergleich enthalten — getrennt von den Walk-forward-Testdaten.</>
           : "kein Holdout reserviert."}
       </div>
-    </div>
+    </Section>
   );
 }
 
@@ -498,6 +669,7 @@ function OosSection({ rep, step }: { rep: BacktestReport; step?: ResearchStepSta
             <div className="text-[10px] text-[var(--fg-faint)]">Kosten-/Verzögerungs-Stress: siehe Primärvariante ({o.tickStress.variant}).</div>
           )}
           {o.tickStress && !o.tickStress.variant && o.tickStress.reason && <div className="text-[10px] text-[var(--fg-faint)]">Kosten-/Verzögerungs-Stress: {o.tickStress.reason}</div>}
+          <Fold label="Tabelle: Walk-forward-Fenster" count={variant.folds.length}>
           {variant.folds.some((f) => f.testValue != null || f.baseValue != null) ? (
             <Tbl head={["Fenster", "Training", "Sess.", "Test", "Sess.", "Gewählt (nur Training)", "Trainingswert (inkl. offen)", "Test geschlossen", "Test offen bewertet", "Test inkl. offen", "Trades", "Basis inkl. offen", "Hinweis"]}
               rows={variant.folds.map((f) => [
@@ -517,7 +689,9 @@ function OosSection({ rep, step }: { rep: BacktestReport; step?: ResearchStepSta
                 money(f.baseNet), <span className="whitespace-normal font-sans text-[var(--fg-faint)]">{f.note ?? ""}</span>,
               ])} />
           )}
+          </Fold>
           {variant.folds.some((f) => (f.testSessionIds?.length ?? 0) > 0) && (
+            <Fold label="Je Fenster: Testtage, Kandidaten und Ergebnisse" count={variant.folds.length}>
             <div className="space-y-2">
               <div className="text-[11px] text-[var(--fg-dim)]">
                 Je Fenster gespeichert: tatsächliche Handelstage, Trainingswert je Kandidat, eingefrorener Gewinner und der Standardparameter auf genau denselben Testtagen.
@@ -554,6 +728,7 @@ function OosSection({ rep, step }: { rep: BacktestReport; step?: ResearchStepSta
                 </div>
               ))}
             </div>
+            </Fold>
           )}
         </>}
         {variant && variant.status !== "Completed" && <p className="text-[11px] text-[var(--gold)]">{variant.label}: {variant.reason}</p>}
@@ -593,10 +768,11 @@ function SimulationSection({ rep, step }: { rep: BacktestReport; step?: Research
       {s && <>
         <p className="text-[11px] text-[var(--fg-dim)]">{s.basisReason} {s.iterations} Wiederholungen je Verfahren, fester Seed {s.seed}.</p>
         <div className="grid gap-2 xl:grid-cols-2">{s.methods.map((m) => <SimCard key={m.key} m={m} />)}</div>
-        <div className="text-[12px] text-[var(--fg)] font-medium pt-1">Ausführungsstress (klar benannte, hypothetische Szenarien)</div>
-        <Tbl head={["Szenario", "Art", "Netto", "Max. DD", "Trades"]} rows={s.executionStress.map((r) => [r.label, r.kind, money(r.net), money(r.maxDrawdown), r.trades])} />
+        <Fold label="Tabelle: Ausführungsstress (klar benannte, hypothetische Szenarien)" count={s.executionStress.length}>
+          <Tbl head={["Szenario", "Art", "Netto", "Max. DD", "Trades"]} rows={s.executionStress.map((r) => [r.label, r.kind, money(r.net), money(r.maxDrawdown), r.trades])} />
+        </Fold>
         {s.missedFills && <SimCard m={s.missedFills} />}
-        {s.delayedFills && <StressTable block={s.delayedFills} title="Verzögerte Fills (Engine-Neulauf, Ausführung n Kerzen später) — Netto" />}
+        {s.delayedFills && <Fold label="Tabelle: Verzögerte Fills (Engine-Neulauf)" count={s.delayedFills.cells.length}><StressTable block={s.delayedFills} title="Verzögerte Fills (Engine-Neulauf, Ausführung n Kerzen später) — Netto" /></Fold>}
         <Notes items={s.notes} />
       </>}
     </Section>
@@ -629,7 +805,7 @@ function CostSection({ rep, step }: { rep: BacktestReport; step?: ResearchStepSt
         <Tbl head={["Vorab festgelegtes Szenario", "Netto", "Erwartung je Trade", "Gesamtkosten", ""]} rows={c.breakeven.scenarios.map((s) => [
           s.label, <span className={s.net >= 0 ? "text-[var(--key)]" : "text-[var(--red)]"}>{money(s.net)}</span>, money(s.expectancy ?? null), money(s.totalCosts), s.hypothetical ? <span className="text-[var(--fg-faint)]">hypothetisch</span> : "Basis",
         ])} />
-        {c.costGrid && <StressTable block={c.costGrid} title="Engine-Neulauf mit skalierten Gebühren/Slippage (vorhandene Robustheitsprüfung) — Netto" />}
+        {c.costGrid && <Fold label="Tabelle: Engine-Neulauf mit skalierten Gebühren/Slippage" count={c.costGrid.cells.length}><StressTable block={c.costGrid} title="Engine-Neulauf mit skalierten Gebühren/Slippage (vorhandene Robustheitsprüfung) — Netto" /></Fold>}
         <div className="rounded-md border border-[var(--line)] p-2 text-[11px] text-[var(--fg-dim)]">
           <b className="text-[var(--fg)]">OHLC-Mehrdeutigkeit:</b> {c.ambiguousTrades === 0 ? "keine Kerze mit gleichzeitig erreichbarem Stop und Ziel." :
             <>{c.ambiguousTrades} Trades mit Stop UND Ziel in derselben Kerze. Angenommen (Stop zuerst): {money(c.ambiguousAssumedNet)}; wäre stattdessen das Ziel zuerst gefüllt worden: {money(c.ambiguousAlternativeNet)} (Wirkung {money(c.ambiguousAlternativeNet - c.ambiguousAssumedNet)}).</>}
@@ -667,10 +843,12 @@ function StabilitySection({ rep, step }: { rep: BacktestReport; step?: ResearchS
           <div className="text-[11px] text-[var(--fg-dim)]">Rollierender Drawdown (innerhalb der letzten {s.rollingWindow} Trades)</div>
           <LineChart ariaLabel="Rollierender Drawdown" height={110} series={[{ name: "Drawdown", x: s.rolling.map((r) => r.t), y: s.rolling.map((r) => -r.drawdown), color: "#f0566a", area: true }]} />
         </>}
-        <div className="grid gap-2 xl:grid-cols-2">
-          {s.breakdowns.filter((b) => b.dimension !== "Tag").map((b) => <BreakdownTable key={b.dimension} b={b} min={s.minTradesPerGroup} />)}
-          {s.regimes.map((b) => <BreakdownTable key={b.dimension} b={b} min={s.minTradesPerGroup} />)}
-        </div>
+        <Fold label="Tabellen: Aufschlüsselung nach Gruppen und Marktphasen" count={s.breakdowns.filter((b) => b.dimension !== "Tag").length + s.regimes.length}>
+          <div className="grid gap-2 xl:grid-cols-2">
+            {s.breakdowns.filter((b) => b.dimension !== "Tag").map((b) => <BreakdownTable key={b.dimension} b={b} min={s.minTradesPerGroup} />)}
+            {s.regimes.map((b) => <BreakdownTable key={b.dimension} b={b} min={s.minTradesPerGroup} />)}
+          </div>
+        </Fold>
         {days && <details className="text-[11px]"><summary className="cursor-pointer text-[var(--fg-dim)]">Je Handelstag ({days.rows.length})</summary><BreakdownTable b={days} min={s.minTradesPerGroup} /></details>}
         <Notes items={s.notes} />
       </>}
@@ -739,19 +917,31 @@ function ControlSection({ rep, step }: { rep: BacktestReport; step?: ResearchSte
 }
 
 // ---- 12 ----
-function TradeSection({ rep, step, onOpenChart }: { rep: BacktestReport; step?: ResearchStepState; onOpenChart?: (trade?: number) => void }) {
+function TradeSection({ rep, step, onOpenChart, selectedTrade = null, filter, onFilter, skipAutoScroll }: {
+  rep: BacktestReport; step?: ResearchStepState; onOpenChart?: (trade?: number) => void; selectedTrade?: number | null;
+  filter: JournalFilter; onFilter: (f: JournalFilter) => void;
+  /** true, wenn die gemerkte Scrollposition schon wiederhergestellt wurde (dann nicht zusätzlich zentrieren). */
+  skipAutoScroll?: () => boolean;
+}) {
   const t = rep.trades;
   const [focus, setFocus] = useState<number | null>(null);
-  const [filter, setFilter] = useState<"all" | "win" | "loss" | "amb">("all");
+  const tableRef = useRef<HTMLDivElement | null>(null);
+  // Direkt geöffneter Link mit Trade (ohne gemerkte Position): Journalzeile sichtbar machen.
+  useEffect(() => {
+    if (selectedTrade == null) return;
+    const h = window.setTimeout(() => { if (!skipAutoScroll?.()) tableRef.current?.querySelector(`[data-trade-row="${selectedTrade}"]`)?.scrollIntoView({ block: "center" }); }, 160);
+    return () => clearTimeout(h);
+  }, [selectedTrade]); // eslint-disable-line react-hooks/exhaustive-deps
   const measured = (t?.trades ?? []).some((r) => r.excursionMeasured);
-  const rows = (t?.trades ?? []).filter((r) => filter === "all" || (filter === "win" ? r.net > 0 : filter === "loss" ? r.net < 0 : r.ambiguous));
+  const all = t?.trades ?? [];
+  const rows = all.filter((r) => journalFilterMatch(filter, r.net, r.ambiguous));
+  const count = (f: JournalFilter) => all.filter((r) => journalFilterMatch(f, r.net, r.ambiguous)).length;
   return (
     <Section id="trades" step={step} title={`12 Einzeltrade-Prüfung — Journal, Replay, MAE/MFE-${(t?.trades ?? []).some((r) => r.excursionMeasured) ? "Messung aus Ticks" : "Schätzung"}`} basis={t?.basis}>
       {t && <>
         {onOpenChart && t.trades.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 rounded-md border border-[var(--cyan)] bg-[rgba(34,184,240,0.06)] px-2 py-1.5">
-            <button onClick={() => onOpenChart()} data-testid="report-trades-chart" className="h-7 rounded-md bg-grad-brand px-3 text-[12px] font-semibold text-[var(--bg)]">Trades im Chart</button>
-            <span className="text-[11px] text-[var(--fg-dim)]">Alle {t.trades.length} gespeicherten Trades dieses Laufs mit Ein- und Ausstieg im Chart der Laufquelle – ohne neue Auswahl, ohne neuen Lauf.</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button onClick={() => onOpenChart()} data-testid="report-trades-chart" className="h-7 rounded-md bg-grad-brand px-3 text-[12px] font-semibold text-[var(--bg)]">Im Replay ansehen</button>
           </div>
         )}
         {measured
@@ -762,22 +952,27 @@ function TradeSection({ rep, step, onOpenChart }: { rep: BacktestReport; step?: 
         {focus != null && t.candleRequest && (
           <TradeReplay request={t.candleRequest} trades={t.trades} focus={focus} pointValue={rep.provenance.costModel?.pointValue ?? 1} onClose={() => setFocus(null)} />
         )}
-        <div className="flex gap-1 text-[11px]">
-          {(["all", "win", "loss", "amb"] as const).map((f) => (
-            <button key={f} onClick={() => setFilter(f)} className={cn("rounded border px-2 py-0.5", filter === f ? "border-[var(--cyan)] text-[var(--fg)]" : "border-[var(--line)] text-[var(--fg-dim)]")}>
-              {f === "all" ? `Alle (${t.trades.length})` : f === "win" ? "Gewinner" : f === "loss" ? "Verlierer" : "Mehrdeutig"}
+        <div className="flex flex-wrap gap-1 text-[12px]" role="group" aria-label="Journal filtern">
+          {(["all", "loss", "win", "amb"] as const).map((f) => (
+            <button key={f} onClick={() => onFilter(f)} aria-pressed={filter === f} data-testid={`journal-filter-${f}`}
+              className={cn("h-7 rounded-md border px-2.5", filter === f ? "border-[var(--cyan)] bg-[rgba(34,184,240,0.12)] text-[var(--fg)]" : "border-[var(--line-2)] text-[var(--fg-dim)] hover:text-[var(--fg)]")}>
+              {f === "all" ? "Alle" : f === "loss" ? "Nur Verlusttrades" : f === "win" ? "Nur Gewinner" : "Mehrdeutig"} ({count(f)})
             </button>
           ))}
         </div>
-        <div className="max-h-[420px] overflow-y-auto">
+        <div className="max-h-[420px] overflow-y-auto" ref={tableRef} data-testid="report-journal" data-journal-scroll data-filter={filter}>
           <Tbl head={["#", "Tag", "Seite", "Einstieg (UTC)", "Ausstieg", "Grund", "Netto", measured ? "MAE (gemessen)" : "MAE (Schätzung)", measured ? "MFE (gemessen)" : "MFE (Schätzung)", ""]} rows={rows.slice(0, 1500).map((r) => [
             r.index + 1, r.session, r.side,
             <span title={r.entrySignalUtc ? `Signal ${r.entrySignalDirection} ${r.entrySignalUtc} · Fill ${r.entryTimeUtc}` : ""}>{dt(r.entryT)}</span>,
             <span title={r.exitSignalUtc ? `Signal ${r.exitSignalDirection} ${r.exitSignalUtc} · Fill ${r.exitTimeUtc}` : ""}>{dt(r.exitT)}</span>, r.exitReason + (r.ambiguous ? " ⚠" : "") + (r.closedAtEnd ? " (bewertet)" : ""),
             <span className={r.net >= 0 ? "text-[var(--key)]" : "text-[var(--red)]"}>{money(r.net)}</span>,
             <span title={r.excursionBasis}>{money(r.mae ?? null)}{r.excursionLowerBound ? "≥" : ""}</span>, <span title={r.excursionBasis}>{money(r.mfe ?? null)}{r.excursionLowerBound ? "≥" : ""}</span>,
-            <button className="rounded border border-[var(--line-2)] px-1.5 text-[var(--cyan)]" onClick={() => setFocus(r.index)}>Im Replay ansehen</button>,
-          ])} />
+            <button className="rounded border border-[var(--line-2)] px-1.5 text-[var(--cyan)]" data-testid={`report-trade-replay-${r.index}`}
+              onClick={() => (onOpenChart ? onOpenChart(r.index) : setFocus(r.index))}>Im Replay</button>,
+          ])} rowAttrs={(i) => {
+            const r = rows[i];
+            return r ? { "data-trade-row": r.index, "aria-selected": r.index === selectedTrade, className: r.index === selectedTrade ? "bg-[rgba(34,184,240,0.14)] ring-1 ring-inset ring-[var(--cyan)]" : undefined } : {};
+          }} />
         </div>
         <p className="text-[10px] text-[var(--fg-faint)]">„≥“ = Untergrenze (Ausstiegskerze nur teilweise gehalten). ⚠ = Stop und Ziel in derselben Kerze, konservativ als Stop gewertet.</p>
       </>}
