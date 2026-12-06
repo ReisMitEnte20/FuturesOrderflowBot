@@ -178,7 +178,7 @@ public sealed class AtasLiveFeedTests
         int port; { var l = new TcpListener(IPAddress.Loopback, 0); l.Start(); port = ((IPEndPoint)l.LocalEndpoint).Port; l.Stop(); }
         var feed = new AtasLiveFeed();
         using var cts = new CancellationTokenSource();
-        var listener = new AtasLiveListener(feed, port);
+        var listener = new AtasLiveListener(feed, new ChartSourceRegistry(feed), port);
         await listener.StartAsync(cts.Token);
         using (var c = new TcpClient())
         {
@@ -205,9 +205,9 @@ public sealed class AtasLiveBridgeSourceGuardTests
         var dir = AppContext.BaseDirectory;
         while (dir is not null && !File.Exists(Path.Combine(dir, "research", "atas-live-bridge", "OrderFlowLiveBridge.cs"))) dir = Path.GetDirectoryName(dir);
         dir.Should().NotBeNull("Quelltext der Bridge muss im Repo liegen");
-        // Nur Code prüfen – Kommentarzeilen (die das Verbot selbst beschreiben) auslassen.
-        return string.Join(Environment.NewLine, File.ReadAllLines(Path.Combine(dir!, "research", "atas-live-bridge", "OrderFlowLiveBridge.cs"))
-            .Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)));
+        // Nur Code prüfen – Kommentarzeilen (die das Verbot selbst beschreiben) auslassen. Alle Teildateien der Bridge.
+        return string.Join(Environment.NewLine, Directory.GetFiles(Path.Combine(dir!, "research", "atas-live-bridge"), "OrderFlowLiveBridge*.cs")
+            .SelectMany(File.ReadAllLines).Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal) && !l.TrimStart().StartsWith("///", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -219,5 +219,65 @@ public sealed class AtasLiveBridgeSourceGuardTests
         s.Should().Contain("IPAddress.Loopback");
         s.Should().NotContain("Dns.").And.NotContain("http");
         s.Should().Contain(": Indicator");
+    }
+
+    /// <summary>Undokumentierter Inventar-Teil: liegt im privaten Modul außerhalb des Repositorys (Lizenzlage ungeklärt).</summary>
+    internal static string? PrivateInventory()
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !File.Exists(Path.Combine(dir, "research", "atas-live-bridge", "OrderFlowLiveBridge.cs"))) dir = Path.GetDirectoryName(dir);
+        var priv = Environment.GetEnvironmentVariable("FOB_PRIVATE_DIR") is { Length: > 0 } e ? e
+            : dir is null ? null : Path.Combine(Path.GetDirectoryName(dir)!, "FOB-private");
+        var f = priv is null ? null : Path.Combine(priv, "atas-bridge", "OrderFlowLiveBridge.Inventory.cs");
+        return f is not null && File.Exists(f) ? f : null;
+    }
+
+    [PrivateInventoryFact]
+    public void The_chart_inventory_only_reads_foreign_instances_and_never_writes_or_invokes()
+    {
+        // Fremde Instanzen: nur GetValue/GetProperty/GetField. Kein Setzen, kein Aufruf fremder Methoden.
+        var inv = string.Join(Environment.NewLine, File.ReadAllLines(PrivateInventory()!)
+            .Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)));
+        inv.Should().NotContain(".Invoke(").And.NotContain("InvokeMember").And.NotContain("Activator.");
+        inv.Should().NotContain("SetValue(", "die Inventar-Datei setzt keine Werte an fremden Instanzen");
+    }
+
+    [Fact]
+    public void The_default_build_uses_only_documented_access_no_private_fields_no_atas_internals()
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !File.Exists(Path.Combine(dir, "research", "atas-live-bridge", "build.ps1"))) dir = Path.GetDirectoryName(dir);
+        var b = Path.Combine(dir!, "research", "atas-live-bridge");
+        // Inventar-/Private-Felder-Teil: NICHT im Repository; im privaten Modul vollständig hinter BRIDGE_UNDOCUMENTED.
+        File.Exists(Path.Combine(b, "OrderFlowLiveBridge.Inventory.cs")).Should().BeFalse("der undokumentierte Teil liegt im privaten Modul");
+        if (PrivateInventory() is { } priv)
+        {
+            var inv = File.ReadAllLines(priv).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("//")).ToList();
+            inv.First().Should().Be("#if BRIDGE_UNDOCUMENTED");
+            inv.Last().Should().Be("#endif");
+        }
+        // build.ps1 bindet ihn nur im Block „if ($Undocumented) { … }“ ein.
+        var build = File.ReadAllLines(Path.Combine(b, "build.ps1"));
+        int open = Array.FindIndex(build, l => l.TrimStart().StartsWith("if ($Undocumented) {"));
+        int close = Array.FindIndex(build, open + 1, l => l.Trim() == "}");
+        int refLine = Array.FindIndex(build, l => l.Contains("OrderFlowLiveBridge.Inventory.cs"));
+        open.Should().BeGreaterThan(-1);
+        refLine.Should().BeInRange(open + 1, close - 1);
+        build.Count(l => !l.TrimStart().StartsWith("#") && l.Contains("BRIDGE_UNDOCUMENTED")).Should().Be(1, "nur die -define-Zeile im Undocumented-Block");
+        build.Should().Contain(l => l.Contains("OrderFlowLiveBridge.Documented.cs"));
+        // Der Standard-Build (Hauptdatei + dokumentierter Teil) liest keine privaten Felder und keine ATAS-Interna.
+        var std = string.Join(Environment.NewLine, new[] { "OrderFlowLiveBridge.cs", "OrderFlowLiveBridge.Documented.cs" }
+            .SelectMany(f => File.ReadAllLines(Path.Combine(b, f))).Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)));
+        foreach (var forbidden in new[] { "NonPublic", "GetField(", "ChartCore", "ChartData", "_bigTrades", "_c1", "_lastScore", "GetListOfObjects", "BRIDGE_UNDOCUMENTED" })
+            std.Should().NotContain(forbidden);
+    }
+}
+
+/// <summary>Läuft nur, wenn das private Modul mit dem undokumentierten Bridge-Teil vorhanden ist.</summary>
+public sealed class PrivateInventoryFactAttribute : FactAttribute
+{
+    public PrivateInventoryFactAttribute()
+    {
+        if (AtasLiveBridgeSourceGuardTests.PrivateInventory() is null) Skip = "privates Modul (FOB-private/atas-bridge) nicht vorhanden";
     }
 }

@@ -1,5 +1,6 @@
 using FluentAssertions;
 using TradingBot.Application.MarketState;
+using TradingBot.Application.Sessions;
 using TradingBot.Backtesting;
 using TradingBot.DevDashboard.Services;
 using TradingBot.DevDashboard.Services.Mtf;
@@ -36,16 +37,137 @@ public sealed class MultiTimeframeTests
     }
 
     [Fact]
-    public void RangeXV_provisional_rule_closes_when_the_range_would_be_exceeded_and_the_trigger_trade_opens_the_next_bar()
+    public void RangeXV_continuation_matches_a_native_ATAS_bar_close_at_the_boundary_and_the_break_trade_opens_the_next_bar()
     {
-        var r = new RangeXvBarBuilder("rangeXV 4", 4, 0.25m);   // Spanne 1,00
-        r.OnEvent(1, Tk(1, 100)); r.OnEvent(2, Tk(2, 100.75m)); r.OnEvent(3, Tk(3, 100.25m)); r.OnEvent(4, Tk(4, 101m));
-        r.LastClosed.Should().BeNull("Spanne 100–101 = 1,00 ist noch erlaubt");
-        r.OnEvent(5, Tk(5, 103m));                          // Preissprung
-        r.LastClosed!.High.Should().Be(101m);
-        r.Current!.Open.Should().Be(103m, "der auslösende Trade eröffnet die neue Bar zu seinem Preis – keine erfundenen Zwischenbars");
+        // Native ATAS-Bar #101002 (Replay 22./23.11., Scale 2): Vorkerze aufwärts (Open 25798.5), Open 25801, R = 4 × 0,5 = 2,0.
+        var r = new RangeXvBarBuilder("rangeXV 4 · Scale 2", 4, 0.25m, 2);
+        r.ResumeAfter(25798.5m, +1);
+        var seq = new (decimal P, decimal V, AggressorSide S)[] { (25801, 5, AggressorSide.Buy), (25801.5m, 3, AggressorSide.Buy), (25802, 1, AggressorSide.Buy),
+            (25801, 1, AggressorSide.Sell), (25801.5m, 4, AggressorSide.Sell), (25803, 3, AggressorSide.Buy) };
+        long ev = 0;
+        foreach (var x in seq) r.OnEvent(++ev, Tk(ev, x.P, x.V, x.S));
+        r.LastClosed.Should().BeNull("25803 liegt genau auf Open + R – noch keine Überschreitung");
+        r.Current!.Close.Should().Be(25803m, "während die Bar offen ist, zeigt sie den letzten Trade");
+        r.OnEvent(++ev, Tk(ev, 25803.5m, 2, AggressorSide.Buy));
+        var c = r.LastClosed!;
+        (c.Open, c.High, c.Low, c.Close, c.Volume, c.Delta).Should().Be((25801m, 25803.5m, 25801m, 25803m, 17m, 7m),
+            "Close = Grenze, High bis zum auslösenden Preis, dessen Volumen gehört zur neuen Bar (wie ATAS #101002)");
+        c.ClosedAtEvent.Should().Be(ev);
+        (r.Current!.Open, r.Current.Volume, r.Current.Delta).Should().Be((25803.5m, 2m, 2m));
+    }
+
+    [Fact]
+    public void RangeXV_reversal_needs_the_previous_bar_open_minus_R_and_prices_are_grouped_down_to_the_scale_grid()
+    {
+        // Wie ATAS-Bar #97645: Vorkerze aufwärts mit Open 25522.5; eigene Bar öffnet 25525.5 → untere Grenze = 25522.5 − 2,0 = 25520.5.
+        var r = new RangeXvBarBuilder("rangeXV 4 · Scale 2", 4, 0.25m, 2);
+        r.ResumeAfter(25522.5m, +1);
+        r.OnEvent(1, Tk(1, 25525.75m));                       // Rohpreis → Stufe 25525.5
+        r.Current!.Open.Should().Be(25525.5m);
+        r.OnEvent(2, Tk(2, 25521.25m, 1, AggressorSide.Sell));  // −4,5 Stufen unter Open, aber über der Umkehrgrenze
+        r.LastClosed.Should().BeNull("Umkehr erst unter Open der Vorkerze − R");
+        r.Current.Low.Should().Be(25521m);
+        r.OnEvent(3, Tk(3, 25520.25m, 1, AggressorSide.Sell));  // Stufe 25520.0 < 25520.5
+        (r.LastClosed!.Close, r.LastClosed.Low).Should().Be((25520.5m, 25520m));
+        r.Current!.Open.Should().Be(25520m);
+        r.Current.Footprint.Keys.Should().Equal(new[] { 25520m }, "Footprint je gruppierter Preisstufe");
+    }
+
+    [Fact]
+    public void RangeXV_jump_over_several_levels_closes_once_without_intermediate_bars()
+    {
+        var r = new RangeXvBarBuilder("rangeXV 4", 4, 0.25m, 1);   // R = 1,00
+        r.ResumeAfter(98m, +1);
+        r.OnEvent(1, Tk(1, 100m)); r.OnEvent(2, Tk(2, 100.75m));
+        r.OnEvent(3, Tk(3, 103m));
         r.All.Should().HaveCount(2);
-        RangeXvBarBuilder.SemanticsNote.Should().Contain("vorläufig");
+        (r.LastClosed!.Close, r.LastClosed.High).Should().Be((101m, 103m));
+        r.Current!.Open.Should().Be(103m);
+    }
+
+    [Fact]
+    public void RangeXV_chain_reports_when_it_no_longer_depends_on_its_start_and_restarts_after_a_data_gap()
+    {
+        var r = new RangeXvBarBuilder("rangeXV 4 · Scale 2", 4, 0.25m, 2);
+        long ev = 0; decimal p = 20000m;
+        r.OnEvent(++ev, Tk(ev, p));
+        r.Settled.Should().BeFalse();
+        r.OpenCandidates.Should().BeGreaterThan(100);
+        var rnd = new Random(5);   // Bewegungsphasen (Richtung, Länge 5–40 Trades), wie Marktdaten – ein reiner Zufallspfad koppelt kaum
+        for (int run = 0; run < 2000 && !r.Settled; run++)
+        {
+            int dir = rnd.Next(2) == 0 ? 1 : -1, len = rnd.Next(5, 41);
+            for (int i = 0; i < len && !r.Settled; i++) { p += dir * rnd.Next(0, 4) * 0.25m; r.OnEvent(++ev, Tk(ev, p)); }
+        }
+        r.Settled.Should().BeTrue("bei ausgeprägten Bewegungsphasen fallen alle Startzustände zusammen");
+        r.SettledAtEvent.Should().NotBeNull();
+        r.CloseOpenBar(ev + 1, T0.AddHours(3));
+        r.OnEvent(++ev, Tk(ev, 21000m));
+        r.Settled.Should().BeFalse("nach einer Datenlücke ist der ATAS-Zustand wieder unbekannt");
+    }
+
+    private sealed class AlwaysLong : IMultiTimeframeStrategy
+    {
+        public string Name => "immer-long"; public string Version => "t";
+        public IReadOnlyDictionary<string, string> Parameters => new Dictionary<string, string>();
+        public IReadOnlyList<string> Requires => new[] { "trades", "rangeXV" };
+        public StrategyEvaluation? Evaluate(MarketSnapshot s) => new(SignalDirection.Long, "einstieg", Array.Empty<RuleCheck>(), "Test", Array.Empty<string>());
+        public void Reset() { }
+    }
+
+    [Fact]
+    public void Host_blocks_entries_until_the_rangeXV_chain_is_settled_and_again_after_a_data_gap()
+    {
+        var host = new MultiTimeframeHost(new AlwaysLong(), 0.25m, 4, rangeScaleBySession: new Dictionary<string, int> { ["London"] = 2, ["NewYork"] = 4 });
+        var day = DateOnly.FromDateTime(T0.UtcDateTime);
+        host.OnSessionStart(new SessionSegment("l", "London", "London", day, T0, T0.AddHours(3), T0.AddHours(3)));
+        var rnd = new Random(5); decimal p = 20000m; double sec = 0; int allowed = 0; long firstAllowed = 0;
+        for (int run = 0; run < 3000; run++)
+        {
+            int dir = rnd.Next(2) == 0 ? 1 : -1, len = rnd.Next(5, 41);
+            for (int i = 0; i < len; i++)
+            {
+                p += dir * rnd.Next(0, 4) * 0.25m; sec += 0.5;
+                if (host.OnTick(Tk(sec, p)) is not null) { allowed++; if (firstAllowed == 0) firstAllowed = host.EventCount; }
+            }
+        }
+        var l = host.Readiness.Single();
+        l.BlockedSignals.Should().BeGreaterThan(0, "vor dem Einschwingen sind Einstiege gesperrt");
+        l.FirstReadyEvent.Should().NotBeNull();
+        firstAllowed.Should().Be(l.FirstReadyEvent!.Value, "der erste zugelassene Einstieg ist der erste verlässliche Tick");
+        l.RangeSettledEvent.Should().BeLessThanOrEqualTo(l.FirstReadyEvent!.Value);
+        host.Traces.Should().Contain(t => t.Kind == "gesperrt_unbelegt" && t.Checks.Any(c => c.Result == RuleResult.Violated));
+
+        host.OnSessionStart(new SessionSegment("n", "NewYork", "New York", day, T0.AddHours(6), T0.AddHours(8), T0.AddHours(8)));
+        host.OnTick(Tk(6 * 3600 + 1, p)).Should().BeNull("nach der Lücke gilt der alte Synchronstatus nicht");
+        host.Readiness.Last().FirstBlockReason.Should().Contain("Scale 4").And.Contain("nicht eingeschwungen");
+    }
+
+    [Fact]
+    public void Context_time_bars_group_prices_like_the_ATAS_chart_scale_while_volume_and_delta_stay_unchanged()
+    {
+        var b = new TimeBarBuilder("1m · Scale 4", TimeSpan.FromMinutes(1), 1.00m);
+        b.OnEvent(1, Tk(1, 100.75m, 2, AggressorSide.Buy)); b.OnEvent(2, Tk(2, 101.25m, 3, AggressorSide.Sell)); b.OnEvent(3, Tk(3, 99.50m));
+        var c = b.Current!;
+        (c.Open, c.High, c.Low, c.Close, c.Volume, c.Delta).Should().Be((100m, 101m, 99m, 99m, 6m, 0m));
+        c.Footprint.Keys.Should().Equal(new[] { 99m, 100m, 101m });
+    }
+
+    [Fact]
+    public void Host_runs_one_rangeXV_chain_per_session_scale_and_the_view_follows_the_session()
+    {
+        var host = new MultiTimeframeHost(new MtfFunctionTestStrategy(), 0.25m, 4,
+            rangeScaleBySession: new Dictionary<string, int> { ["London"] = 2, ["NewYork"] = 4 });
+        host.RangeScales.Should().BeEquivalentTo(new[] { 1, 2, 4 });
+        var day = DateOnly.FromDateTime(T0.UtcDateTime);
+        host.OnSessionStart(new SessionSegment("l", "London", "London", day, T0, T0.AddHours(1), T0.AddHours(1)));
+        host.OnTick(Tk(1, 100m));
+        host.BarsR.Should().BeSameAs(host.RangeChain(2)!.All);
+        host.OnSessionStart(new SessionSegment("n", "NewYork", "New York", day, T0.AddHours(2), T0.AddHours(3), T0.AddHours(3)));
+        host.OnTick(Tk(7300, 101.75m));
+        host.BarsR.Should().BeSameAs(host.RangeChain(4)!.All);
+        host.RangeChain(4)!.Current!.Open.Should().Be(101m, "Scale 4 gruppiert auf 1,00");
+        host.RangeChain(2)!.Current!.Open.Should().Be(101.5m, "alle Ketten laufen über jedes Ereignis");
     }
 
     [Fact]
@@ -210,27 +332,28 @@ public sealed class MultiTimeframeTests
         var dir = Path.Combine(Path.GetTempPath(), "mtf-tests", Guid.NewGuid().ToString("N"));
         var svc = new MtfRunService(new BacktestApiService(SessionFixtures.RepoRoot()), null, null, dir);
         var c = svc.Check(new MtfRunRequest { Dataset = "synthetic" });
-        c.Statements.Should().Contain(s => s.Category == "vorläufig" && s.Text.Contains("rangeXV"));
+        c.Statements.Should().Contain(s => s.Category == "4RxV-Regel" && s.Text.Contains("Range XV"));
         c.Requirements.Should().OnlyContain(x => x.Status == "nur_demonstration");
-        c.Requirements.Should().Contain(x => x.Need == "rangeXV" && x.Availability.StartsWith("vorläufiges Range-Modell"));
+        c.Requirements.Should().Contain(x => x.Need == "rangeXV" && x.Availability.StartsWith("Range-XV-Regel auf synthetischen"));
         c.Runnable.Should().BeTrue();
     }
 
     [Fact]
-    public void A_strategy_that_needs_rangeXV_is_blocked_on_recordings_while_the_model_is_not_verified_against_ATAS()
+    public void A_strategy_that_needs_rangeXV_runs_on_recordings_once_the_rule_is_verified_and_reports_the_session_scales()
     {
-        RangeXvBarBuilder.VerifiedAgainstAtas.Should().BeFalse("bis der Referenzexport des ATAS-4RxV-Charts geprüft ist");
+        RangeXvBarBuilder.VerifiedAgainstAtas.Should().BeTrue("Regel gegen native ATAS-Range-XV-Bars geprüft (Scale 1, 2, 4)");
         // Synthetische Aufnahme (keine Marktdaten) mit Ereignissen: blockiert wird wegen 4RxV, nicht wegen fehlender Daten.
         var root = SessionFixtures.NewRoot();
         var s = SessionFixtures.Utc("2026-11-17T14:30:00Z"); var e = SessionFixtures.Utc("2026-11-17T17:00:00Z");
         var collections = SessionFixtures.WriteCollection(root, "ny", "NewYork", "America/New_York",
             new[] { new SessionFixtures.JobSpec("NewYork", s, e, "rec-ny", SessionFixtures.Ticks(s, e, 600, 3)) });
         var replay = TickReplayService.ForCollectionsRoot(collections, Path.Combine(root, "cache"));
-        var svc = new MtfRunService(new BacktestApiService(SessionFixtures.RepoRoot()), replay, null, Path.Combine(root, "runs"));
+        var svc = new MtfRunService(new BacktestApiService(SessionFixtures.RepoRoot()), replay, null, Path.Combine(root, "runs"))
+        { RangeScaleBySession = new Dictionary<string, int> { ["London"] = 2, ["NewYork"] = 4 } };
         var c = svc.Check(new MtfRunRequest { Dataset = "recording", Day = "2026-11-17", Sessions = "NewYork" });
         c.Segments.Should().ContainSingle(x => x.Events == 600);
-        c.Runnable.Should().BeFalse();
-        c.Requirements.Should().Contain(x => x.Need == "rangeXV" && x.Status == "blockiert" && x.Text.Contains("kein Ersatz durch gewöhnliche Range-Bars"));
-        c.Blockers.Should().Contain(b => b.StartsWith("Start gesperrt") && b.Contains("4RxV"));
+        c.Requirements.Should().Contain(x => x.Need == "rangeXV" && x.Status == "ok" && x.Availability.Contains("Einschwingen"));
+        c.Blockers.Should().NotContain(b => b.Contains("4RxV"));
+        c.Statements.Should().Contain(s => s.Category == "4RxV-Scale" && s.Text.Contains("London 2") && s.Text.Contains("NewYork 4"));
     }
 }
