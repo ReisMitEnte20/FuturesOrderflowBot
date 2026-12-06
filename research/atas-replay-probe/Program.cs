@@ -58,7 +58,9 @@ internal static partial class Program
                 "dump-window" => DumpWindow(args.Skip(1).FirstOrDefault(a => !a.EndsWith(".txt")) ?? "Indikatoren", args.FirstOrDefault(a => a.EndsWith(".txt"))),
                 "rm-indicator" => RemoveIndicator(args.Skip(1).FirstOrDefault(a => !a.EndsWith(".txt")) ?? "Recorder", args.Contains("--go"), args.FirstOrDefault(a => a.EndsWith(".txt"))),
                 "end-recorder" => EndRecorder(args.Contains("--go"), args.FirstOrDefault(a => a.EndsWith(".txt"))),
+                "add-bridge" => AddBridge(args.Skip(1).FirstOrDefault(a => !a.EndsWith(".txt") && !a.StartsWith("--")) ?? "", args.Contains("--go"), args.FirstOrDefault(a => a.EndsWith(".txt"))),
                 "poke" => Poke(args),
+                "transport" => Transport(args),
                 "typeat" => TypeAt(args),
                 "allctrls" => AllCtrls(args.FirstOrDefault(a => a.EndsWith(".txt"))),
                 "replayrect" => ReplayRect(args.FirstOrDefault(a => a.EndsWith(".png"))),
@@ -1360,8 +1362,8 @@ internal static partial class Program
         }
         // ---- Diagnose: Konto-/Zugangsdaten maskiert ----
         {
-            var m = MaskSensitive("2026-11-16 16:56:59,097 [Process] INFO  ic[LT-R3L4XK96]: State changed Connecting => Connected. user a.b@example.com [MNQZ6@CME, LFF050-D4K01AZ9-PRO022] login=abc");
-            Check("Diagnose: E-Mail, Konto-IDs und Login maskiert", !m.Contains("example.com") && !m.Contains("LT-R3L4XK96") && !m.Contains("LFF050") && !m.Contains("login=abc") && m.Contains("MNQZ6@CME"), m);
+            var m = MaskSensitive("2026-11-16 16:56:59,097 [Process] INFO  ic[LT-TEST0000]: State changed Connecting => Connected. user a.b@example.com [MNQZ6@CME, TESTX0-ACCT0000-SIM000] login=abc");
+            Check("Diagnose: E-Mail, Konto-IDs und Login maskiert", !m.Contains("example.com") && !m.Contains("LT-TEST0000") && !m.Contains("TESTX0") && !m.Contains("login=abc") && m.Contains("MNQZ6@CME"), m);
         }
 
         // ---- Recorder entfernen: Wirkungspruefung + Symbolsuche im Zeilenbild (VM-Befund: Papierkorb verfehlt) ----
@@ -3644,7 +3646,7 @@ internal static partial class Program
 
         var rw = ReplayWindow();
         if (rw == null) { W("BLOCKER: Replay-Fenster nicht offen (zuerst open-replay)."); Flush(sb, outFile); return 4; }
-        var dlg = FindByAutomationId(rw, "ReplayDateSelectionDialog");
+        var dlg = FindByAutomationId(rw, "ReplayDateSelectionDialog") ?? FindIdAny("ReplayDateSelectionDialog");
         if (dlg == null)
         {
             var datum = FindButtonByName(rw, "Datum auswählen");

@@ -8,6 +8,9 @@ Zähler, Verbindungsabbruch, Quellenwechsel und der Kerzenvergleich prüfen, sol
 
 --disconnect-after N: nach N Sekunden Verbindung schließen (Prüfung „getrennt/veraltet“).
 --gap-every N: jede N-te Sequenznummer auslassen (Prüfung „verlorene Ereignisse werden gezählt“).
+--twins: wie „OF Live Bridge 2“ zusätzlich inst/ind für eine VWAP#2 senden (TESTDATEN: hier aus denselben Kerzen gerechnet);
+         die erste Kerze trägt ns=true (Sessionbeginn). --twin-offset X --twin-offset-bar N verfälscht den Wert ab Kerze N um X,
+         damit die Anzeige „Erste Abweichung“ geprüft werden kann.
 """
 import argparse, json, random, socket, sys, time, uuid
 from datetime import datetime, timezone
@@ -25,6 +28,9 @@ def main(argv=None):
     ap.add_argument("--disconnect-after", type=float, default=0)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--gap-every", type=int, default=0)
+    ap.add_argument("--twins", action="store_true")
+    ap.add_argument("--twin-offset", type=float, default=0.0)
+    ap.add_argument("--twin-offset-bar", type=int, default=-1)
     a = ap.parse_args(argv)
     rnd = random.Random(a.seed)
     s = socket.create_connection(("127.0.0.1", a.port))
@@ -43,6 +49,25 @@ def main(argv=None):
 
     send({"type": "hello", "schema": "atas-live-1", "source": "test", "instrument": "MNQ-TEST", "exchange": "TEST", "tickSize": 0.25,
           "chartType": "TimeFrame", "timeFrame": "1", "atasVersion": "TESTDATEN", "bridge": "testfeed.py", "sessionId": uuid.uuid4().hex})
+    if a.twins:
+        send({"type": "inst", "inst": "VWAP#2", "indicator": "TESTDATEN (kein ATAS)", "source": "testfeed.py",
+              "settings": [{"k": "Type", "want": "daily", "eff": "Daily"}, {"k": "TWAPMode", "want": "vwap", "eff": "VWAP"}], "failed": []})
+    closed_pv = [0.0, 0.0]  # Σ(Kerzen-VWAP·Volumen), Σ Volumen der geschlossenen Kerzen seit Sessionbeginn
+
+    def send_bar(b, idx, closed):
+        m = bar_msg(b, idx, closed)
+        m["ns"] = idx == 0
+        send(m)
+        if a.twins:
+            pv = closed_pv[0] + (m["vwap"] * m["v"]); v = closed_pv[1] + m["v"]
+            val = pv / v if v else None
+            if val is not None and a.twin_offset_bar >= 0 and idx >= a.twin_offset_bar:
+                val += a.twin_offset
+            send({"type": "ind", "inst": "VWAP#2", "bar": idx, "closed": closed, "ns": idx == 0, "hist": False, "t": m["t"], "tLast": m["tLast"],
+                  "vals": [{"i": 0, "s": "VWAP", "k": "TESTDATEN", "v": val}]})
+            if closed:
+                closed_pv[0] = pv; closed_pv[1] = v
+
     price = 21000.0
     bid, ask = price - 0.25, price
     book = {"Bid": {bid - i * 0.25: rnd.randint(1, 30) for i in range(10)}, "Ask": {ask + i * 0.25: rnd.randint(1, 30) for i in range(10)}}
@@ -58,7 +83,7 @@ def main(argv=None):
         minute = int(now // 60) * 60
         if bar is None or bar["start"] != minute:
             if bar is not None:
-                send(bar_msg(bar, bar_idx, True))
+                send_bar(bar, bar_idx, True)
                 bar_idx += 1
             bar = {"start": minute, "o": None, "h": -1e18, "l": 1e18, "c": None, "v": 0, "bid": 0, "ask": 0, "n": 0, "pv": 0.0, "fp": {}}
         side = "Buy" if rnd.random() < 0.5 else "Sell"
@@ -86,11 +111,11 @@ def main(argv=None):
             send({"type": "cum", "id": cum_id, "ev": "new", "t": cum["t"], "p0": price, "p1": price, "v": vol, "n": 1, "d": side})
         if now - last_hb >= 1:
             send({"type": "hb", "r": iso(now), "queue": 0, "drops": {}})
-            send(bar_msg(bar, bar_idx, False))
+            send_bar(bar, bar_idx, False)
             last_hb = now
         time.sleep(1.0 / a.rate)
     if bar is not None and not a.disconnect_after:
-        send(bar_msg(bar, bar_idx, True))
+        send_bar(bar, bar_idx, True)
     s.close()
     print(json.dumps({"sent": sent, "lastSeq": seq, "disconnected": bool(a.disconnect_after)}))
 

@@ -9,10 +9,12 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using ATAS.Indicators;
+using ATAS.Indicators.Technical;
 using TradeDirection = ATAS.Indicators.TradeDirection;
 using MarketDataType = ATAS.Indicators.MarketDataType;
 
@@ -27,13 +29,19 @@ namespace OrderFlowTools
     /// unverändert – beide Indikatoren sind unabhängig.
     ///
     /// Nachrichten (Schema atas-live-1): hello, trade, bbo, dom, domSnapshot, cum (new/update), bar (closed/laufend), hb.
+    /// Version 2 ergänzt für den Wertevergleich: inst (Konfiguration einer gleich konfigurierten ZWEITEN Instanz eines
+    /// ATAS-Indikators: gewünscht und tatsächlich wirksam), ind (Wert dieser Instanz je Kerze, offen/geschlossen), reset (ATAS
+    /// rechnet neu, z. B. Rücksprung/Neustart im Replay) und an jeder Kerze ns (ATAS-Sessionbeginn laut IsNewSession).
+    /// Die Originalinstanzen im Chart sind über die öffentliche API nicht lesbar – die zweite Instanz ist ausdrücklich KEIN Originalwert.
+    /// Version 4 (Standard-Build): ausschließlich dokumentierte Wege – siehe OrderFlowLiveBridge.Documented.cs. Der Inventar-/Private-
+    /// Felder-Teil (OrderFlowLiveBridge.Inventory.cs) ist nur mit BRIDGE_UNDOCUMENTED übersetzt und hier NICHT enthalten.
     /// Verlorene Ereignisse werden gezählt (Puffer voll oder Backend nicht verbunden) und im Heartbeat gemeldet – nie still.
     /// </summary>
     [DisplayName("OF Live Bridge (read-only)")]
-    public class OrderFlowLiveBridge : Indicator
+    public partial class OrderFlowLiveBridge : Indicator
     {
         public const string Schema = "atas-live-1";
-        public const string BridgeVersion = "OF Live Bridge 1";
+        public const string BridgeVersion = "OF Live Bridge 4";
 
         [Display(Name = "Backend-Port (nur 127.0.0.1)")]
         public int Port { get; set; } = 5036;
@@ -43,6 +51,39 @@ namespace OrderFlowTools
 
         [Display(Name = "Laufende Kerze alle n ms senden (0 = nur geschlossene)")]
         public int CurrentBarIntervalMs { get; set; } = 1000;
+
+        [Display(Name = "Vergleich: zweite Instanzen (VWAP, CVD, Delta, Super Trend, Imbalance Ratio, OFK) wie im Workspace konfiguriert senden")]
+        public bool SendTwins { get; set; } = true;
+
+        [Display(Name = "Vergleich: geschlossene Kerzen der laufenden Session beim Verbinden nachsenden (ohne Footprint)")]
+        public bool SendSessionHistory { get; set; } = true;
+
+        // Einstellungen der ORIGINALinstanzen aus dem gespeicherten Workspace Trading321.ws (26.11.2026 17:33): „VWAP/TWAP“ ist in
+        // MNQ 1m, 5m und 4RXV identisch konfiguriert; „CVD - Cumulative Volume Delta“ liegt nur im MNQ 5m Chart. Werte wörtlich wie
+        // serialisiert (ATAS-Enums ohne Groß-/Kleinschreibung).
+        internal static readonly (string Key, string Value)[] VwapWorkspaceSettings =
+        {
+            ("Type", "daily"), ("TWAPMode", "vwap"), ("VolumeMode", "total"), ("Period", "300"), ("Days", "20"), ("ResetOnSession", "false"),
+            ("AllowCustomStartPoint", "false"), ("SavePoint", "false"), ("StartBar", "0"), ("CustomSessionStart", "00:00:00"),
+            ("CustomSessionEnd", "23:59:59"), ("ShowFirstPeriod", "false"), ("VWAPOnly", "true"), ("StDev", "1.0"), ("StDev1", "2.0"), ("StDev2", "3.0"),
+        };
+        internal static readonly (string Key, string Value)[] CvdWorkspaceSettings =
+        {
+            ("Mode", "candles"), ("SessionDeltaMode", "false"), ("SessionCumDeltaMode", "defaultSession"), ("CustomSessionStart", "00:00:00"),
+            ("UseScale", "false"), ("ChangeSize", "0"),
+        };
+
+        private sealed class Twin
+        {
+            public string Id, Source, Label, Charts;
+            public int[] Series = Array.Empty<int>();
+            public Indicator Ind;
+            public (string Key, string Value)[] Wanted;
+            public readonly List<string> Failed = new();
+        }
+        private readonly List<Twin> _twins = new();
+        private volatile bool _needHistory = true;
+        private DateTime _lastTradeMarket;      // Marktzeit des zuletzt bekannten Trades = Zeitpunkt, zu dem eine Nachricht bekannt war
 
         private const int QueueCapacity = 200_000;
         private BlockingCollection<string> _queue;
@@ -62,6 +103,42 @@ namespace OrderFlowTools
         public OrderFlowLiveBridge() : base(true)
         {
             DenyToChangePanel = true;
+            // Zweite Instanzen: ATAS rechnet sie selbst auf denselben Chartkerzen (Kind-Indikatoren über Add).
+            AddDocumentedTwins();
+            foreach (var t in _twins) { HideTwinSeries(t.Ind); Add(t.Ind); }
+        }
+
+        private static Twin MakeTwin(string id, Indicator ind, (string Key, string Value)[] wanted, string label, string charts, int[] series)
+        {
+            var t = new Twin { Id = id, Ind = ind, Wanted = wanted, Label = label, Charts = charts, Series = series,
+                Source = "Trading321.ws (27.11.2026 06:13) · MNQ " + charts + " · " + label + " (Original nicht lesbar)" };
+            foreach (var (k, v) in wanted)
+            {
+                var pi = ind.GetType().GetProperty(k, BindingFlags.Public | BindingFlags.Instance);
+                if (pi == null || !pi.CanWrite) { t.Failed.Add(k + ": Eigenschaft fehlt"); continue; }
+                try { pi.SetValue(ind, ConvertSetting(v, pi.PropertyType)); }
+                catch (Exception e) { t.Failed.Add(k + ": " + e.GetType().Name); }
+            }
+            return t;
+        }
+
+        private static object ConvertSetting(string v, Type ty)
+        {
+            if (ty.IsEnum) return Enum.Parse(ty, v, true);
+            if (ty == typeof(TimeSpan)) return TimeSpan.Parse(v, CultureInfo.InvariantCulture);
+            if (ty == typeof(bool)) return bool.Parse(v);
+            if (ty == typeof(int)) return int.Parse(v, CultureInfo.InvariantCulture);
+            if (ty == typeof(decimal)) return decimal.Parse(v, CultureInfo.InvariantCulture);
+            return Convert.ChangeType(v, ty, CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>ATAS rechnet neu (Rücksprung/Neustart im Replay, Einstellungsänderung): Aufzeichnung sauber trennen.</summary>
+        protected override void OnRecalculate()
+        {
+            _lastSentClosedBar = -1;
+            _needHistory = true;
+            ResetDerived();
+            if (_running && _connected) Enqueue("reset", J(("type", "reset"), ("seq", NextSeq()), ("r", Iso(DateTime.UtcNow))));
         }
 
         // ================= Lebenszyklus =================
@@ -101,7 +178,9 @@ namespace OrderFlowTools
                     using var w = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = false, NewLine = "\n" };
                     // Neue Verbindung: Quelle melden, Buch aus frischem Snapshot (alte Level gelten im Backend nicht weiter).
                     w.WriteLine(HelloJson());
+                    if (SendTwins) foreach (var t in _twins) w.WriteLine(InstJson(t));
                     w.WriteLine(DomSnapshotJson());
+                    _needHistory = true;
                     w.Flush();
                     _connected = true;
                     while (_running)
@@ -150,6 +229,7 @@ namespace OrderFlowTools
             StartIfNeeded();
             if (trade.DataType != MarketDataType.Trade) return;
             _realtime = true;
+            _lastTradeMarket = trade.Time;
             Enqueue("trade", J(("type", "trade"), ("seq", NextSeq()), ("t", Iso(trade.Time)), ("r", Iso(DateTime.UtcNow)),
                 ("p", trade.Price), ("v", trade.Volume), ("d", Aggressor(trade.Direction))));
         }
@@ -197,6 +277,7 @@ namespace OrderFlowTools
         {
             StartIfNeeded();
             if (!SendBars || !_realtime) { _lastSentClosedBar = Math.Max(_lastSentClosedBar, CurrentBar - 2); return; }
+            if (_needHistory && _connected && SendSessionHistory) SendSessionHistoryBars();
             // Geschlossen sind alle Kerzen vor der laufenden (CurrentBar - 1).
             for (int i = _lastSentClosedBar + 1; i <= CurrentBar - 2; i++) SendBar(i, true);
             if (CurrentBar - 2 > _lastSentClosedBar) _lastSentClosedBar = CurrentBar - 2;
@@ -211,22 +292,36 @@ namespace OrderFlowTools
             }
         }
 
-        private void SendBar(int i, bool closed)
+        /// <summary>Geschlossene Kerzen ab dem letzten ATAS-Sessionbeginn nachsenden (ohne Footprint), damit eigene Werte ab
+        /// derselben Grenze rechnen können wie die ATAS-Instanz. Gekennzeichnet mit hist=true.</summary>
+        private void SendSessionHistoryBars()
+        {
+            _needHistory = false;
+            int last = CurrentBar - 2, start = last;
+            for (int i = last; i >= 0 && last - i < 20000; i--) { start = i; bool ns = false; try { ns = IsNewSession(i); } catch { } if (ns) break; }
+            for (int i = start; i <= last; i++) SendBar(i, true, history: true);
+            _lastSentClosedBar = Math.Max(_lastSentClosedBar, last);
+        }
+
+        private void SendBar(int i, bool closed, bool history = false)
         {
             if (i < 0) return;
             IndicatorCandle c;
             try { c = GetCandle(i); } catch { return; }
             if (c == null) return;
+            bool ns = false;
+            try { ns = IsNewSession(i); } catch { }
             var sb = new StringBuilder(256);
             sb.Append("{\"type\":\"bar\",\"seq\":").Append(NextSeq()).Append(",\"bar\":").Append(i).Append(",\"closed\":").Append(closed ? "true" : "false")
-              .Append(",\"t\":\"").Append(Iso(c.Time)).Append("\",\"tLast\":\"").Append(Iso(c.LastTime)).Append('"');
+              .Append(",\"ns\":").Append(ns ? "true" : "false").Append(",\"hist\":").Append(history ? "true" : "false")
+              .Append(",\"t\":\"").Append(Iso(c.Time)).Append("\",\"tLast\":\"").Append(Iso(c.LastTime)).Append("\",\"tm\":\"").Append(Iso(KnownAt(c))).Append('"');
             Num(sb, "o", c.Open); Num(sb, "h", c.High); Num(sb, "l", c.Low); Num(sb, "c", c.Close); Num(sb, "v", c.Volume);
             Num(sb, "bid", c.Bid); Num(sb, "ask", c.Ask); Num(sb, "delta", c.Delta); Num(sb, "ticks", c.Ticks); Num(sb, "vwap", c.VWAP);
             Num(sb, "maxDelta", c.MaxDelta); Num(sb, "minDelta", c.MinDelta);
             sb.Append(",\"fp\":[");
             bool first = true;
-            IEnumerable<PriceVolumeInfo> levels;
-            try { levels = c.GetAllPriceLevels(); } catch { levels = null; }
+            IEnumerable<PriceVolumeInfo> levels = null;
+            if (!history) { try { levels = c.GetAllPriceLevels(); } catch { levels = null; } }
             if (levels != null)
                 foreach (var p in levels)
                 {
@@ -236,6 +331,65 @@ namespace OrderFlowTools
                 }
             sb.Append("]}");
             Enqueue("bar", sb.ToString());
+            if (SendTwins) SendTwinValues(i, closed, c, ns, history);
+            SendDocumentedValues(i, closed, c, history);
+        }
+
+        /// <summary>Werte der zweiten Instanzen für dieselbe Kerze, unmittelbar nach der Kerzennachricht (gleicher Rechenzeitpunkt).</summary>
+        private void SendTwinValues(int i, bool closed, IndicatorCandle c, bool ns, bool history)
+        {
+            foreach (var t in _twins)
+            {
+                if (t.Id != "VWAP#2" && t.Id != "CVD#2") continue;   // Abgleich mit eigener Rechnung (IndicatorTwinCompare); alle übrigen in chartvals
+                var sb = new StringBuilder(200);
+                sb.Append("{\"type\":\"ind\",\"seq\":").Append(NextSeq()).Append(",\"inst\":\"").Append(Escape(t.Id)).Append("\",\"bar\":").Append(i)
+                  .Append(",\"closed\":").Append(closed ? "true" : "false").Append(",\"ns\":").Append(ns ? "true" : "false")
+                  .Append(",\"hist\":").Append(history ? "true" : "false")
+                  .Append(",\"t\":\"").Append(Iso(c.Time)).Append("\",\"tLast\":\"").Append(Iso(c.LastTime)).Append("\",\"tm\":\"").Append(Iso(KnownAt(c))).Append("\",\"vals\":[");
+                int k = 0;
+                try
+                {
+                    foreach (var ds in t.Ind.DataSeries)
+                    {
+                        if (k >= 2) break;
+                        string name = "";
+                        try { name = ds.GetType().GetProperty("Name")?.GetValue(ds)?.ToString() ?? ""; } catch { }
+                        string v = "null";
+                        try
+                        {
+                            if (ds is ValueDataSeries vs) v = N(vs[i]);
+                            else if (ds is CandleDataSeries cs) v = N(cs[i].Close);
+                        }
+                        catch { v = "null"; }
+                        if (k > 0) sb.Append(',');
+                        sb.Append("{\"i\":").Append(k).Append(",\"s\":\"").Append(Escape(name)).Append("\",\"k\":\"").Append(ds.GetType().Name).Append("\",\"v\":").Append(v).Append('}');
+                        k++;
+                    }
+                }
+                catch { }
+                sb.Append("]}");
+                Enqueue("ind", sb.ToString());
+            }
+        }
+
+        /// <summary>Marktzeit, zu der der Stand bekannt war: letzter empfangener Trade (mindestens die letzte Ausführung der Kerze).</summary>
+        private DateTime KnownAt(IndicatorCandle c) => _lastTradeMarket > c.LastTime ? _lastTradeMarket : c.LastTime;
+
+        private string InstJson(Twin t)
+        {
+            var sb = new StringBuilder(600);
+            sb.Append("{\"type\":\"inst\",\"inst\":\"").Append(Escape(t.Id)).Append("\",\"indicator\":\"").Append(Escape(t.Ind.GetType().FullName ?? ""))
+              .Append("\",\"source\":\"").Append(Escape(t.Source)).Append("\",\"settings\":[");
+            for (int n = 0; n < t.Wanted.Length; n++)
+            {
+                var (k, want) = t.Wanted[n];
+                string eff = "";
+                try { eff = t.Ind.GetType().GetProperty(k)?.GetValue(t.Ind) is { } o ? Convert.ToString(o, CultureInfo.InvariantCulture) : ""; } catch { eff = "?"; }
+                if (n > 0) sb.Append(',');
+                sb.Append("{\"k\":\"").Append(Escape(k)).Append("\",\"want\":\"").Append(Escape(want)).Append("\",\"eff\":\"").Append(Escape(eff ?? "")).Append("\"}");
+            }
+            sb.Append("],\"failed\":[").Append(string.Join(",", t.Failed.Select(f => "\"" + Escape(f) + "\""))).Append("]}");
+            return sb.ToString();
         }
 
         // ================= Nachrichten =================
@@ -249,7 +403,9 @@ namespace OrderFlowTools
             try { if (InstrumentInfo != null) { tick = InstrumentInfo.TickSize; inst = InstrumentInfo.Instrument ?? inst; exch = InstrumentInfo.Exchange ?? ""; } } catch { }
             return J(("type", "hello"), ("schema", Schema), ("source", "atas"), ("instrument", inst), ("exchange", exch), ("tickSize", tick),
                 ("chartType", chartType), ("timeFrame", tf), ("atasVersion", ver), ("bridge", BridgeVersion), ("sessionId", _sessionId),
-                ("startedUtc", Iso(DateTime.UtcNow)));
+                ("startedUtc", Iso(DateTime.UtcNow)), ("chartKey", ChartKey()),
+                ("access", "dokumentiert: Kerzen/Footprint, zweite Instanzen (öffentliche DataSeries), Nachbau; keine privaten Felder, keine ATAS-Interna"),
+                ("twinErrors", _twinErrors));
         }
 
         private string DomSnapshotJson()

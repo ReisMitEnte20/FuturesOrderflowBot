@@ -87,6 +87,7 @@ public sealed class AtasLiveFeed
     private decimal _cvd; private decimal _pv, _vol; private DateTimeOffset? _anchor;
     private readonly List<(DateTimeOffset From, DateTimeOffset? To)> _breaks = new();
     private (DateTimeOffset T, DateTimeOffset R)? _lastTradeTimes;
+    private readonly IndicatorTwinCompare _twin = new();
 
     // Zähler
     private long _lines, _processed, _parseErr, _unknown, _backendDrop, _bridgeDrop, _gaps, _missing, _nTrades, _nBbo, _nDom, _nSnap, _nCumNew, _nCumUpd, _nBars, _nHb;
@@ -185,6 +186,9 @@ public sealed class AtasLiveFeed
                 case "cum": OnCum(e); break;
                 case "bar": OnBar(e); break;
                 case "hb": OnHeartbeat(e); break;
+                case "inst": _twin.OnInst(e); break;
+                case "ind": _twin.OnInd(e, Long(e, "seq")); break;
+                case "reset": _twin.OnReset(); break;
                 default: _unknown++; return;
             }
             _processed++;
@@ -197,7 +201,7 @@ public sealed class AtasLiveFeed
             Str(e, "timeFrame"), Str(e, "atasVersion"), Str(e, "bridge"), Str(e, "sessionId"));
         // Quellen- oder Instrumentwechsel: nichts Altes stehen lassen (Kerzen, Tape, Buch, Zähler).
         bool sameSource = _hello is not null && _hello.SessionId == h.SessionId && _hello.Instrument == h.Instrument && _hello.Source == h.Source;
-        if (!sameSource) ResetMarket();
+        if (!sameSource) { ResetMarket(); _twin.Reset($"{h.Instrument} · {h.ChartType} {h.TimeFrame}".Trim(), h.Source == "test"); }
         else _lastSeq = -1; // neue Verbindung derselben Instanz: Sequenz beginnt beim Bridge-Zähler neu geprüft
         _hello = h;
     }
@@ -282,6 +286,9 @@ public sealed class AtasLiveFeed
             e.TryGetProperty("closed", out var c) && c.ValueKind == JsonValueKind.True, fp.OrderByDescending(x => x.Price).ToList(), SrcOr(Prov.Chart),
             "ATAS-Kerze der Chartinstanz (GetCandle); Bid = Verkäufer-, Ask = Käufer-Aggressorvolumen laut ATAS");
         while (_bars.Count > 240) _bars.Remove(_bars.Keys.First());
+        bool closedBar = e.TryGetProperty("closed", out var cl) && cl.ValueKind == JsonValueKind.True;
+        bool ns = e.TryGetProperty("ns", out var nsv) && nsv.ValueKind == JsonValueKind.True;
+        _twin.OnBar(bar, Iso(Time(e, "t")), ns, Dec(e, "v") ?? 0, Dec(e, "vwap"), Dec(e, "delta") ?? 0, closedBar);
     }
 
     private void OnHeartbeat(JsonElement e)
@@ -301,6 +308,15 @@ public sealed class AtasLiveFeed
     // ------------------------------------------------------------------------------------------------- Sicht
 
     public IReadOnlyList<LiveComparison> Compare() { lock (_lock) return CompareBars(); }
+
+    /// <summary>Indikatorvergleich: zweite ATAS-Instanz ↔ eigene Rechnung, je Kerze und Reihenfolge, mit erster Abweichung.</summary>
+    public TwinCompareReport IndicatorCompare(int rows = 400) { lock (_lock) return _twin.Report(rows); }
+
+    /// <summary>Abgleichpunkt festhalten (z. B. im pausierten ATAS-Replay): letzter Stand je Instanz, letzte Marktzeit und Sequenz.</summary>
+    public TwinCheckpoint IndicatorCheckpoint(string label, string? originalReading)
+    {
+        lock (_lock) return _twin.AddCheckpoint(label, _now(), IsoN(_lastMarket), _lastSeq, originalReading);
+    }
 
     public LiveSnapshot Snapshot(int trades = 200, int tape = 100, int candles = 120)
     {

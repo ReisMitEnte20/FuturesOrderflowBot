@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 
 namespace TradingBot.DevDashboard.Services.Live;
 
@@ -11,8 +11,43 @@ public sealed record RecordingProvenance(
 /// Liest den neuesten lokalen Audit-Bericht (artifacts/data-audit/*/datenqualitaet.json, gitignored) und liefert je Aufnahme die
 /// belegte Herkunft der Streams. Schreibt nichts; alte Berichte und Aufnahmen bleiben unverändert. Ohne Audit: „ungeklärt“.
 /// </summary>
+/// <summary>Datenherkunft eines Segments in drei Klassen (Inventar je Aufnahme, Live-Erkennung je Mitschnitt).</summary>
+public static class DataOrigin
+{
+    public const string Generated = "Generierte Replay-Ticks";
+    public const string Real = "Echte Einzeltrades belegt";
+    public const string Unknown = "Herkunft unbekannt";
+}
+
+public sealed record RecordingOrigin(string Origin, string Evidence, long? Drops, string? InventoryFile);
+
 public sealed class RecordingProvenanceService
 {
+    private (string File, DateTime Stamp, Dictionary<string, RecordingOrigin> Rows)? _originCache;
+
+    /// <summary>Herkunft laut neuestem Inventar (artifacts/data-audit/*/herkunft_inventar.json, nur lesend erzeugt). Ohne Eintrag: unbekannt.</summary>
+    public RecordingOrigin Origin(string? recordingId)
+    {
+        if (string.IsNullOrEmpty(recordingId)) return new RecordingOrigin(DataOrigin.Unknown, "keine Aufnahme", null, null);
+        lock (_lock)
+        {
+            var file = Directory.Exists(_auditRoot)
+                ? Directory.EnumerateFiles(_auditRoot, "herkunft_inventar.json", SearchOption.AllDirectories).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault() : null;
+            if (file is null) return new RecordingOrigin(DataOrigin.Unknown, "kein Herkunftsinventar unter artifacts/data-audit", null, null);
+            var stamp = File.GetLastWriteTimeUtc(file);
+            if (_originCache is not { } c || c.File != file || c.Stamp != stamp)
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllBytes(file));
+                var rows = new Dictionary<string, RecordingOrigin>();
+                foreach (var row in doc.RootElement.GetProperty("rows").EnumerateArray())
+                    rows[row.GetProperty("recordingId").GetString()!] = new RecordingOrigin(row.GetProperty("origin").GetString() ?? DataOrigin.Unknown,
+                        row.GetProperty("evidence").GetString() ?? "", row.TryGetProperty("drops", out var d) && d.ValueKind == JsonValueKind.Number && d.TryGetInt64(out var dv) ? dv : null, file);
+                _originCache = (file, stamp, rows);
+            }
+            return _originCache!.Value.Rows.TryGetValue(recordingId, out var o) ? o : new RecordingOrigin(DataOrigin.Unknown, "Aufnahme nicht im Herkunftsinventar", null, file);
+        }
+    }
+
     public const string GeneratedBanner = "ATAS-Minutenhistorie · Tickfolge im Replay generiert";
     private readonly string _auditRoot;
     private (string File, DateTime Stamp, Dictionary<string, JsonElement> Rows)? _cache;
