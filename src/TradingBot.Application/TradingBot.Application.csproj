@@ -11,4 +11,16 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <!-- Private, lokal gehaltene Bestandteile mit ungeklärter Lizenzlage (Heavy-Absorption-/HVN-Nachbau) liegen NICHT im Repository.
+       Sie werden einkompiliert, wenn FOB-private neben dem Projektordner liegt (A:\Projects\FOB-private) oder FOB_PRIVATE_DIR gesetzt ist.
+       Öffentlicher Build ohne Modul erzwingen: dotnet build -p:FobNoPrivate=true -->
+  <PropertyGroup>
+    <FobPrivateDir Condition="'$(FobPrivateDir)' == '' and '$(FOB_PRIVATE_DIR)' != ''">$(FOB_PRIVATE_DIR)</FobPrivateDir>
+    <FobPrivateDir Condition="'$(FobPrivateDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\FOB-private</FobPrivateDir>
+    <FobTwinsDir>$([System.IO.Path]::GetFullPath('$(FobPrivateDir)\atas-twins'))</FobTwinsDir>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(FobNoPrivate)' != 'true' and Exists('$(FobTwinsDir)')">
+    <Compile Include="$(FobTwinsDir)\*.cs" Link="Private\%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>
