@@ -7,7 +7,10 @@ namespace TradingBot.Backtesting.PropFirm;
 // ein später eintreffendes Signal ändert nie eine frühere Entscheidung. Konto-Veto und Gap-Überschreitung prüft die Kontoengine.
 
 /// <summary>Regeln der Tagessteuerung. DayR = R_Tag je Tag (USD, 1 Kontrakt, vor dem Tag bekannt; null = D9 an dem Tag inaktiv).</summary>
-public sealed record LtControlRules(int MaxEntriesPerDay, decimal? DayLossR, IReadOnlyDictionary<string, decimal?> DayR, bool Veto, decimal CostPerContract);
+/// V3 (docs/LUCID_V3_FREEZE.md): ProfitStopR = Gewinnstopp (Tagesnetto ≥ Faktor × R_Tag × Kontrakte, nur realisiert) ab ProfitStopMinTrades
+/// abgeschlossenen Trades; SupplementOnlyBeforeV1 = Ergänzung nur ohne vorherigen V1-Einstieg (21-Tage-Studie: an).
+public sealed record LtControlRules(int MaxEntriesPerDay, decimal? DayLossR, IReadOnlyDictionary<string, decimal?> DayR, bool Veto, decimal CostPerContract,
+    decimal? ProfitStopR = null, int ProfitStopMinTrades = 0, bool SupplementOnlyBeforeV1 = true);
 
 public sealed class LtDayControl
 {
@@ -18,16 +21,19 @@ public sealed class LtDayControl
 
     public LtDayControl(LtControlRules rules) => Rules = rules;
 
-    public void NewDay(string day) { if (day != _day) { _day = day; _entries = 0; _v1 = false; } }
+    public void NewDay(string day) { if (day != _day) { _day = day; _entries = 0; _v1 = false; _busy = DateTimeOffset.MinValue; } }
 
-    /// <summary>Sperrgrund für einen Kandidaten oder null (Reihenfolge fest: Position offen, max. Einstiege, D9, Ergänzung nach V1).</summary>
+    /// <summary>Sperrgrund für einen Kandidaten oder null (Reihenfolge fest: Position offen, max. Einstiege, D9, Gewinnstopp, Ergänzung nach V1).</summary>
     public (string Code, string Reason)? Block(LtTrade t, decimal dayNet, int qty)
     {
         if (t.EntryUtc < _busy) return ("POSITION_OPEN", $"Position offen bis {_busy.UtcDateTime:HH:mm} UTC – Signal verfällt (nicht nachgeholt)");
         if (_entries >= Rules.MaxEntriesPerDay) return ("MAX_ENTRIES", $"max. {Rules.MaxEntriesPerDay} Einstiege je Kontotag erreicht");
         if (Rules.DayLossR is { } lr && _day is not null && Rules.DayR.GetValueOrDefault(_day) is { } r && dayNet <= -lr * r * qty)
             return ("D9_STOP", $"D9: Tagesnetto {dayNet.ToString("N2", De)} ≤ −{lr.ToString("0.#", De)}R ({(-lr * r * qty).ToString("N2", De)}) – Schluss für heute");
-        if (t.Kind != "V1" && _v1) return ("SUPPLEMENT_AFTER_V1", "Ergänzung nur, solange heute kein V1-Einstieg ausgeführt wurde");
+        if (Rules.ProfitStopR is { } pr && _entries >= Rules.ProfitStopMinTrades && _day is not null && Rules.DayR.GetValueOrDefault(_day) is { } rp && dayNet >= pr * rp * qty)
+            return ("PROFIT_STOP", $"Gewinnstopp: Tagesnetto {dayNet.ToString("N2", De)} ≥ +{pr.ToString("0.##", De)}R ({(pr * rp * qty).ToString("N2", De)})"
+                + (Rules.ProfitStopMinTrades > 0 ? $" nach {_entries} Trades" : "") + " – Schluss für heute");
+        if (Rules.SupplementOnlyBeforeV1 && t.Kind != "V1" && _v1) return ("SUPPLEMENT_AFTER_V1", "Ergänzung nur, solange heute kein V1-Einstieg ausgeführt wurde");
         return null;
     }
 

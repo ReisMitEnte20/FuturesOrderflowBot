@@ -3,12 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { traderApi, type TrRunSummary } from "@/lib/traderApi";
 import { l21Api, type L21RunSummary } from "@/lib/l21Api";
+import { lv3Api, type V3RunSummary } from "@/lib/lv3Api";
 
 export const TRADER_STRATEGY = { id: "lucidflex-trader", label: "LucidFlex Intelligent Trader V1 – Evaluation/Funded (NY POC V1)" };
 const lbl = "mb-0.5 block text-[11px] text-[var(--fg-faint)]";
 const box = "flex h-8 items-center rounded-md border border-[var(--line)] bg-[var(--bg-2)] px-2";
 
-export function LucidTraderStart({ strategySelect, onOpen, onOpen21 }: { strategySelect: React.ReactNode; onOpen: (runId: string) => void; onOpen21?: (runId: string) => void }) {
+export function LucidTraderStart({ strategySelect, onOpen, onOpen21, onOpenV3 }: { strategySelect: React.ReactNode; onOpen: (runId: string) => void; onOpen21?: (runId: string) => void;
+  onOpenV3?: (runId: string) => void }) {
   const [runs, setRuns] = useState<TrRunSummary[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -16,6 +18,13 @@ export function LucidTraderStart({ strategySelect, onOpen, onOpen21 }: { strateg
   useEffect(() => { const ac = new AbortController(); traderApi.runs(ac.signal).then(setRuns).catch(() => setRuns([])); return () => ac.abort(); }, []);
   const [runs21, setRuns21] = useState<L21RunSummary[] | null>(null);
   useEffect(() => { const ac = new AbortController(); l21Api.runs(ac.signal).then(setRuns21).catch(() => setRuns21([])); return () => ac.abort(); }, []);
+  const [runsV3, setRunsV3] = useState<V3RunSummary[] | null>(null);
+  useEffect(() => { const ac = new AbortController(); lv3Api.runs(ac.signal).then(setRunsV3).catch(() => setRunsV3([])); return () => ac.abort(); }, []);
+  const startV3 = async () => {
+    if (lock.current || !onOpenV3) return;
+    lock.current = true; setBusy(true); setErr(null);
+    try { onOpenV3((await lv3Api.start()).runId); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); lock.current = false; }
+  };
   const start21 = async () => {
     if (lock.current || !onOpen21) return;
     lock.current = true; setBusy(true); setErr(null);
@@ -54,6 +63,17 @@ export function LucidTraderStart({ strategySelect, onOpen, onOpen21 }: { strateg
               <button onClick={start21} disabled={busy} data-testid="l21-run" className="h-9 flex-1 rounded-md border border-[var(--line-2)] text-[13px] text-[var(--fg)] disabled:opacity-50">21-Tage-Lauf starten</button>
               {runs21?.[0] && <button onClick={() => onOpen21(runs21[0].runId)} data-testid="l21-open-last" className="h-9 flex-1 rounded-md border border-[var(--cyan)] text-[13px] text-[var(--cyan)]">
                 21-Tage-Ergebnis öffnen · {runs21[0].verdict}</button>}
+            </div>
+          </div>
+        )}
+        {onOpenV3 && (
+          <div className="space-y-2 border-t border-[var(--line)] pt-2.5" data-testid="v3-start-box">
+            <p className="text-[12px] text-[var(--fg)]"><b>Adaptive Trader V3</b> · Tagessteuerung D0–D5 (Gewinnstopp statt Pauschallimit) × V1 / +OIP / +OIP Δ, Konten 3–60 Tage,
+              Robustheit. Regeln vorab in docs/LUCID_V3_FREEZE.md.</p>
+            <div className="flex gap-2">
+              <button onClick={startV3} disabled={busy} data-testid="v3-run" className="h-9 flex-1 rounded-md border border-[var(--line-2)] text-[13px] text-[var(--fg)] disabled:opacity-50">V3-Lauf starten</button>
+              {runsV3?.[0] && <button onClick={() => onOpenV3(runsV3[0].runId)} data-testid="v3-open-last" className="h-9 flex-1 rounded-md border border-[var(--cyan)] text-[13px] text-[var(--cyan)]">
+                V3-Ergebnis öffnen · {runsV3[0].robust === 0 ? "keine robuste Verbesserung" : `${runsV3[0].robust} robust`}</button>}
             </div>
           </div>
         )}

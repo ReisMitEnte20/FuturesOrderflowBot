@@ -132,18 +132,24 @@ function AccountCol({ run, model, start, st, onState }: { run: L21Run; model: st
   useEffect(() => { const ac = new AbortController(); setAcc(null);
     l21Api.account(run.runId, { model, start, qty: st.qty, slip: st.slip, h: st.h }, ac.signal).then(setAcc).catch(() => undefined); return () => ac.abort(); }, [run.runId, model, start, st.qty, st.slip, st.h]);
   const label = run.models.find((m) => m.key === model)?.label ?? model;
+  return <AccountPanel acc={acc} profile={run.profile} id={model} prefix="l21" color={MODEL_COLOR[model]} label={label} start={start} h={st.h} day={st.day} onDay={(d) => onState({ day: d })} />;
+}
+
+/** Konto als Kalender (Start bis Tag h), Tagesangaben, Kurve mit Verlustgrenzen – gemeinsam für 21 Tage und V3. */
+export function AccountPanel({ acc, profile, id, prefix, color, label, start, h, day, onDay }: { acc: L21Account | null; profile: L21Run["profile"]; id: string; prefix: string;
+  color?: string; label: string; start: string; h: number; day: string | null; onDay: (d: string) => void }) {
   const days = (acc?.result.days ?? []) as unknown as TrDay[];
-  const opt = useMemo(() => (acc ? equityOption(run.profile, days, days.length, null) : null), [acc]); // eslint-disable-line react-hooks/exhaustive-deps
-  const cells = calendar21(start, st.h);
+  const opt = useMemo(() => (acc ? equityOption(profile, days, days.length, null) : null), [acc]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cells = calendar21(start, h);
   const weeks = Math.max(...cells.map((c) => c.week)) + 1;
-  const sel = st.day && cells.some((c) => c.day === st.day) ? st.day : null;
+  const sel = day && cells.some((c) => c.day === day) ? day : null;
   const info = acc && sel ? dayInfo(acc, sel) : null;
   return (
-    <Card title={<span><b style={{ color: MODEL_COLOR[model] }}>{model}</b> {label}</span>} testid={`l21-acc-${model}`}
+    <Card title={<span><b style={{ color }}>{id}</b> {label}</span>} testid={`${prefix}-acc-${id}`}
       right={acc && <span className="text-[12px]">Evaluation: <b className={acc.result.evalStatus === "bestanden" ? "text-[var(--key)]" : acc.result.evalStatus === "verloren" ? "text-[var(--red)]" : "text-[var(--fg)]"}>
         {acc.result.evalStatus === "unvollständig" ? "offen" : acc.result.evalStatus}</b>{acc.result.passDay ? ` am ${dm(acc.result.passDay)}` : ""}</span>}>
       {!acc ? <p className="text-[12px] text-[var(--fg-dim)]">Lade Konto …</p> : <>
-        <div className="grid grid-cols-7 gap-1 text-[11px]" role="grid" aria-label="Drei Wochen ab Start">
+        <div className="grid grid-cols-7 gap-1 text-[11px]" role="grid" aria-label={`Kalender ab Start bis Tag ${h}`}>
           {["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((d) => <div key={d} className="text-center text-[var(--fg-faint)]">{d}</div>)}
           {Array.from({ length: weeks * 7 }, (_, i) => {
             const c = cells.find((x) => x.week * 7 + x.dow === i);
@@ -152,10 +158,12 @@ function AccountCol({ run, model, start, st, onState }: { run: L21Run; model: st
             const tone = d.dayPnl == null ? "border-[var(--line)] text-[var(--fg-faint)]" : !d.traded ? "border-[var(--line-2)] text-[var(--fg-dim)]"
               : d.dayPnl > 0 ? "border-[var(--key)] text-[var(--key)]" : "border-[var(--red)] text-[var(--red)]";
             const sup = acc.result.taken.some((t) => t.day === c.day && t.kind !== "V1");
+            const blocked = (acc.result.events ?? []).some((e) => e.day === c.day && e.kind === "Übersprungen");
             return (
-              <button key={i} onClick={() => onState({ day: c.day })} data-testid={`l21-cal-${model}-${c.day}`} aria-pressed={sel === c.day}
+              <button key={i} onClick={() => onDay(c.day)} data-testid={`${prefix}-cal-${id}-${c.day}`} aria-pressed={sel === c.day}
                 className={cn("flex h-12 flex-col items-start rounded border px-1 py-0.5 text-left", tone, sel === c.day && "ring-1 ring-[var(--cyan)]")}>
-                <span className="text-[10px] text-[var(--fg-dim)]">{dm(c.day)}{sup && <span className="ml-0.5 text-[var(--cyan)]" title="Ergänzungstrade">◆</span>}</span>
+                <span className="text-[10px] text-[var(--fg-dim)]">{dm(c.day)}{sup && <span className="ml-0.5 text-[var(--cyan)]" title="Ergänzungstrade">◆</span>}
+                  {blocked && <span className="ml-0.5 text-[var(--gold)]" title="Signal gesperrt">■</span>}</span>
                 <span className="mono text-[11px] font-semibold">{d.dayPnl == null ? "–" : d.traded ? `${d.dayPnl > 0 ? "+" : ""}${Math.round(d.dayPnl)}` : "0"}</span>
                 {d.status === "EVALUATION_PASSED" && <span className="text-[9px] text-[var(--key)]">bestanden</span>}
               </button>
@@ -163,7 +171,7 @@ function AccountCol({ run, model, start, st, onState }: { run: L21Run; model: st
           })}
         </div>
         {info && (
-          <dl className="mt-2 grid grid-cols-[130px_minmax(0,1fr)] gap-x-2 gap-y-0.5 rounded border border-[var(--line)] bg-[var(--bg-2)] p-2 text-[12px]" data-testid={`l21-day-${model}`}>
+          <dl className="mt-2 grid grid-cols-[130px_minmax(0,1fr)] gap-x-2 gap-y-0.5 rounded border border-[var(--line)] bg-[var(--bg-2)] p-2 text-[12px]" data-testid={`${prefix}-day-${id}`}>
             <dt className="text-[var(--fg-dim)]">Tag</dt><dd className="mono">{info.day}{info.status ? ` · ${info.status}` : " · kein Handelstag / keine Session"}</dd>
             <dt className="text-[var(--fg-dim)]">Tages-PnL</dt><dd className="mono">{info.dayPnl == null ? "–" : sgn(info.dayPnl)}</dd>
             <dt className="text-[var(--fg-dim)]">Rest bis Bestehen</dt><dd className="mono">{info.remaining == null ? "–" : money(info.remaining)}</dd>
@@ -172,7 +180,7 @@ function AccountCol({ run, model, start, st, onState }: { run: L21Run; model: st
             <dt className="text-[var(--fg-dim)]">Sperrgrund</dt><dd className="text-[var(--gold)]">{info.block ?? "–"}</dd>
           </dl>
         )}
-        {opt && <Chart option={opt as echarts.EChartsOption} height={240} label={`Kontoverlauf ${model}`} testid={`l21-curve-${model}`} />}
+        {opt && <Chart option={opt as echarts.EChartsOption} height={240} label={`Kontoverlauf ${id}`} testid={`${prefix}-curve-${id}`} />}
         <p className="text-[11px] text-[var(--fg-dim)]">{acc.result.taken.filter((t) => t.phase === "Evaluation").length} Einstiege ({acc.result.taken.filter((t) => t.kind !== "V1").length} Ergänzung) · Veto {acc.result.vetoes} ·
           Gap-Überschreitung {acc.result.gapOverruns} · Stichtag {acc.cutoff}</p>
       </>}
@@ -267,7 +275,7 @@ function ReplayTab({ run, st, onState }: { run: L21Run; st: L21State; onState: O
     </div>
   );
 }
-function State({ k, v }: { k: string; v: string }) {
+export function State({ k, v }: { k: string; v: string }) {
   return <div className="rounded border border-[var(--line)] bg-[var(--bg-2)] px-2 py-1"><div className="text-[10px] text-[var(--fg-dim)]">{k}</div><div className="mono text-[var(--fg)]">{v}</div></div>;
 }
 
@@ -277,7 +285,7 @@ const HIDDEN = ["-", "-", "-", "-"];
 const tip = { backgroundColor: C.panel, borderColor: C.line2, textStyle: { color: C.fg, fontSize: 11 } };
 const ax = { color: C.axis, fontSize: 10, hideOverlap: true };
 /** 1m-Kerzen, VWAP, Delta (eigenes Raster), Range/Signal/Fill/Stop/Ziel – nur bis zum Schluss der aktuellen Kerze. */
-function oneMinOption(r: L21Replay, step: number, withDelta: boolean): echarts.EChartsOption {
+export function oneMinOption(r: L21Replay, step: number, withDelta: boolean): echarts.EChartsOption {
   const v = replayAt(r, step, withDelta);
   const n = v.bars.length;
   const x = r.bars.map((b) => hm(b.t));
@@ -316,7 +324,7 @@ function oneMinOption(r: L21Replay, step: number, withDelta: boolean): echarts.E
     ],
   };
 }
-function fiveMinOption(r: L21Replay, step: number): echarts.EChartsOption {
+export function fiveMinOption(r: L21Replay, step: number): echarts.EChartsOption {
   const now = replayAt(r, step).now ?? "";
   const known = r.fives.map((f) => f.close <= now);
   return {

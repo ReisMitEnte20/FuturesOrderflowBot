@@ -1,0 +1,37 @@
+{
+  "id": "lucidflex-v3",
+  "note": "LucidFlex Adaptive Trader V3 (docs/LUCID_V3_FREEZE.md). Varianten, Startlisten, Gründe und Tests vor dem ersten Lauf festgelegt. Nur Simulation.",
+  "feePerSideUsd": 0.50,
+  "contracts": [3, 1],
+  "slipTicks": [1, 2, 3],
+  "horizons": [3, 7, 14, 21, 30, 45, 60],
+  "mainHorizon": 21,
+  "monthHorizon": 30,
+  "dayRLookback": 50,
+  "dayRMinSignals": 10,
+  "variants": [
+    { "key": "D0", "label": "V1 original", "maxEntries": null, "dayLossR": null, "profitStopR": null, "profitStopMinTrades": 0, "supplementOnlyBeforeV1": false },
+    { "key": "D1", "label": "D9 (Tagesverlust ≤ −2R)", "maxEntries": null, "dayLossR": 2, "profitStopR": null, "profitStopMinTrades": 0, "supplementOnlyBeforeV1": false },
+    { "key": "D2", "label": "max. 2 Trades pauschal", "maxEntries": 2, "dayLossR": null, "profitStopR": null, "profitStopMinTrades": 0, "supplementOnlyBeforeV1": false },
+    { "key": "D3", "label": "≥ 2 Trades und ≥ +2R", "maxEntries": null, "dayLossR": null, "profitStopR": 2, "profitStopMinTrades": 2, "supplementOnlyBeforeV1": false },
+    { "key": "D4", "label": "≥ 2 Trades und ≥ +1,5R", "maxEntries": null, "dayLossR": null, "profitStopR": 1.5, "profitStopMinTrades": 2, "supplementOnlyBeforeV1": false },
+    { "key": "D5", "label": "≥ +2R (ohne Tradezahl)", "maxEntries": null, "dayLossR": null, "profitStopR": 2, "profitStopMinTrades": 0, "supplementOnlyBeforeV1": false },
+    { "key": "ALT", "label": "bisherige Steuerung (max. 2 + D9)", "maxEntries": 2, "dayLossR": 2, "profitStopR": null, "profitStopMinTrades": 0, "supplementOnlyBeforeV1": true }
+  ],
+  "combos": [
+    { "key": "A", "label": "NY POC V1", "kinds": ["V1"] },
+    { "key": "B", "label": "V1 + Opening Impulse ohne Delta", "kinds": ["V1", "OIP-P"] },
+    { "key": "C", "label": "V1 + Opening Impulse mit Delta", "kinds": ["V1", "OIP-D"] }
+  ],
+  "monteCarlo": { "paths": 10000, "blockDays": 5, "seed": 20261207 },
+  "bootstrap": { "resamples": 10000, "blockDays": 5, "seed": 20261208, "alpha": 0.05 },
+  "robust": { "maxDdFactor": 1.25 },
+  "dataGaps": [
+    { "day": "2026-02-20", "session": "NewYork" },
+    { "day": "2026-03-19", "session": "NewYork" },
+    { "day": "2026-11-19", "session": "NewYork" },
+    { "day": "2026-11-20", "session": "NewYork" },
+    { "day": "2026-11-23", "session": "NewYork" },
+    { "day": "2026-11-24", "session": "NewYork" }
+  ]
+}

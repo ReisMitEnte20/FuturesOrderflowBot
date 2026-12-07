@@ -516,14 +516,20 @@ public sealed partial class OrderflowV2Service
     public object? L21Replay(string id, string day, string session)
     {
         var run = GetL21(id);
-        if (run is null || session is not ("London" or "NewYork")) return null;
+        if (run is null) return null;
+        return ReplayCore(run.TickSize, day, session, new[] { Path.Combine(L21Dir, id, "input.M3.1.json"), Path.Combine(L21Dir, id, "input.M4.1.json") });
+    }
+
+    /// <summary>Gemeinsamer Replay-Aufbau (21 Tage, V3): Session-Daten plus Kandidaten aus den gespeicherten Eingabedateien.</summary>
+    private object? ReplayCore(decimal tick, string day, string session, IEnumerable<string> inputFiles)
+    {
+        if (session is not ("London" or "NewYork")) return null;
         var all = Sessions("MNQ");
         var s = all.FirstOrDefault(x => DayOf(x) == day && x.W.Key == session);
         if (s is null) return null;
-        var (r, _) = DetectOip(s, run.TickSize);
-        var p = Path.Combine(L21Dir, id, "input.M3.1.json"); var p4 = Path.Combine(L21Dir, id, "input.M4.1.json");
+        var (r, _) = DetectOip(s, tick);
         var cands = new List<LtTrade>();
-        foreach (var f in new[] { p, p4 })
+        foreach (var f in inputFiles)
             if (File.Exists(f)) cands.AddRange(JsonSerializer.Deserialize<L21Input>(File.ReadAllText(f), Json)!.By.GetValueOrDefault(day) ?? new());
         cands = cands.Where(t => t.Session == session).GroupBy(t => t.Id).Select(g => g.First()).OrderBy(t => t.EntryUtc).ToList();
         var b = s.Bars;
@@ -538,7 +544,7 @@ public sealed partial class OrderflowV2Service
         object? Sig(OipSignal? x) => x is null ? null : new { x.Long, decidedAt = Iso(x.DecidedAt), x.RefPrice, x.Stop };
         return new
         {
-            day, session, startUtc = Iso(s.W.StartUtc), endUtc = Iso(s.W.EndUtc), closeOutUtc = Iso(s.W.CloseOutUtc), tick = run.TickSize,
+            day, session, startUtc = Iso(s.W.StartUtc), endUtc = Iso(s.W.EndUtc), closeOutUtc = Iso(s.W.CloseOutUtc), tick,
             rangeHigh = r.RangeHigh, rangeLow = r.RangeLow, rangeKnownAt = r.RangeKnownAt is { } rk ? Iso(rk) : null,
             activation = T(r.ActivationBar), activationClose = r.ActivationClose is { } ac ? Iso(ac) : null, r.Long, pullback = T(r.PullbackBar), confirm = T(r.ConfirmBar),
             price = Sig(r.Price), priceBlock = r.PriceBlock, delta = Sig(r.Delta), deltaBlock = r.DeltaBlock,

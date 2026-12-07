@@ -2,7 +2,40 @@
 
 > Stand: **2026-09-27**. Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
 
-## LucidFlex 50K – 21 Kalendertage, Ergänzung OIP (2026-12-07) — Branch `feature/lucidflex-intelligent-trader` auf `7b30f3f7`, **nicht committet**
+## LucidFlex Adaptive Trader V3 (2026-12-07) — Branch `feature/lucidflex-intelligent-trader`, lokal committet (nicht gepusht)
+
+- **Regeln vor dem Lauf:** [LUCID_V3_FREEZE.md](LUCID_V3_FREEZE.md).
+  - D0–D5: Gewinnstopp nach ≥ 2 Trades und +2R / +1,5R bzw. +2R ohne Tradezahl; ALT = bisherige Steuerung.
+  - Kombinationen A/B/C; R_Tag aus V1-Signalen; nur realisierte Tagesergebnisse.
+  - Gründe je Fenster mit fester Priorität; Monte Carlo im Block-Bootstrap; Holm-Korrektur; Kriterien für „robust“.
+  - Konfiguration `config/propfirms/lucidflex-v3.json`.
+- **Ergebnis:** [LUCID_V3_RESULTS.md](LUCID_V3_RESULTS.md), Lauf `lv3-20261207-043012`.
+  - Prüfungen ✓: A-D0 = 142 / 3.849,50; A-ALT = 111 / 3.340,50.
+  - Das Pauschallimit kostete −594 USD; D9 allein +161 USD.
+  - **Keine robuste Verbesserung:** alle Holm-p = 1,0.
+  - Engpass: zu wenige Signale (180/183 Fenster). Kein Konto verloren.
+  - Bestanden Tag 21: A-D0 2/183, C-D5 9, B-D5 10.
+- **Code:**
+  - `LtDayControl` (Gewinnstopp `PROFIT_STOP`, `SupplementOnlyBeforeV1` schaltbar, Positionsstatus wird je Tag zurückgesetzt);
+  - `LucidTraderEngine` (`LtResult.Skips`);
+  - neu `Backtesting/PropFirm/LucidV3Analytics.cs` (Gründe, Block-Pfade, Bootstrap-p, Holm, MaxDD);
+  - Service `OrderflowV2Service.LucidV3.cs`; L21-Replay nach `ReplayCore` ausgelagert;
+  - API `/api/backtest/ofv2/v3/{run,runs,runs/{id},…/outcomes,…/windows,…/account,…/replay}`.
+- **Dashboard:**
+  - `LucidV3Report.tsx` + `lib/lv3Api.ts`;
+  - `AccountPanel`, Replay-Charts aus `Lucid21Report.tsx` exportiert;
+  - Einstieg: Box im Lucid-Start und Ergebnisliste;
+  - Nav-Keys `lv3,lv3tab,lv3c,lv3v,lv3q,lv3p,lv3w,lv3d,lv3t,lv3r,lv3s,lv3x`.
+- **Tests:**
+  - dotnet 1053/1053 (neu `LucidV3Tests.cs`, 11);
+  - npm 164/164 (neu `lv3.test.mjs`, 5);
+  - `npm run build` grün;
+  - Browser-Klickweg ohne Konsolenfehler, keine Order-Knöpfe; der 21-Tage-Bericht funktioniert weiter.
+- **Offen:**
+  - Commit nur nach Freigabe.
+  - Nächster Schritt laut Daten: mehr unabhängige Signale bzw. neue Daten (Holdout), nicht weitere Tagesregeln.
+
+## LucidFlex 50K – 21 Kalendertage, Ergänzung OIP (2026-12-07) — lokal committet als `a5c5ae28` (nicht gepusht)
 
 - **Regeln vor dem Lauf:** [LUCID_21D_FREEZE.md](LUCID_21D_FREEZE.md) (OIP = erster Pullback nach 5m-Impuls aus der 15-min-Range, mit/ohne Delta;
   Modelle M1–M4; gemeinsame Tagessteuerung max. 2 Einstiege, D9, V1 zuerst, Ergänzung nur ohne V1; Konto-Veto; feste Startfenster).

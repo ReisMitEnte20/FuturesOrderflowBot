@@ -60,6 +60,8 @@ import { TRADER_STRATEGY, LucidTraderStart } from "@/components/results/LucidTra
 import { LT_TABS, LucidTraderReport, type LtState, type LtTab } from "@/components/results/LucidTraderReport";
 import { L21_TABS, Lucid21Report, type L21State, type L21Tab } from "@/components/results/Lucid21Report";
 import { l21Api, type L21RunSummary } from "@/lib/l21Api";
+import { LucidV3Report, V3_TABS, type V3State, type V3Tab } from "@/components/results/LucidV3Report";
+import { lv3Api, type V3RunSummary } from "@/lib/lv3Api";
 import { traderApi, type TrRunSummary } from "@/lib/traderApi";
 import { LF_TABS, LucidFlexReport, type LfState, type LfTab } from "@/components/results/LucidFlexReport";
 import { lucidApi, type LucidRunSummary } from "@/lib/lucidApi";
@@ -150,7 +152,7 @@ export function Backtesting({ defaultView = "backtest" }: { defaultView?: View }
             ? <LucidFlexStart onOpen={(id) => go("results", { lf: id })}
                 strategySelect={<Field label="Strategie"><Select value={LUCID_STRATEGY.id} onChange={(v) => patch({ data: dataOf(v) })} testid="bt-strategy" options={TOP_STRATEGIES} /></Field>} />
             : q.get("data") === "ltr"
-            ? <LucidTraderStart onOpen={(id) => go("results", { lt: id })} onOpen21={(id) => go("results", { l21: id })}
+            ? <LucidTraderStart onOpen={(id) => go("results", { lt: id })} onOpen21={(id) => go("results", { l21: id })} onOpenV3={(id) => go("results", { lv3: id })}
                 strategySelect={<Field label="Strategie"><Select value={TRADER_STRATEGY.id} onChange={(v) => patch({ data: dataOf(v) })} testid="bt-strategy" options={TOP_STRATEGIES} /></Field>} />
             : q.get("data") === "mtf"
             ? <MtfStart initialStrategy={q.get("ms")} onStarted={(id) => go("results", { mrun: id })} onLeave={() => patch({ data: null, ms: null })} />
@@ -305,6 +307,15 @@ function ResultsView({ q, go, patch }: { q: URLSearchParams; go: (v: View, kv?: 
         ...(x.mode ? { ltm: x.mode === "OpenSure" ? null : x.mode } : {}), ...(x.start !== undefined ? { ltd: x.start } : {}), ...(x.payout ? { ltp: x.payout === "P0" ? null : x.payout } : {}),
         ...(x.step !== undefined ? { lte: x.step == null ? null : String(x.step) } : {}), ...(x.x !== undefined ? { ltx: x.x || null } : {}) })} />;
   }
+  const lv3 = q.get("lv3");
+  if (lv3 && /^lv3-[0-9-]+$/.test(lv3)) {
+    return <LucidV3Report key={lv3} runId={lv3} state={lv3Params(q)} onBack={back}
+      onState={(x) => patch({ ...(x.tab ? { lv3tab: x.tab === "konto" ? null : x.tab } : {}), ...(x.combo ? { lv3c: x.combo === "A" ? null : x.combo } : {}),
+        ...(x.variant ? { lv3v: x.variant === "D0" ? null : x.variant } : {}), ...(x.qty != null ? { lv3q: x.qty === 3 ? null : String(x.qty) } : {}),
+        ...(x.slip != null ? { lv3p: x.slip === 1 ? null : String(x.slip) } : {}), ...(x.wh != null ? { lv3w: x.wh === 21 ? null : String(x.wh) } : {}),
+        ...(x.start !== undefined ? { lv3d: x.start } : {}), ...(x.day !== undefined ? { lv3t: x.day } : {}), ...(x.replay !== undefined ? { lv3r: x.replay } : {}),
+        ...(x.step !== undefined ? { lv3s: x.step == null ? null : String(x.step) } : {}), ...(x.nodelta !== undefined ? { lv3x: x.nodelta ? "p" : null } : {}) })} />;
+  }
   const l21 = q.get("l21");
   if (l21 && /^l21-[0-9-]+$/.test(l21)) {
     return <Lucid21Report key={l21} runId={l21} state={l21Params(q)} onBack={back}
@@ -415,13 +426,13 @@ function ResultsView({ q, go, patch }: { q: URLSearchParams; go: (v: View, kv?: 
       onReplay={(t) => { patch({ trade: String(t) }); navigate(replayLink("mrun", mrun, { trade: t })); }} />
   );
   return (
-    <ResultsList onOpen={(r) => (r.kind === "l21" ? go("results", { l21: r.id }) : r.kind === "ltr" ? go("results", { lt: r.id }) : r.kind === "lucid" ? go("results", { lf: r.id }) : r.kind === "dtm" ? go("results", { dtm: r.id }) : r.kind === "ofv2" ? go("results", { v2: r.id }) : r.kind === "spoi" ? go("results", { spoi: r.id }) : r.kind === "scalp" ? go("results", { scalp: r.id }) : r.kind === "nypoc" ? go("results", { nypoc: r.id }) : r.kind === "poi" ? go("results", { poi: r.id }) : r.kind === "ofv" ? go("results", { ofv: r.id }) : r.kind === "session" ? go("results", { srun: r.id }) : r.kind === "mtf" ? go("results", { mrun: r.id }) : r.kind === "search" ? go("results", { search: r.id }) : r.classic ? go("research", { run: r.id }) : go("results", { run: r.id }))}
+    <ResultsList onOpen={(r) => (r.kind === "lv3" ? go("results", { lv3: r.id }) : r.kind === "l21" ? go("results", { l21: r.id }) : r.kind === "ltr" ? go("results", { lt: r.id }) : r.kind === "lucid" ? go("results", { lf: r.id }) : r.kind === "dtm" ? go("results", { dtm: r.id }) : r.kind === "ofv2" ? go("results", { v2: r.id }) : r.kind === "spoi" ? go("results", { spoi: r.id }) : r.kind === "scalp" ? go("results", { scalp: r.id }) : r.kind === "nypoc" ? go("results", { nypoc: r.id }) : r.kind === "poi" ? go("results", { poi: r.id }) : r.kind === "ofv" ? go("results", { ofv: r.id }) : r.kind === "session" ? go("results", { srun: r.id }) : r.kind === "mtf" ? go("results", { mrun: r.id }) : r.kind === "search" ? go("results", { search: r.id }) : r.classic ? go("research", { run: r.id }) : go("results", { run: r.id }))}
       onCompare={(ids) => go("results", { compare: ids.join(",") })} />
   );
 }
 
 interface ResultRow {
-  kind: "report" | "session" | "mtf" | "search" | "ofv" | "poi" | "nypoc" | "scalp" | "spoi" | "ofv2" | "dtm" | "lucid" | "ltr" | "l21"; id: string; created: string; period: string; strategy: string; instrument: string; instrumentNote?: string | null;
+  kind: "report" | "session" | "mtf" | "search" | "ofv" | "poi" | "nypoc" | "scalp" | "spoi" | "ofv2" | "dtm" | "lucid" | "ltr" | "l21" | "lv3"; id: string; created: string; period: string; strategy: string; instrument: string; instrumentNote?: string | null;
   sessions: string; data: string; trades: number | null; net: number | null; netNote?: string; kindNote?: string; status: string; classic: boolean; comparable: boolean; jobId?: string | null; steps?: string;
 }
 
@@ -453,6 +464,8 @@ function ResultsList({ onOpen, onCompare }: { onOpen: (r: ResultRow) => void; on
   useEffect(() => { traderApi.runs().then(setTraders).catch(() => setTraders([])); }, []);
   const [l21s, setL21s] = useState<L21RunSummary[]>([]);
   useEffect(() => { l21Api.runs().then(setL21s).catch(() => setL21s([])); }, []);
+  const [lv3s, setLv3s] = useState<V3RunSummary[]>([]);
+  useEffect(() => { lv3Api.runs().then(setLv3s).catch(() => setLv3s([])); }, []);
   const [sel, setSel] = useState<string[]>([]);
   const [progress, setProgress] = useState<Record<string, number | null>>({});
   const loadSessions = useCallback(() => sessionsApi.runs().then((l) => { setSruns(l); setSErr(null); }).catch((e) => setSErr(String(e?.message ?? e))), []);
@@ -550,8 +563,13 @@ function ResultsList({ onOpen, onCompare }: { onOpen: (r: ResultRow) => void; on
       instrument: "MNQ", sessions: "London + New York", data: `Signale aus V2-Lauf ${x.sourceRun}`, trades: null, net: null,
       kindNote: "Prop-Firm-Simulation", netNote: `Entscheidung: ${x.verdict} · keine Erfolgswahrscheinlichkeit`, status: "Completed", classic: false, comparable: false,
     });
+    for (const x of lv3s) out.push({
+      kind: "lv3", id: x.runId, created: x.createdUtc, period: "feste Startfenster 3–60 Tage", strategy: "LucidFlex Adaptive Trader V3 · Tagessteuerung D0–D5 × V1 / +OIP / +OIP Δ",
+      instrument: "MNQ", sessions: "London + New York", data: `Signale aus V2-Lauf ${x.sourceRun}`, trades: null, net: null,
+      kindNote: "Prop-Firm-Simulation", netNote: `${x.robust === 0 ? "keine robuste Verbesserung" : `${x.robust} robust`} · keine Erfolgswahrscheinlichkeit`, status: "Completed", classic: false, comparable: false,
+    });
     return out.sort((a, b) => b.created.localeCompare(a.created));
-  }, [reports.list, sruns, mruns, searches, ofvs, pois, nypocs, scalps, spois, v2s, dtms, lucids, traders, l21s]);
+  }, [reports.list, sruns, mruns, searches, ofvs, pois, nypocs, scalps, spois, v2s, dtms, lucids, traders, l21s, lv3s]);
 
   const offline = (!!reports.err && isOffline(reports.err)) && (!sErr || isOffline(sErr));
   if (offline) return <ServiceDown detail={reports.err ?? ""} onRetry={() => { reports.load(); loadSessions(); }} />;
@@ -1366,6 +1384,17 @@ function dtmParams(q: URLSearchParams): DtmState {
     config: c && /^[a-z0-9-]{2,40}$/.test(c) ? c : "s1-ny-poc",
     rule: r && /^(D\d{1,2}|ST1)$/.test(r) ? r : "ST1",
     day: d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null,
+  };
+}
+
+/** V3-Zustand aus der URL (ungültige Werte → Standard: Konto, A, D0, 3 MNQ, 1 Tick, 21 Tage). */
+function lv3Params(q: URLSearchParams): V3State {
+  const t = q.get("lv3tab"), c = q.get("lv3c"), v = q.get("lv3v"), qq = q.get("lv3q"), p = q.get("lv3p"), w = q.get("lv3w"), d = q.get("lv3d"), dd = q.get("lv3t"), r = q.get("lv3r"), s = q.get("lv3s");
+  const day = (x: string | null) => (x && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : null);
+  return {
+    tab: (V3_TABS.some((y) => y.key === t) ? t : "konto") as V3Tab, combo: c === "B" || c === "C" ? c : "A", variant: v && /^(D[0-5]|ALT)$/.test(v) ? v : "D0",
+    qty: qq === "1" ? 1 : 3, slip: p === "2" || p === "3" ? Number(p) : 1, wh: w === "30" ? 30 : 21, start: day(d), day: day(dd),
+    replay: r && /^\d{4}-\d{2}-\d{2}\|(London|NewYork)$/.test(r) ? r : null, step: s && /^\d+$/.test(s) ? Number(s) : null, nodelta: q.get("lv3x") === "p",
   };
 }
 

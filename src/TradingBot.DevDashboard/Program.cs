@@ -788,6 +788,23 @@ ofv2.MapGet("/l21/runs/{id}/account", (string id, string model, string start, in
     Ofv2(sp)?.L21Account(id, model, start, qty ?? 3, slip ?? 1, mode ?? "OpenSure", h ?? 21) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Konto nicht gefunden." }));
 ofv2.MapGet("/l21/runs/{id}/replay", (string id, string day, string session, IServiceProvider sp) =>
     Ofv2(sp)?.L21Replay(id, day, session) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Session nicht gefunden." }));
+// LucidFlex Adaptive Trader V3 (docs/LUCID_V3_FREEZE.md): Tagessteuerung D0–D5 × Kombinationen A/B/C, Gründe, Konten, Robustheit. Nur Simulation.
+ofv2.MapPost("/v3/run", async (IServiceProvider sp, CancellationToken ct) =>
+{
+    if (Ofv2(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Simulation nicht verfügbar." });
+    try { var r = await svc.RunV3Async(ct); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or KeyNotFoundException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+ofv2.MapGet("/v3/runs", (IServiceProvider sp) => Results.Ok(Ofv2(sp)?.ListV3() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.V3RunSummary>()));
+ofv2.MapGet("/v3/runs/{id}", (string id, IServiceProvider sp) => Ofv2(sp)?.GetV3(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
+ofv2.MapGet("/v3/runs/{id}/outcomes", (string id, string cfg, int? h, IServiceProvider sp) =>
+    Ofv2(sp)?.V3Outcomes(id, cfg, h ?? 21) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Ergebnisse nicht gefunden." }));
+ofv2.MapGet("/v3/runs/{id}/windows", (string id, string cfg, int? h, IServiceProvider sp) =>
+    Ofv2(sp)?.V3Windows(id, cfg, h ?? 21) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Fenster nicht gefunden." }));
+ofv2.MapGet("/v3/runs/{id}/account", (string id, string cfg, string start, int? qty, int? slip, string? mode, int? h, IServiceProvider sp) =>
+    Ofv2(sp)?.V3Account(id, cfg, start, qty ?? 3, slip ?? 1, mode ?? "OpenSure", h ?? 21) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Konto nicht gefunden." }));
+ofv2.MapGet("/v3/runs/{id}/replay", (string id, string day, string session, IServiceProvider sp) =>
+    Ofv2(sp)?.V3Replay(id, day, session) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Session nicht gefunden." }));
 // Datenbestand der Session-Tage (docs/SESSION_DATA_INVENTORY.md) – Zusammenfassung für „X von 448 Sessions auswertbar“.
 app.MapGet("/api/backtest/data-inventory", () =>
 {
