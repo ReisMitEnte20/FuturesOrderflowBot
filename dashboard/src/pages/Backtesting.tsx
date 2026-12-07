@@ -55,6 +55,9 @@ import { OFV2_STRATEGY, OrderflowV2Start } from "@/components/results/OrderflowV
 import { ofv2Api, type OfV2AccountKey, type OfV2RunSummary } from "@/lib/ofv2Api";
 import { DailyMgmtReport, DTM_TABS, type DtmState, type DtmTab } from "@/components/results/DailyMgmtReport";
 import { DTM_STRATEGY, DailyMgmtStart } from "@/components/results/DailyMgmtStart";
+import { LUCID_STRATEGY, LucidFlexStart } from "@/components/results/LucidFlexStart";
+import { LF_TABS, LucidFlexReport, type LfState, type LfTab } from "@/components/results/LucidFlexReport";
+import { lucidApi, type LucidRunSummary } from "@/lib/lucidApi";
 import { dtmApi, type DtmRunSummary } from "@/lib/dtmApi";
 import { SP_EXITS, SP_STRATEGIES, smartPoiApi, type SpAccountKey, type SpExitId, type SpRunSummary } from "@/lib/smartPoiApi";
 import { SCALP_PLANS, scalpApi, type ScalpAccountKey, type ScalpPlanId, type ScalpRunSummary } from "@/lib/scalpApi";
@@ -138,9 +141,12 @@ export function Backtesting({ defaultView = "backtest" }: { defaultView?: View }
             : q.get("data") === "dtm"
             ? <DailyMgmtStart onOpen={(id) => go("results", { dtm: id })}
                 strategySelect={<Field label="Strategie"><Select value={DTM_STRATEGY.id} onChange={(v) => patch({ data: dataOf(v) })} testid="bt-strategy" options={TOP_STRATEGIES} /></Field>} />
+            : q.get("data") === "lucid"
+            ? <LucidFlexStart onOpen={(id) => go("results", { lf: id })}
+                strategySelect={<Field label="Strategie"><Select value={LUCID_STRATEGY.id} onChange={(v) => patch({ data: dataOf(v) })} testid="bt-strategy" options={TOP_STRATEGIES} /></Field>} />
             : q.get("data") === "mtf"
             ? <MtfStart initialStrategy={q.get("ms")} onStarted={(id) => go("results", { mrun: id })} onLeave={() => patch({ data: null, ms: null })} />
-            : <BacktestView sessions={q.get("data") === "sessions"} onSessions={(on) => patch({ data: on ? "sessions" : null })} onMtf={(id) => patch({ data: "mtf", ms: id ?? null })} onOfv={() => patch({ data: "ofv" })} onNyPoc={() => patch({ data: "nypoc" })} onOfv2={() => patch({ data: "ofv2" })} onDtm={() => patch({ data: "dtm" })} />)}
+            : <BacktestView sessions={q.get("data") === "sessions"} onSessions={(on) => patch({ data: on ? "sessions" : null })} onMtf={(id) => patch({ data: "mtf", ms: id ?? null })} onOfv={() => patch({ data: "ofv" })} onNyPoc={() => patch({ data: "nypoc" })} onOfv2={() => patch({ data: "ofv2" })} onDtm={() => patch({ data: "dtm" })} onLucid={() => patch({ data: "lucid" })} />)}
           {view === "results" && <ResultsView q={q} go={go} patch={patch} />}
           {view === "research" && (
             <div className="space-y-3">
@@ -282,6 +288,14 @@ function ResultsView({ q, go, patch }: { q: URLSearchParams; go: (v: View, kv?: 
   const back = () => go("results");
   const search = q.get("search");
   if (search) return <SearchReportPage key={search} runId={search} onBack={back} />;
+  const lf = q.get("lf");
+  if (lf && /^lucid-[0-9-]+$/.test(lf)) {
+    const st = lfParams(q);
+    return <LucidFlexReport key={lf} runId={lf} state={st} onBack={back}
+      onState={(x) => patch({ ...(x.tab ? { lftab: x.tab === "overview" ? null : x.tab } : {}), ...(x.variant ? { lfv: x.variant === "A" ? null : x.variant } : {}),
+        ...(x.micros ? { lfz: String(x.micros) } : {}), ...(x.slip ? { lfp: x.slip === 1 ? null : String(x.slip) } : {}), ...(x.mode ? { lfm: x.mode === "offen" ? null : x.mode } : {}),
+        ...(x.start !== undefined ? { lfd: x.start } : {}) })} />;
+  }
   const dtm = q.get("dtm");
   if (dtm) {
     const st = dtmParams(q);
@@ -376,13 +390,13 @@ function ResultsView({ q, go, patch }: { q: URLSearchParams; go: (v: View, kv?: 
       onReplay={(t) => { patch({ trade: String(t) }); navigate(replayLink("mrun", mrun, { trade: t })); }} />
   );
   return (
-    <ResultsList onOpen={(r) => (r.kind === "dtm" ? go("results", { dtm: r.id }) : r.kind === "ofv2" ? go("results", { v2: r.id }) : r.kind === "spoi" ? go("results", { spoi: r.id }) : r.kind === "scalp" ? go("results", { scalp: r.id }) : r.kind === "nypoc" ? go("results", { nypoc: r.id }) : r.kind === "poi" ? go("results", { poi: r.id }) : r.kind === "ofv" ? go("results", { ofv: r.id }) : r.kind === "session" ? go("results", { srun: r.id }) : r.kind === "mtf" ? go("results", { mrun: r.id }) : r.kind === "search" ? go("results", { search: r.id }) : r.classic ? go("research", { run: r.id }) : go("results", { run: r.id }))}
+    <ResultsList onOpen={(r) => (r.kind === "lucid" ? go("results", { lf: r.id }) : r.kind === "dtm" ? go("results", { dtm: r.id }) : r.kind === "ofv2" ? go("results", { v2: r.id }) : r.kind === "spoi" ? go("results", { spoi: r.id }) : r.kind === "scalp" ? go("results", { scalp: r.id }) : r.kind === "nypoc" ? go("results", { nypoc: r.id }) : r.kind === "poi" ? go("results", { poi: r.id }) : r.kind === "ofv" ? go("results", { ofv: r.id }) : r.kind === "session" ? go("results", { srun: r.id }) : r.kind === "mtf" ? go("results", { mrun: r.id }) : r.kind === "search" ? go("results", { search: r.id }) : r.classic ? go("research", { run: r.id }) : go("results", { run: r.id }))}
       onCompare={(ids) => go("results", { compare: ids.join(",") })} />
   );
 }
 
 interface ResultRow {
-  kind: "report" | "session" | "mtf" | "search" | "ofv" | "poi" | "nypoc" | "scalp" | "spoi" | "ofv2" | "dtm"; id: string; created: string; period: string; strategy: string; instrument: string; instrumentNote?: string | null;
+  kind: "report" | "session" | "mtf" | "search" | "ofv" | "poi" | "nypoc" | "scalp" | "spoi" | "ofv2" | "dtm" | "lucid"; id: string; created: string; period: string; strategy: string; instrument: string; instrumentNote?: string | null;
   sessions: string; data: string; trades: number | null; net: number | null; netNote?: string; kindNote?: string; status: string; classic: boolean; comparable: boolean; jobId?: string | null; steps?: string;
 }
 
@@ -408,6 +422,8 @@ function ResultsList({ onOpen, onCompare }: { onOpen: (r: ResultRow) => void; on
   useEffect(() => { ofv2Api.runs().then(setV2s).catch(() => setV2s([])); }, []);
   const [dtms, setDtms] = useState<DtmRunSummary[]>([]);
   useEffect(() => { dtmApi.runs().then(setDtms).catch(() => setDtms([])); }, []);
+  const [lucids, setLucids] = useState<LucidRunSummary[]>([]);
+  useEffect(() => { lucidApi.runs().then(setLucids).catch(() => setLucids([])); }, []);
   const [sel, setSel] = useState<string[]>([]);
   const [progress, setProgress] = useState<Record<string, number | null>>({});
   const loadSessions = useCallback(() => sessionsApi.runs().then((l) => { setSruns(l); setSErr(null); }).catch((e) => setSErr(String(e?.message ?? e))), []);
@@ -490,8 +506,13 @@ function ResultsList({ onOpen, onCompare }: { onOpen: (r: ResultRow) => void; on
       instrument: "MNQ", sessions: "London + New York", data: `Signale aus V2-Lauf ${x.sourceRun}`, trades: null, net: x.v1St1Net,
       kindNote: "Regelvergleich", netNote: `NY POC V1 mit ST1 (ohne: ${Math.round(x.v1Net)} USD) · ${x.improves}/${x.comparisons} verbessern`, status: "Completed", classic: false, comparable: false,
     });
+    for (const x of lucids) out.push({
+      kind: "lucid", id: x.runId, created: x.createdUtc, period: "231 Startdaten", strategy: "LucidFlex 50K – Challenge-/Funded-Simulation · NY POC V1 (A) und V1 + −2R (B) · 1–5 MNQ",
+      instrument: "MNQ", sessions: "New York", data: `Trades aus V2-Lauf ${x.sourceRun}`, trades: null, net: null,
+      kindNote: "Prop-Firm-Simulation", netNote: `${x.simulations.toLocaleString("de-DE")} Konten · A 1 MNQ ${x.passedA1}/${x.startsA1} bestanden · keine Erfolgswahrscheinlichkeit`, status: "Completed", classic: false, comparable: false,
+    });
     return out.sort((a, b) => b.created.localeCompare(a.created));
-  }, [reports.list, sruns, mruns, searches, ofvs, pois, nypocs, scalps, spois, v2s, dtms]);
+  }, [reports.list, sruns, mruns, searches, ofvs, pois, nypocs, scalps, spois, v2s, dtms, lucids]);
 
   const offline = (!!reports.err && isOffline(reports.err)) && (!sErr || isOffline(sErr));
   if (offline) return <ServiceDown detail={reports.err ?? ""} onRetry={() => { reports.load(); loadSessions(); }} />;
@@ -695,7 +716,7 @@ function toRequest(f: Form): BacktestingStartRequest {
 /** Einstellungen des London+New-York-Laufs (bestehende Tick-Engine, DeltaFlow) – nur was dieser Lauf tatsächlich unterstützt. */
 interface SessionForm { from: string; to: string; tpb: number; thr: number; bal: number; mdl: string; closeOut: number; fees: boolean; }
 
-function BacktestView({ sessions, onSessions, onMtf, onOfv, onNyPoc, onOfv2, onDtm }: { sessions: boolean; onSessions: (on: boolean) => void; onMtf: (id?: string) => void; onOfv: () => void; onNyPoc: () => void; onOfv2: () => void; onDtm: () => void }) {
+function BacktestView({ sessions, onSessions, onMtf, onOfv, onNyPoc, onOfv2, onDtm, onLucid }: { sessions: boolean; onSessions: (on: boolean) => void; onMtf: (id?: string) => void; onOfv: () => void; onNyPoc: () => void; onOfv2: () => void; onDtm: () => void; onLucid: () => void }) {
   const navigate = useNavigate();
   const [strategies, setStrategies] = useState<StrategyDef[]>([]);
   const [sources, setSources] = useState<DataSourceDef[]>([]);
@@ -788,6 +809,7 @@ function BacktestView({ sessions, onSessions, onMtf, onOfv, onNyPoc, onOfv2, onD
     if (id === NYPOC_STRATEGY.id) { onNyPoc(); return; }
     if (id === OFV2_STRATEGY.id) { onOfv2(); return; }
     if (id === DTM_STRATEGY.id) { onDtm(); return; }
+    if (id === LUCID_STRATEGY.id) { onLucid(); return; }
     if (MTF_STRATEGIES.some((s) => s.id === id)) { onMtf(id); return; }
     const s = strategies.find((x) => x.id === id);
     setForm((f) => ({ ...f, strategy: id, params: Object.fromEntries((s?.params ?? []).map((p) => [p.key, p.default])) }));
@@ -849,7 +871,7 @@ function BacktestView({ sessions, onSessions, onMtf, onOfv, onNyPoc, onOfv2, onD
       )}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
         <section aria-label="Neuer Backtest" className="self-start rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 space-y-2.5">
-          <Field label="Strategie"><Select value={form.strategy} onChange={chooseStrategy} options={[{ value: OFV2_STRATEGY.id, label: OFV2_STRATEGY.label }, { value: DTM_STRATEGY.id, label: DTM_STRATEGY.label }, { value: NYPOC_STRATEGY.id, label: NYPOC_STRATEGY.label }, { value: OFV_STRATEGY.id, label: OFV_STRATEGY.label }, ...strategies.map((s) => ({ value: s.id, label: s.name })), ...MTF_STRATEGIES.map((s) => ({ value: s.id, label: s.label }))]} testid="bt-strategy" /></Field>
+          <Field label="Strategie"><Select value={form.strategy} onChange={chooseStrategy} options={[{ value: OFV2_STRATEGY.id, label: OFV2_STRATEGY.label }, { value: DTM_STRATEGY.id, label: DTM_STRATEGY.label }, { value: LUCID_STRATEGY.id, label: LUCID_STRATEGY.label }, { value: NYPOC_STRATEGY.id, label: NYPOC_STRATEGY.label }, { value: OFV_STRATEGY.id, label: OFV_STRATEGY.label }, ...strategies.map((s) => ({ value: s.id, label: s.name })), ...MTF_STRATEGIES.map((s) => ({ value: s.id, label: s.label }))]} testid="bt-strategy" /></Field>
           <Field label="Daten"><Select value={sessionMode ? SESSIONS_SOURCE : form.dataSourceId} onChange={chooseSource} options={sourceOptions} testid="bt-data" /></Field>
 
           {sessionMode ? (
@@ -1307,9 +1329,22 @@ function dtmParams(q: URLSearchParams): DtmState {
   };
 }
 
+/** LucidFlex-Zustand aus der URL (ungültige Werte → Standard; Größe/Slippage werden im Bericht gegen den Lauf geprüft). */
+function lfParams(q: URLSearchParams): LfState {
+  const t = q.get("lftab"), v = q.get("lfv"), z = q.get("lfz"), sl = q.get("lfp"), m = q.get("lfm"), d = q.get("lfd");
+  return {
+    tab: (LF_TABS.some((x) => x.key === t) ? t : "overview") as LfTab,
+    variant: v === "B" ? "B" : "A",
+    micros: z && /^[1-9]$/.test(z) ? Number(z) : 3,
+    slip: sl && /^[1-9]$/.test(sl) ? Number(sl) : 1,
+    mode: m === "realisiert" ? "realisiert" : "offen",
+    start: d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null,
+  };
+}
+
 /** Strategieauswahl der Sonderformulare (eigener Startweg je Strategie). */
 const TOP_STRATEGIES = [
   { value: OFV2_STRATEGY.id, label: OFV2_STRATEGY.label }, { value: NYPOC_STRATEGY.id, label: NYPOC_STRATEGY.label },
-  { value: OFV_STRATEGY.id, label: OFV_STRATEGY.label }, { value: DTM_STRATEGY.id, label: DTM_STRATEGY.label }, { value: "", label: "Andere Strategie …" },
+  { value: OFV_STRATEGY.id, label: OFV_STRATEGY.label }, { value: DTM_STRATEGY.id, label: DTM_STRATEGY.label }, { value: LUCID_STRATEGY.id, label: LUCID_STRATEGY.label }, { value: "", label: "Andere Strategie …" },
 ];
-const dataOf = (v: string) => (v === DTM_STRATEGY.id ? "dtm" : v === OFV2_STRATEGY.id ? "ofv2" : v === NYPOC_STRATEGY.id ? "nypoc" : v === OFV_STRATEGY.id ? "ofv" : null);
+const dataOf = (v: string) => (v === LUCID_STRATEGY.id ? "lucid" : v === DTM_STRATEGY.id ? "dtm" : v === OFV2_STRATEGY.id ? "ofv2" : v === NYPOC_STRATEGY.id ? "nypoc" : v === OFV_STRATEGY.id ? "ofv" : null);

@@ -2,6 +2,31 @@
 
 > Stand: **2026-09-27**. Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
 
+## LucidFlex 50K – Challenge-/Funded-Simulation (2026-12-07) — gleicher Branch `feature/daily-trade-management`, **nicht committet** (Freigabe ausstehend)
+
+- **Regeln mit Quellen, Lücken, Annahmen:** [LUCIDFLEX_50K_RULES.md](LUCIDFLEX_50K_RULES.md) · **Ergebnis + 10 Antworten:** [LUCIDFLEX_50K_RESULTS.md](LUCIDFLEX_50K_RESULTS.md).
+- **Code:**
+  - Profil `config/propfirms/lucidflex-50k.json`.
+  - Simulator `Backtesting/PropFirm/LucidFlexSimulator.cs`: EOD-Trailing, Lock 50.100, DLL soft, MLL hard, Consistency 40 %, 3 Tage, Funded-Auszahlungen/Scaling, max. 5 Auszahlungen; Modi „offen“ (MAE) und „realisiert“.
+  - Service `OrderflowV2Service.Lucid.cs`; API `/api/backtest/ofv2/lucid/{run,runs,runs/{id},…/sims,…/account}`.
+  - Dashboard: `lib/lucidApi.ts`, `results/LucidFlex{Report,Charts,Start}.tsx` (Überblick · Startdaten-Raster · Konto mit Tagesregler, Kacheln und Equity-Kurve · Regeln). Nav-Keys `lf,lftab,lfv,lfz,lfp,lfm,lfd`.
+  - Tests: `LucidFlexTests.cs` (7), `dashboard/tests/lucid.test.mjs` (7).
+- **Lauf `lucid-20261207-000539`:** 13.860 Konten, Kontrolle A · 1 Tick = 142 / 3.880,74.
+  - Ergebnisse A 1–5 MNQ (1 Tick): bestanden 128 / 162 / 184 / 151 | 206 / 119 | 170 („offen | realisiert“).
+  - Verlorene Evaluationen gibt es nur ab 4 MNQ, fast alle nur durch offene Verluste (unsicher).
+  - Consistency bremst ab 3 MNQ.
+  - Bei 1 MNQ gibt es keine Auszahlung.
+  - Das Funded-Überleben reagiert stark und sprunghaft auf Slippage.
+  - Die Startdaten überlappen; die Zahlen sind **keine Erfolgswahrscheinlichkeit**.
+- **Offene Regelfragen (Lucid-Doku):** DLL-Betrag (1.200 = Nutzerkonfiguration), offene Verluste gegen DLL/MLL, DLL-Reset, Handelstag-Definition, 50 % „Gewinn“ vs. „Kontostand“, 5 vs. 6 Auszahlungen, 4:45 vs. 3:45 PM.
+- **Stand:**
+  - `dotnet build` 0 Fehler; `dotnet test` 1019/1019; öffentlich 1014 + 4 übersprungen.
+  - `npm test` 146/146, `tsc -b` ok, `npm run build` ok.
+  - Headless-Klickweg (Liste → Überblick → Startdaten → Konto → Kurvenklick → Regeln → Formular) ohne Konsolenfehler; keine Order-Buttons.
+- **Nächster Schritt:**
+  - Commit nach Freigabe.
+  - Klären (Lucid-Support), ob DLL/MLL offene Verluste intraday prüfen. Das entscheidet bei 4–5 MNQ über 0 oder 55–89 verlorene Evaluationen.
+
 ## Tagesmanagement & SELECTIVE TRADER V1 (2026-12-07) — Branch `feature/daily-trade-management` (von `d30e3aa3`), **nicht committet** (Freigabe ausstehend)
 
 - **Regeln vor dem Lauf:** [DAILY_TRADE_MANAGEMENT_RULES.md](DAILY_TRADE_MANAGEMENT_RULES.md) · **Ergebnis + 9 Antworten:** [DAILY_TRADE_MANAGEMENT_RESULTS.md](DAILY_TRADE_MANAGEMENT_RESULTS.md).

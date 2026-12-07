@@ -747,6 +747,19 @@ ofv2.MapGet("/daily/runs/{id}/trades", (string id, string config, string rule, I
     Ofv2(sp)?.DailyTrades(id, config, rule) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Trades nicht gefunden." }));
 ofv2.MapGet("/daily/runs/{id}/day", async (string id, string config, string rule, string day, IServiceProvider sp, CancellationToken ct) =>
     Ofv2(sp) is { } svc && await svc.DailyDay(id, config, rule, day, ct) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Tag nicht gefunden." }));
+// LucidFlex 50K (docs/LUCIDFLEX_50K_RULES.md) – historische Challenge-/Funded-Simulation auf NY POC V1. Keine Orders, keine Verbindung zu einem Konto.
+ofv2.MapPost("/lucid/run", async (TradingBot.DevDashboard.Services.Research.LucidRequest req, IServiceProvider sp, CancellationToken ct) =>
+{
+    if (Ofv2(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Lucid-Simulation nicht verfügbar." });
+    try { var r = await svc.RunLucidAsync(req, ct); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+ofv2.MapGet("/lucid/runs", (IServiceProvider sp) => Results.Ok(Ofv2(sp)?.ListLucid() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.LucidRunSummary>()));
+ofv2.MapGet("/lucid/runs/{id}", (string id, IServiceProvider sp) => Ofv2(sp)?.GetLucid(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
+ofv2.MapGet("/lucid/runs/{id}/sims", (string id, string variant, int micros, int slip, string mode, IServiceProvider sp) =>
+    Ofv2(sp)?.LucidSims(id, variant, micros, slip, mode) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Simulationen nicht gefunden." }));
+ofv2.MapGet("/lucid/runs/{id}/account", (string id, string variant, int micros, int slip, string mode, string start, IServiceProvider sp) =>
+    Ofv2(sp)?.LucidAccount(id, variant, micros, slip, mode, start) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Konto nicht gefunden." }));
 // Datenbestand der Session-Tage (docs/SESSION_DATA_INVENTORY.md) – Zusammenfassung für „X von 448 Sessions auswertbar“.
 app.MapGet("/api/backtest/data-inventory", () =>
 {

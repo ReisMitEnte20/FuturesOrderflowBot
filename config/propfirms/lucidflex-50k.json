@@ -1,0 +1,27 @@
+{
+  "id": "lucidflex-50k",
+  "name": "Lucid Trading – LucidFlex 50K",
+  "source": "https://support.lucidtrading.com/en/collections/16914631-lucidflex (geprüft 2026-12-07, siehe docs/LUCIDFLEX_50K_RULES.md)",
+  "note": "Regeln aus der offiziellen Dokumentation; dailyLossLimit = vom Nutzer aktivierte Konfiguration (Betrag in den Artikeln nicht genannt). Nur Simulation.",
+  "startBalance": 50000,
+  "profitTarget": 3000,
+  "maxLossLimit": 2000,
+  "lockedMllOffset": 100,
+  "dailyLossLimit": 1200,
+  "dailyLossInFunded": true,
+  "consistencyPct": 0.40,
+  "minTradingDays": 3,
+  "maxMicrosEval": 40,
+  "profitSplit": 0.90,
+  "qualifyingDays": 5,
+  "minDayProfit": 150,
+  "minPayout": 500,
+  "maxPayoutPct": 0.50,
+  "maxPayout": 2000,
+  "maxPayouts": 5,
+  "scaling": [
+    { "fromProfit": -1000000, "maxMicros": 20 },
+    { "fromProfit": 1000, "maxMicros": 30 },
+    { "fromProfit": 2000, "maxMicros": 40 }
+  ]
+}
