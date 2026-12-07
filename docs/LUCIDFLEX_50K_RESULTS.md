@@ -1,5 +1,8 @@
 # LucidFlex 50K – Ergebnisse der historischen Challenge-Simulation
 
+
+> **Nachtrag 2026-12-07 (Intelligent Trader V1):** Diese Zahlen sind 20/20 reproduziert. Die „unsicheren“ 55 Verluste bei A · 4 MNQ sind 2 Ereignisse (13.05. #6115, 15.07. #8988) mit **sicher** erlittenem offenen Verlust bei < 130 USD Puffer – keine Kerzenartefakte. B überstand sie, weil D9 vorher Verlusttrades ausließ. Details und neue Szenarien: [LUCIDFLEX_INTELLIGENT_TRADER.md](LUCIDFLEX_INTELLIGENT_TRADER.md).
+
 Lauf `lucid-20261207-000539` (2026-12-07). Strategie: NY POC V1 aus dem V2-Standardlauf `ofv2-20261206-201634`. 231 Handelstage, 02.01.2026 – 24.11.2026.
 Je Variante × Größe × Slippage × Modus gibt es 231 Startdaten mit je einem neuen 50K-Konto: 2 × 5 × 3 × 2 × 231 = **13.860 simulierte Konten**.
 Kontrolle: A · 1 Tick = 142 Trades / 3.880,74 USD (= Benchmark V1). Gebühren: 0,39 USD/Seite (Beispielwert aus `config/fees`).

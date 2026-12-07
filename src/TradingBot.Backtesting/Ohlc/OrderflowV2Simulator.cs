@@ -17,7 +17,11 @@ public sealed record V2SimSession(IReadOnlyList<Candle> Bars, DateTimeOffset Clo
 public sealed record V2StopChange(DateTimeOffset At, DateTimeOffset EffectiveFrom, decimal From, decimal To, string Text);
 public sealed record V2SimTrade(int EntryId, string Strategy, bool Long, int Qty, DateTimeOffset EntryUtc, decimal Entry, decimal InitialStop, decimal? Target,
     DateTimeOffset ExitUtc, decimal Exit, string ExitReason, bool Ambiguous, decimal Gross, decimal Fees, decimal Net, decimal RPoints, decimal MfePoints, decimal MaePoints,
-    int Bars, decimal FinalStop, IReadOnlyList<V2StopChange> StopChanges, IReadOnlyList<int?> MinutesToR, decimal PlannedRisk);
+    int Bars, decimal FinalStop, IReadOnlyList<V2StopChange> StopChanges, IReadOnlyList<int?> MinutesToR, decimal PlannedRisk,
+    decimal OpenLossSurePoints = 0m, decimal OpenLossMaxPoints = 0m);
+// MaePoints = Kerzen-MAE inkl. Ausstiegskerze (Analysewert, NICHT als offener Verlust verwendbar: der Teil der Stop-Kerze jenseits des Stops lag nach dem Ausstieg).
+// OpenLossSurePoints = sicher erlittener offener Verlust (Kerzen vollständig in der Position; bei Stop der realisierte Ausstieg).
+// OpenLossMaxPoints = höchstens möglicher offener Verlust (zusätzlich das Extrem der Ausstiegskerze, wenn die Reihenfolge Ziel/Extrem in der Kerze unbekannt ist).
 public sealed record V2SimSkip(int EntryId, string Reason);
 
 /// <summary>
@@ -145,7 +149,7 @@ public sealed class OrderflowV2Simulator
             else target = Rt(e.Long ? fill + 2m * r : fill - 2m * r);
         }
         int maxBars = exit switch { V2Exit.T5 => 5, V2Exit.T10 => 10, V2Exit.T15 => 15, V2Exit.T30 or V2Exit.R2T30 => 30, _ => int.MaxValue };
-        decimal initial = stop, mfe = 0m, mae = 0m;
+        decimal initial = stop, mfe = 0m, mae = 0m, sure = 0m, maxOpen = 0m;
         decimal? next = null;
         bool armed = false;
         var toR = new int?[RLevels.Length];
@@ -158,12 +162,18 @@ public sealed class OrderflowV2Simulator
             int held = k - k0 + 1;
             mfe = Math.Max(mfe, e.Long ? b.High - fill : fill - b.Low);
             mae = Math.Max(mae, e.Long ? fill - b.Low : b.High - fill);
+            decimal adv = Math.Max(0m, e.Long ? fill - b.Low : b.High - fill);
             for (int q = 0; q < RLevels.Length; q++) if (toR[q] is null && mfe >= RLevels[q] * r) toR[q] = held;
             if (x.Hit)
             {
+                // Ausstieg innerhalb der Kerze: Stop → realisierter Ausstieg ist der offene Verlust; Ziel → Extrem der Kerze nur möglicherweise vor dem Ziel.
+                decimal exitAdv = Math.Max(0m, e.Long ? fill - x.Price : x.Price - fill);
+                if (x.Reason == OhlcExitReason.StopLoss) { sure = Math.Max(sure, exitAdv); maxOpen = Math.Max(maxOpen, Math.Max(sure, exitAdv)); }
+                else maxOpen = Math.Max(maxOpen, Math.Max(sure, adv));
                 string reason = x.Reason == OhlcExitReason.StopLoss && stop != initial ? "TrailingStop" : x.Reason.ToString();
                 return Done(x.Price, x.Time(b), reason, x.Ambiguous, held);
             }
+            sure = Math.Max(sure, adv); maxOpen = Math.Max(maxOpen, sure);   // Kerze vollständig in der Position
             if (b.CloseTime >= closeOut) return Done(e.Long ? b.Close - _slip : b.Close + _slip, b.CloseTime, "SessionClose", false, held);
             if (held >= maxBars) return Done(e.Long ? b.Close - _slip : b.Close + _slip, b.CloseTime, "TimeExit", false, held);
             if (exit != V2Exit.Trail || k + 1 >= bars.Count) continue;
@@ -188,7 +198,7 @@ public sealed class OrderflowV2Simulator
         {
             decimal gross = (px - fill) * (e.Long ? 1m : -1m) * _pv * qty, fees = 2m * _fee * qty;
             return new V2SimTrade(e.Id, e.Strategy, e.Long, qty, b0.OpenTime, fill, initial, target, at, px, reason, amb, gross, fees, gross - fees, r, mfe, mae, held, stop,
-                changes, toR, Math.Round((r * _pv + CostBufferPerContract) * qty, 2));
+                changes, toR, Math.Round((r * _pv + CostBufferPerContract) * qty, 2), sure, Math.Max(maxOpen, sure));
         }
     }
 }

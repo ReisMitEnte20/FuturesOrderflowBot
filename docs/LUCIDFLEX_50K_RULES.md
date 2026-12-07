@@ -54,6 +54,8 @@ Die Seiten wurden über einen zusammenfassenden Abruf gelesen. Zitate sind nahez
 |---|---|---|
 | DLL-Betrag 50K | in den Artikeln nicht genannt | **1.200 = deine aktivierte Konfiguration** (nicht aus der Doku) |
 | Offene Verluste gegen DLL/MLL | nicht dokumentiert („closing balance“ nur für das Trailing) | **zwei Modi**: „offen“ (größter offener Verlust MAE je Trade, konservativ) und „realisiert“ (nur geschlossene Trades). Die Spanne ist die Unsicherheit |
+| Korrektur 2026-12-07 | Die alte MAE enthielt das Extrem der Ausstiegskerze auch jenseits des Stops (69/142 Trades) | Intelligent Trader rechnet „offen (sicher)“ / „offen (höchstens)“ getrennt; die Altlauf-Verluste waren trotzdem alle sicher ([LUCIDFLEX_INTELLIGENT_TRADER.md](LUCIDFLEX_INTELLIGENT_TRADER.md)) |
+| Automatisierung / Microscalping / HFT | erlaubt (Bots, Copier) · Microscalping: > 50 % des Gewinns aus Trades ≤ 5 s · HFT verboten (ohne Schwelle) | V1 nicht betroffen (Haltedauer ≥ 1 min im Kerzenraster, ≈ 0,6 Trades/Tag) |
 | DLL-Reset-Zeit / Zeitzone | nicht dokumentiert | DLL je simuliertem Handelstag |
 | Handelstag-Definition | nicht dokumentiert | Tag mit ≥ 1 Trade zählt als Handelstag; Tage ohne Signal zählen nicht für die 3 Mindesttage |
 | DLL im Funded | Ein/Aus wie in der Evaluation, Betrag nicht genannt | in Funded ebenfalls 1.200 angewendet |

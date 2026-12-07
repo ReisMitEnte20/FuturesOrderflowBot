@@ -10,6 +10,7 @@
 //   ?view=replay&v2=<id>&v2s=<signal>[&v2c=<config>][&dtm=<id>&dr=<regel>]   (Replay mit Tagesmanagement-Panel)
 //   ?view=results&dtm=<id>[&dtab=…][&dc=<config>][&dr=<regel>][&dday=YYYY-MM-DD]   (Tagesmanagement)
 //   ?view=results&lf=<id>[&lftab=…][&lfv=A|B][&lfz=<MNQ>][&lfp=<Tick>][&lfm=offen|realisiert][&lfd=YYYY-MM-DD]   (LucidFlex 50K)
+//   ?view=results&lt=<id>[&lttab=…][&lts=<Szenario>][&ltm=OpenSure|OpenMax|Realized][&ltd=YYYY-MM-DD][&ltp=P0..P3][&lte=<Schritt>][&ltx=single|rebuy]   (LucidFlex Intelligent Trader)
 //   ?view=research[&run=<id>]
 
 export type MainView = "backtest" | "results" | "replay";
@@ -29,11 +30,13 @@ const KEEP: Record<View, string[]> = {
   results: ["run", "srun", "mrun", "search", "compare", "trade", "cmp", "cand", "ofv", "var", "osess", "grp", "cid",
     "poi", "pvar", "pplan", "pmode", "psess", "psetup", "ppoi", "rid", "ids", "idsl", "nypoc", "ntab", "scalp", "stab", "svar", "splan", "sacc",
     "spoi", "sptab", "sps", "spv", "spx", "spacc", "spk", "spc",
-    "v2", "v2tab", "v2c", "v2acc", "v2k", "v2s", "dtm", "dtab", "dc", "dr", "dday", "lf", "lftab", "lfv", "lfz", "lfp", "lfm", "lfd"],
+    "v2", "v2tab", "v2c", "v2acc", "v2k", "v2s", "dtm", "dtab", "dc", "dr", "dday", "lf", "lftab", "lfv", "lfz", "lfp", "lfm", "lfd",
+    "lt", "lttab", "lts", "ltm", "ltd", "ltp", "lte", "ltx"],
   replay: ["day", "sess", "chart", "srun", "run", "mrun", "trade", "parity", "pt", "startc", "scat", "sct", "setup", "sid", "sat", "back", "ofv", "var", "cid", "osess", "grp", "tv",
     "poi", "rid", "plan", "pvar", "pplan", "pmode", "psess", "psetup", "ppoi", "ids", "idsl", "nypoc", "ntab", "scalp", "stab", "svar", "splan", "sacc",
     "spoi", "sptab", "sps", "spv", "spx", "spacc", "spk", "spc",
-    "v2", "v2tab", "v2c", "v2acc", "v2k", "v2s", "dtm", "dtab", "dc", "dr", "dday", "lf", "lftab", "lfv", "lfz", "lfp", "lfm", "lfd"],
+    "v2", "v2tab", "v2c", "v2acc", "v2k", "v2s", "dtm", "dtab", "dc", "dr", "dday", "lf", "lftab", "lfv", "lfz", "lfp", "lfm", "lfd",
+    "lt", "lttab", "lts", "ltm", "ltd", "ltp", "lte", "ltx"],
   research: ["run"],
 };
 

@@ -1,0 +1,66 @@
+// Startseite „LucidFlex Intelligent Trader V1“ (docs/LUCIDFLEX_INTELLIGENT_TRADER.md): vorab festgelegte Szenarien (Risiko R0–R4, Consistency C0–C4,
+// Auszahlung P0–P3) auf unveränderten NY-POC-V1-Signalen. Ein Start rechnet Audit, Szenarien, Stress und Monte Carlo. Nur Simulation.
+import { useEffect, useRef, useState } from "react";
+import { traderApi, type TrRunSummary } from "@/lib/traderApi";
+
+export const TRADER_STRATEGY = { id: "lucidflex-trader", label: "LucidFlex Intelligent Trader V1 – Evaluation/Funded (NY POC V1)" };
+const lbl = "mb-0.5 block text-[11px] text-[var(--fg-faint)]";
+const box = "flex h-8 items-center rounded-md border border-[var(--line)] bg-[var(--bg-2)] px-2";
+
+export function LucidTraderStart({ strategySelect, onOpen }: { strategySelect: React.ReactNode; onOpen: (runId: string) => void }) {
+  const [runs, setRuns] = useState<TrRunSummary[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const lock = useRef(false);
+  useEffect(() => { const ac = new AbortController(); traderApi.runs(ac.signal).then(setRuns).catch(() => setRuns([])); return () => ac.abort(); }, []);
+  const start = async () => {
+    if (lock.current) return;
+    lock.current = true; setBusy(true); setErr(null);
+    try { onOpen((await traderApi.start()).runId); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); lock.current = false; }
+  };
+  const last = runs?.[0] ?? null;
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]" data-testid="lt-start">
+      <section aria-label="Neue Simulation" className="space-y-2.5 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3">
+        {strategySelect}
+        <div className="grid grid-cols-2 gap-2 text-[12px]">
+          <div><span className={lbl}>Szenarien (vorab festgelegt)</span><div className={box}>config/propfirms/lucidflex-intelligent-trader.json</div></div>
+          <div><span className={lbl}>Signale</span><div className={box}>NY POC V1 unverändert · A / B (D9) / S (ST1)</div></div>
+          <div><span className={lbl}>Risiko · Consistency · Auszahlung</span><div className={box}>R0–R4 · C0–C4 · P0–P3</div></div>
+          <div><span className={lbl}>Offene Verluste</span><div className={box}>sicher · höchstens · nur realisiert</div></div>
+        </div>
+        <p className="text-[11px] text-[var(--fg-dim)]">Jedes historische Startdatum bekommt ein neues 50K-Konto (Evaluation → Funded → Auszahlungen). Zusätzlich: Reproduktion des alten Laufs, Audit,
+          ein durchgehendes Konto, Stresstests und 10.000 Monte-Carlo-Pfade je Methode.</p>
+        {err && <p className="text-[12px] text-[var(--red)]" role="alert">{err}</p>}
+        <div className="space-y-2 border-t border-[var(--line)] pt-2.5">
+          <button onClick={start} disabled={busy} data-testid="bt-start" className="h-10 w-full rounded-md bg-grad-brand text-sm font-semibold text-[var(--bg)] disabled:opacity-50">
+            {busy ? "Simuliert …" : "Simulation starten"}</button>
+          {last && <button onClick={() => onOpen(last.runId)} data-testid="lt-open-last" className="h-9 w-full rounded-md border border-[var(--cyan)] text-[13px] text-[var(--cyan)]">
+            Letztes Ergebnis öffnen · {last.scenarios} Szenarien · {last.simulations.toLocaleString("de-DE")} Konten</button>}
+        </div>
+      </section>
+      <section className="space-y-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 text-[12px]" data-testid="lt-rules-box">
+        <h3 className="text-[14px] font-semibold text-[var(--fg)]">Evaluation Mode · Funded Mode</h3>
+        <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-[var(--fg)]">
+          <dt className="text-[var(--fg-dim)]">Gleiche Signale</dt><dd>beide Modi nutzen dieselbe Signal-Engine; nur Risiko-/Tagesregeln unterscheiden sich</dd>
+          <dt className="text-[var(--fg-dim)]">Bestehen</dt><dd>nach jedem Trade geprüft · danach keine neuen Trades · Ziel ohne Consistency ist kein Bestehen</dd>
+          <dt className="text-[var(--fg-dim)]">14 Tage</dt><dd>nur Bewertungsziel – kein Erzwingen, kein Nachjagen, keine Größenerhöhung</dd>
+          <dt className="text-[var(--fg-dim)]">Größe</dt><dd>kein Martingale, kein Nachkaufen, keine automatische Maximalgröße; Trade entfällt, wenn 1 Kontrakt das Budget übersteigt</dd>
+          <dt className="text-[var(--fg-dim)]">Unklar</dt><dd className="text-[var(--gold)]">offene Verluste gegen DLL/MLL, DLL-Reset, Handelstag – als getrennte Szenarien gerechnet</dd>
+        </dl>
+        {runs && runs.length > 0 && (
+          <div className="border-t border-[var(--line)] pt-2">
+            <span className={lbl}>Gespeicherte Läufe</span>
+            {runs.slice(0, 5).map((r) => (
+              <button key={r.runId} onClick={() => onOpen(r.runId)} className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left hover:bg-[var(--panel-3)]">
+                <span className="mono text-[var(--fg-dim)]">{r.createdUtc.slice(0, 16).replace("T", " ")}</span>
+                <span>{r.simulations.toLocaleString("de-DE")} Konten</span>
+                <span className="ml-auto text-[var(--fg-dim)]">{r.mcPaths.toLocaleString("de-DE")} MC-Pfade</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

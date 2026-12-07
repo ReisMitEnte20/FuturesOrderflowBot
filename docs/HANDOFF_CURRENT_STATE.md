@@ -2,6 +2,44 @@
 
 > Stand: **2026-09-27**. Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
 
+## LucidFlex Intelligent Trader V1 (2026-12-07) — Branch `feature/lucidflex-intelligent-trader` (von `aa80ea8e`), lokal committet, **nicht gepusht**
+
+- **Git vorher:**
+  - DTM `9e35764e` und LucidFlex `aa80ea8e` lokal committet; `main` per Fast-Forward auf `aa80ea8e`.
+  - Tag `checkpoint/lucidflex-simulator-v1`.
+  - Backup `A:\Projects\FOB-backups\2026-12-07-pre-lucidflex-commits`.
+  - Nichts gepusht.
+- **Doku:**
+  - [LUCIDFLEX_INTELLIGENT_TRADER.md](LUCIDFLEX_INTELLIGENT_TRADER.md): Bausteine, Audit, Regeln neu geprüft, Ergebnisse, 13 Antworten, Tabellen.
+  - Szenarien vorab in `config/propfirms/lucidflex-intelligent-trader.json`.
+- **Code:**
+  - `Backtesting/PropFirm/LucidTraderEngine.cs`:
+    - Evaluation/Funded mit Statusmodell und Ereignisprotokoll;
+    - Bestehen nach jedem Trade;
+    - offene Verluste sicher/höchstens/realisiert;
+    - Consistency C0–C4, Risiko R0–R4, Auszahlung P0–P3.
+  - `OrderflowV2Simulator.cs`: neue Felder `OpenLossSurePoints/OpenLossMaxPoints` (Trades unverändert).
+  - Service `OrderflowV2Service.LucidTrader.cs`; API `/api/backtest/ofv2/trader/{run,runs,runs/{id},…/sims,…/account}`.
+  - Dashboard `LucidTrader{Report,Charts,Start}.tsx` + `lib/traderApi.ts`:
+    - Tabs Konto · Zeit bis Bestehen · Auszahlungen · Risiko · Konto-Replay · Audit · Verzögerung · Vergleich · Regeln;
+    - Nav-Keys `lt,lttab,lts,ltm,ltd,ltp,lte,ltx`.
+  - Tests: `LucidTraderTests.cs` (11), `dashboard/tests/trader.test.mjs` (8).
+- **Lauf `ltr-20261207-010658` (15,5 s):**
+  - Reproduktion des Altlaufs 20/20; Engine-Parität 0 Abweichungen.
+  - 55 Verluste A · 4 MNQ = 2 Ereignisse (#6115 am 13.05., #8988 am 15.07.) mit **sicherem** offenen Verlust bei < 130 USD Puffer. B überlebt durch D9-Auslassungen davor.
+  - Alte MAE enthielt den Teil der Ausstiegskerze hinter dem Stop: korrigiert.
+  - ≤ 14 Kalendertage praktisch nie (max. 9 / 223 Starts).
+- **Stand:**
+  - `dotnet build` 0 Warnungen/Fehler; `dotnet test` 1030/1030; öffentlich 1025 + 4 übersprungen.
+  - `npm test` 154/154, `tsc -b` ok, `npm run build` ok.
+  - Headless-Klickweg durch alle Tabs inkl. Replay (Sprünge, Play, Chart-Replay-Link) ohne Konsolenfehler, keine Order-Buttons.
+- **Offen / nächster Schritt:**
+  - Lucid-Support: zählen offene Verluste intraday gegen DLL/MLL?
+  - Echte Kommissionen und Kaufpreise in config eintragen.
+  - Out-of-Sample-Zeitraum.
+  - Verspätete Einstiege sind nicht simuliert.
+  - Kein Push ohne Freigabe.
+
 ## LucidFlex 50K – Challenge-/Funded-Simulation (2026-12-07) — gleicher Branch `feature/daily-trade-management`, **nicht committet** (Freigabe ausstehend)
 
 - **Regeln mit Quellen, Lücken, Annahmen:** [LUCIDFLEX_50K_RULES.md](LUCIDFLEX_50K_RULES.md) · **Ergebnis + 10 Antworten:** [LUCIDFLEX_50K_RESULTS.md](LUCIDFLEX_50K_RESULTS.md).

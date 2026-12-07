@@ -73,10 +73,10 @@ function Frame({ onBack, children }: { onBack: () => void; children: React.React
     </div>
   );
 }
-function Chip({ children, tone: t, title }: { children: React.ReactNode; tone?: "gold"; title?: string }) {
+export function Chip({ children, tone: t, title }: { children: React.ReactNode; tone?: "gold"; title?: string }) {
   return <span title={title} className={cn("rounded-full border px-2 py-0.5 text-[11px]", t === "gold" ? "border-[var(--gold)] text-[var(--gold)]" : "border-[var(--line-2)] text-[var(--fg-dim)]")}>{children}</span>;
 }
-function Card({ title, right, children, className, testid }: { title?: React.ReactNode; right?: React.ReactNode; children: React.ReactNode; className?: string; testid?: string }) {
+export function Card({ title, right, children, className, testid }: { title?: React.ReactNode; right?: React.ReactNode; children: React.ReactNode; className?: string; testid?: string }) {
   return (
     <section className={cn("rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3", className)} data-testid={testid}>
       {(title || right) && <div className="mb-2 flex flex-wrap items-center gap-2"><h3 className="text-[13px] font-semibold text-[var(--fg)]">{title}</h3>{right && <div className="ml-auto flex flex-wrap items-center gap-2">{right}</div>}</div>}
@@ -84,7 +84,7 @@ function Card({ title, right, children, className, testid }: { title?: React.Rea
     </section>
   );
 }
-function Tile({ label, value, cls, sub, testid }: { label: string; value: React.ReactNode; cls?: string; sub?: React.ReactNode; testid?: string }) {
+export function Tile({ label, value, cls, sub, testid }: { label: string; value: React.ReactNode; cls?: string; sub?: React.ReactNode; testid?: string }) {
   return (
     <div className="rounded-lg border border-[var(--line)] bg-[var(--bg-2)] px-3 py-2" data-testid={testid}>
       <div className="text-[11px] text-[var(--fg-dim)]">{label}</div>
@@ -93,7 +93,7 @@ function Tile({ label, value, cls, sub, testid }: { label: string; value: React.
     </div>
   );
 }
-function Seg<T extends string | number>({ value, onChange, opts, label, testid }: { value: T; onChange: (v: T) => void; opts: { key: T; label: string }[]; label: string; testid?: string }) {
+export function Seg<T extends string | number>({ value, onChange, opts, label, testid }: { value: T; onChange: (v: T) => void; opts: { key: T; label: string }[]; label: string; testid?: string }) {
   return (
     <div className="flex flex-wrap items-center gap-1" role="group" aria-label={label} data-testid={testid}>
       <span className="mr-0.5 text-[11px] text-[var(--fg-faint)]">{label}</span>
@@ -104,7 +104,7 @@ function Seg<T extends string | number>({ value, onChange, opts, label, testid }
     </div>
   );
 }
-function Table({ head, rows, testid, onRow, hi, sticky }: { head: string[]; rows: React.ReactNode[][]; testid?: string; onRow?: (i: number) => void; hi?: number; sticky?: boolean }) {
+export function Table({ head, rows, testid, onRow, hi, sticky }: { head: string[]; rows: React.ReactNode[][]; testid?: string; onRow?: (i: number) => void; hi?: number; sticky?: boolean }) {
   return (
     <div className={cn("overflow-x-auto", sticky && "max-h-[420px] overflow-y-auto")} data-testid={testid}>
       <table className="w-full text-[12px]">

@@ -760,6 +760,19 @@ ofv2.MapGet("/lucid/runs/{id}/sims", (string id, string variant, int micros, int
     Ofv2(sp)?.LucidSims(id, variant, micros, slip, mode) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Simulationen nicht gefunden." }));
 ofv2.MapGet("/lucid/runs/{id}/account", (string id, string variant, int micros, int slip, string mode, string start, IServiceProvider sp) =>
     Ofv2(sp)?.LucidAccount(id, variant, micros, slip, mode, start) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Konto nicht gefunden." }));
+// LucidFlex Intelligent Trader V1 (docs/LUCIDFLEX_INTELLIGENT_TRADER.md) – Audit, Szenarien, Time-to-Pass, Auszahlungen, Stress, Monte Carlo. Nur Simulation.
+ofv2.MapPost("/trader/run", async (IServiceProvider sp, CancellationToken ct) =>
+{
+    if (Ofv2(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Simulation nicht verfügbar." });
+    try { var r = await svc.RunTraderAsync(ct); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or KeyNotFoundException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+ofv2.MapGet("/trader/runs", (IServiceProvider sp) => Results.Ok(Ofv2(sp)?.ListTrader() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.TrRunSummary>()));
+ofv2.MapGet("/trader/runs/{id}", (string id, IServiceProvider sp) => Ofv2(sp)?.GetTrader(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
+ofv2.MapGet("/trader/runs/{id}/sims", (string id, string scenario, string mode, IServiceProvider sp) =>
+    Ofv2(sp)?.TraderSims(id, scenario, mode) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Simulationen nicht gefunden." }));
+ofv2.MapGet("/trader/runs/{id}/account", (string id, string scenario, string mode, string? start, string? payout, bool? single, bool? rebuy, IServiceProvider sp) =>
+    Ofv2(sp)?.TraderAccount(id, scenario, mode, start, payout ?? "P0", single ?? false, rebuy ?? false) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Konto nicht gefunden." }));
 // Datenbestand der Session-Tage (docs/SESSION_DATA_INVENTORY.md) – Zusammenfassung für „X von 448 Sessions auswertbar“.
 app.MapGet("/api/backtest/data-inventory", () =>
 {
