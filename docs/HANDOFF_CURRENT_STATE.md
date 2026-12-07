@@ -2,6 +2,20 @@
 
 > Stand: **2026-09-27**. Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
 
+## Tagesmanagement & SELECTIVE TRADER V1 (2026-12-07) — Branch `feature/daily-trade-management` (von `d30e3aa3`), **nicht committet** (Freigabe ausstehend)
+
+- **Regeln vor dem Lauf:** [DAILY_TRADE_MANAGEMENT_RULES.md](DAILY_TRADE_MANAGEMENT_RULES.md) · **Ergebnis + 9 Antworten:** [DAILY_TRADE_MANAGEMENT_RESULTS.md](DAILY_TRADE_MANAGEMENT_RESULTS.md).
+- **Code:**
+  - Engine: `Backtesting/Ohlc/DailyTradeManagement.cs` (ALLOW/WAIT/REDUCED_RISK/STOP_SESSION/STOP_DAY mit Grund; Tagesstopp bis zum nächsten Handelstag; Presets D0–D10 + ST1).
+  - `OrderflowV2Simulator.RunSequential(…, dtm)` – ohne Engine unverändert (Test). `MarketRegimeV2.cs` (Zerlegung „unklar“, V2-Zustände, nur aus früheren Kerzen).
+  - Service: `OrderflowV2Service.Daily.cs`; API `/api/backtest/ofv2/daily/{run,runs,runs/{id},…/trades,…/day}`.
+  - Dashboard: `lib/dtmApi.ts`, `results/DailyMgmt{Report,Charts,Start}.tsx`, Replay-Panel in `OrderflowV2Replay.tsx` (Status zur Uhr, nicht genommene Einstiege gestrichelt). Nav-Keys `dtm,dtab,dc,dr,dday`.
+  - Tests: `DailyTradeManagementTests.cs` (13), `dashboard/tests/dtm.test.mjs` (5).
+- **Lauf `dtm-20261206-233916`:** D0 = V1 142 / +3 880,74, Signale = V2-Standardlauf. **Kein Vorteil:** 0/77 Regel-Vergleiche signifikant (kleinstes Holm-p 0,246).
+  ST1 auf V1: −7,84 USD, MaxDD −93. ST1 auf Portfolio: −1 662. V1 handelt Ø 0,61/Tag (153 Tage ohne Trade) – Regeln greifen kaum. Kein Merkmal stabil (keine A+-Stufe).
+- **Stand:** `dotnet build` 0 Fehler; `dotnet test` 1012/1012; öffentlich 1007 + 4 übersprungen. Dashboard `npm test` 139/139, `tsc -b` ok, `npm run build` ok. Headless-Klickweg (alle Tabs, Tag mit Uhr, Replay mit Panel, zurück, Formular) ohne Konsolenfehler.
+- **Nächster Schritt:** Commit nach Freigabe. Portfolio-D7/D5 (+3R bzw. ≥ 2 Trades und +2R) nur als vorab festgelegte Hypothese auf neuen Sessions prüfen – nicht auf diesen 448 Sessions weiter optimieren.
+
 ## Smart Orderflow V2 – Adaptive POI Trader (2026-12-06) — Branch `feature/smart-orderflow-v2` (von `main` @ 25d67114), lokal committet, nicht in main
 
 - **Regeln vor dem Lauf:** [SMART_ORDERFLOW_V2_RULES.md](SMART_ORDERFLOW_V2_RULES.md) · **Ergebnis + 10 Antworten:** [SMART_ORDERFLOW_V2_RESULTS.md](SMART_ORDERFLOW_V2_RESULTS.md).

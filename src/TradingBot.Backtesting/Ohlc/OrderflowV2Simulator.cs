@@ -13,7 +13,7 @@ public enum V2Exit { V1, T5, T10, T15, T30, R2T30, Opp, Trail, Free }
 /// <summary>Einstiegswunsch. RBounds: R &lt; 1 oder &gt; 25 Punkte → kein Trade (S2–S4; S1/V1 ohne Grenzen). Gap = Datenlücke am Signal.</summary>
 public sealed record V2SimEntry(int Id, bool Long, decimal Stop, decimal? OppTarget, DateTimeOffset DecidedAt, decimal RefPrice, string DayKey, bool RBounds,
     string Strategy, decimal? Atr = null, bool Gap = false);
-public sealed record V2SimSession(IReadOnlyList<Candle> Bars, DateTimeOffset CloseOutUtc, IReadOnlyList<V2SimEntry> Entries);
+public sealed record V2SimSession(IReadOnlyList<Candle> Bars, DateTimeOffset CloseOutUtc, IReadOnlyList<V2SimEntry> Entries, string Key = "");
 public sealed record V2StopChange(DateTimeOffset At, DateTimeOffset EffectiveFrom, decimal From, decimal To, string Text);
 public sealed record V2SimTrade(int EntryId, string Strategy, bool Long, int Qty, DateTimeOffset EntryUtc, decimal Entry, decimal InitialStop, decimal? Target,
     DateTimeOffset ExitUtc, decimal Exit, string ExitReason, bool Ambiguous, decimal Gross, decimal Fees, decimal Net, decimal RPoints, decimal MfePoints, decimal MaePoints,
@@ -61,7 +61,9 @@ public sealed class OrderflowV2Simulator
     private decimal Rt(decimal p) => Math.Round(p / _tick, MidpointRounding.AwayFromZero) * _tick;
 
     /// <summary>Höchstens eine Position über alle Sessions in Zeitfolge; Ausstieg je Einstieg (z. B. je Strategie), Risikomodell optional.</summary>
-    public (List<V2SimTrade> Trades, List<V2SimSkip> Skips) RunSequential(IEnumerable<V2SimSession> sessions, Func<V2SimEntry, V2Exit> exitOf, V2RiskModel? risk = null)
+    /// <param name="dtm">Optional: Tagesmanagement entscheidet vor jedem neuen Einstieg (docs/DAILY_TRADE_MANAGEMENT_RULES.md); ohne Engine unverändert.</param>
+    public (List<V2SimTrade> Trades, List<V2SimSkip> Skips) RunSequential(IEnumerable<V2SimSession> sessions, Func<V2SimEntry, V2Exit> exitOf, V2RiskModel? risk = null,
+        DailyTradeManagementEngine? dtm = null)
     {
         risk ??= new V2RiskModel();
         var trades = new List<V2SimTrade>(); var skips = new List<V2SimSkip>();
@@ -75,7 +77,7 @@ public sealed class OrderflowV2Simulator
             foreach (var e0 in s.Entries.OrderBy(x => x.DecidedAt).ThenBy(x => x.Id))
             {
                 var e = e0;
-                if (e.DecidedAt < busyUntil) { skips.Add(new(e.Id, "Position offen")); continue; }
+                if (e.DecidedAt < busyUntil) { skips.Add(new(e.Id, "Position offen")); dtm?.PositionOpen(e.DayKey, s.Key, e.DecidedAt, e.Id); continue; }
                 if (halted) { skips.Add(new(e.Id, "Gesamt-Drawdown-Limit erreicht")); continue; }
                 if (risk.LockOnGap && e.Gap) { skips.Add(new(e.Id, "Sperre: Datenlücke am Signal")); continue; }
                 if (risk.DailyLossLimit is { } lim && dayNet.GetValueOrDefault(e.DayKey) <= -lim) { skips.Add(new(e.Id, "Tagesverlustlimit erreicht")); continue; }
@@ -88,6 +90,12 @@ public sealed class OrderflowV2Simulator
                 }
                 decimal planned = Math.Abs(e.RefPrice - e.Stop) * _pv + CostBufferPerContract;
                 int qty = Math.Max(1, risk.Contracts);
+                if (dtm is not null)
+                {
+                    var d = dtm.Decide(e.DayKey, s.Key, e.DecidedAt, e.Id, planned * qty);
+                    if (d.Action is DtmAction.StopDay or DtmAction.StopSession or DtmAction.Wait) { skips.Add(new(e.Id, "Tagesmanagement: " + d.Reason)); continue; }
+                    if (d.Action == DtmAction.ReducedRisk) qty = Math.Max(1, (int)Math.Floor(qty * dtm.Rules.ReduceFactor));
+                }
                 if (risk.RiskPerTrade is { } budget)
                 {
                     qty = Math.Min(risk.MaxContracts, (int)Math.Floor(budget / planned));
@@ -96,10 +104,11 @@ public sealed class OrderflowV2Simulator
                 if (risk.ReduceAtDrawdown is { } rd && peak - equity >= rd) qty = Math.Max(1, (int)Math.Floor(qty * risk.ReduceFactor));
                 idx ??= Index(s.Bars);
                 var t = Simulate(s.Bars, idx.TryGetValue(e.DecidedAt, out var k) ? k : -1, s.CloseOutUtc, e, exitOf(e), qty, out var why);
-                if (t is null) { skips.Add(new(e.Id, why ?? "kein Trade")); continue; }
+                if (t is null) { skips.Add(new(e.Id, why ?? "kein Trade")); dtm?.NotTradable(e.DayKey, s.Key, e.DecidedAt, e.Id, why ?? "kein Trade"); continue; }
                 if (risk.ExtraCostPerTrade != 0) t = t with { Fees = t.Fees + risk.ExtraCostPerTrade * qty, Net = t.Net - risk.ExtraCostPerTrade * qty };
                 trades.Add(t);
                 busyUntil = t.ExitUtc;
+                dtm?.OnClosed(e.DayKey, s.Key, t.ExitUtc, e.Id, t.Net);
                 dayNet[e.DayKey] = dayNet.GetValueOrDefault(e.DayKey) + t.Net;
                 dayCount[e.DayKey] = dayCount.GetValueOrDefault(e.DayKey) + 1;
                 dayStreak[e.DayKey] = t.Net < 0 ? dayStreak.GetValueOrDefault(e.DayKey) + 1 : 0;

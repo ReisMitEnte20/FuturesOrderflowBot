@@ -64,7 +64,9 @@ public static class OrderflowV2Engine
     };
 
     /// <summary>Alle Signale S2–S4 einer Session (ein Signal je Strategie, Variante, Zone und Episode).</summary>
-    public static List<V2Signal> Run(V2Context ctx, ref int id, V2Params? p = null, Dictionary<string, int>? notEvaluable = null) => ctx.Signals(ref id, p ?? new V2Params(), notEvaluable);
+    /// <param name="candidates">Optional: Setup-Kandidaten je „Strategie-Variante“ (jede erfüllte Richtung je Kerze, vor Episoden-Deduplizierung) – nur Zählung.</param>
+    public static List<V2Signal> Run(V2Context ctx, ref int id, V2Params? p = null, Dictionary<string, int>? notEvaluable = null, Dictionary<string, int>? candidates = null)
+        => ctx.Signals(ref id, p ?? new V2Params(), notEvaluable, candidates);
 }
 
 /// <summary>Kausale Sicht auf eine Session für V2: Zonen-Snapshots, Orderflow-Merkmale, Strategien S2–S4.</summary>
@@ -274,7 +276,7 @@ public sealed class V2Context
 
     private sealed record Hit(string ZoneKey, int Episode, ZoneSnap? Zone, decimal Lo, decimal Hi, bool Dynamic, string[] ExtraTypes, decimal Stop, List<V2Fact> Facts);
 
-    internal List<V2Signal> Signals(ref int id, V2Params p, Dictionary<string, int>? na)
+    internal List<V2Signal> Signals(ref int id, V2Params p, Dictionary<string, int>? na, Dictionary<string, int>? candidates = null)
     {
         var res = new List<V2Signal>();
         var used = new HashSet<(string, string, string, int)>();
@@ -285,6 +287,7 @@ public sealed class V2Context
                 foreach (var v in variants)
                 {
                     Hit? lh = Detect(sid, v, i, true, p, Na), sh = Detect(sid, v, i, false, p, Na);
+                    if (candidates is not null) candidates[$"{sid}-{v}"] = candidates.GetValueOrDefault($"{sid}-{v}") + (lh is null ? 0 : 1) + (sh is null ? 0 : 1);
                     lh = lh is not null && used.Contains((sid, v, lh.ZoneKey, lh.Episode)) ? null : lh;
                     sh = sh is not null && used.Contains((sid, v, sh.ZoneKey, sh.Episode)) ? null : sh;
                     if (lh is null == (sh is null)) continue;   // keins oder beide Richtungen → kein Signal

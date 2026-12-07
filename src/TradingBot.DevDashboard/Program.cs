@@ -733,6 +733,20 @@ ofv2.MapGet("/runs/{id}/journal", (string id, string config, string? kind, strin
     Ofv2(sp)?.Journal(id, config, kind, account, offset ?? 0, limit ?? 200) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Journal nicht gefunden." }));
 ofv2.MapGet("/runs/{id}/replay", async (string id, string config, int signal, IServiceProvider sp, CancellationToken ct) =>
     Ofv2(sp) is { } svc && await svc.Replay(id, config, signal, ct) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Signal nicht gefunden." }));
+// Tagesmanagement (docs/DAILY_TRADE_MANAGEMENT_RULES.md) – Simulation über alle Sessions, feste Tagesregeln D0–D10 + SELECTIVE TRADER V1. Keine Orders.
+ofv2.MapPost("/daily/run", async (TradingBot.DevDashboard.Services.Research.DtmRequest req, IServiceProvider sp, CancellationToken ct) =>
+{
+    if (Ofv2(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Tagesmanagement-Lauf nicht verfügbar." });
+    if (req.SlippageTicks is < 0 or > 10) return Results.BadRequest(new { error = "Slippage 0–10 Ticks." });
+    try { var r = await svc.RunDailyAsync(req, ct); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+ofv2.MapGet("/daily/runs", (IServiceProvider sp) => Results.Ok(Ofv2(sp)?.ListDaily() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.DtmRunSummary>()));
+ofv2.MapGet("/daily/runs/{id}", (string id, IServiceProvider sp) => Ofv2(sp)?.GetDaily(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
+ofv2.MapGet("/daily/runs/{id}/trades", (string id, string config, string rule, IServiceProvider sp) =>
+    Ofv2(sp)?.DailyTrades(id, config, rule) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Trades nicht gefunden." }));
+ofv2.MapGet("/daily/runs/{id}/day", async (string id, string config, string rule, string day, IServiceProvider sp, CancellationToken ct) =>
+    Ofv2(sp) is { } svc && await svc.DailyDay(id, config, rule, day, ct) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Tag nicht gefunden." }));
 // Datenbestand der Session-Tage (docs/SESSION_DATA_INVENTORY.md) – Zusammenfassung für „X von 448 Sessions auswertbar“.
 app.MapGet("/api/backtest/data-inventory", () =>
 {

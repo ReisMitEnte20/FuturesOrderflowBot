@@ -49,7 +49,7 @@ public sealed record OfV2RunResult(string RunId, string CreatedUtc, string Strat
     OfV2Cell? Selected, IReadOnlyList<string> Unavailable, IReadOnlyList<string> Notes);
 public sealed record OfV2RunSummary(string RunId, string CreatedUtc, string Period, bool Standard, string Best, decimal BestNet, int Signals, int Convincing);
 
-public sealed class OrderflowV2Service
+public sealed partial class OrderflowV2Service
 {
     public const string Name = "Smart Orderflow V2 – Adaptive POI Trader", RulesDoc = "docs/SMART_ORDERFLOW_V2_RULES.md", FrozenAt = "2026-12-06";
     public const int PriorHistoryCells = 1943;
@@ -210,8 +210,9 @@ public sealed class OrderflowV2Service
     /// <summary>Eine Session vollständig auswerten (auch für das Replay): Engine, Regime, Signale S1–S4.</summary>
     private (V2Context Ctx, List<V2Signal> Signals) Evaluate(int idx, List<Sess> all, Dictionary<(string, DateOnly), Sess> byKey, decimal tick,
         Dictionary<DateTimeOffset, MinuteFootprint> map, IReadOnlyList<IReadOnlyList<FiveBar>> prior, ref int id, V2Params? p = null, RegimeParams? rp = null,
-        Dictionary<string, int>? na = null)
+        Dictionary<string, int>? na = null, Dictionary<string, int>? counts = null)
     {
+        void Cnt(string k, int n = 1) { if (counts is not null) counts[k] = counts.GetValueOrDefault(k) + n; }
         var s = all[idx];
         var inp = Input(idx, all, tick, map);
         int cid = 0;
@@ -227,9 +228,17 @@ public sealed class OrderflowV2Service
         {
             var lvl = levels.FirstOrDefault(x => x.Type == lt);
             if (lvl is null) continue;
+            if (counts is not null)
+            {
+                Cnt($"zone:S1-{lt}");
+                bool prevTouch = false;
+                foreach (var b in s.Bars) { bool t = b.Low <= lvl.Upper && b.High >= lvl.Lower; if (t && !prevTouch) Cnt($"touch:S1-{lt}"); prevTouch = t; }
+            }
             foreach (var rx in new PoiReactionDetector(tick, _grid, dynamicLevels: false).Run(s.W, s.Bars, t => map.GetValueOrDefault(t), new[] { lvl }))
             {
+                Cnt($"cand:S1-{lt}");
                 if (rx.Status != "bestätigt" || !barByClose.TryGetValue(rx.DecidedAt, out var i)) continue;
+                Cnt($"conf:S1-{lt}");
                 bool lg = rx.Direction == "Long";
                 var zone = ctx.Describe(i, lg, null, $"lvl:{lt}", lvl.Lower, lvl.Upper, new[] { "prev-" + lt }, false, overlap: true);
                 var facts = new List<V2Fact>
@@ -241,7 +250,16 @@ public sealed class OrderflowV2Service
                     regimes[i].Regime, zone, ctx.Evidence(i, lg, lvl.Lower, lvl.Upper, zone.Types), facts, false, r.F.Atr14[i]));
             }
         }
-        sig.AddRange(OrderflowV2Engine.Run(ctx, ref id, p, na));
+        Dictionary<string, int>? cand = counts is null ? null : new();
+        var s24 = OrderflowV2Engine.Run(ctx, ref id, p, na, cand);
+        if (counts is not null)
+        {
+            foreach (var (k, v) in cand!) Cnt($"cand:{k}", v);
+            foreach (var g in s24) Cnt($"conf:{g.Strategy}-{g.Variant}");
+            Cnt("zone:SmartPoi", r.Zones.Count);
+            Cnt("touch:SmartPoi", r.Zones.Sum(z => z.Events.Count(e => e.Kind == "Berührung")));
+        }
+        sig.AddRange(s24);
         return (ctx, sig);
     }
 

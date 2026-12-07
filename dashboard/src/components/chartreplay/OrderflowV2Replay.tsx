@@ -9,28 +9,34 @@ import { stopPath } from "@/lib/scalpApi";
 import { REGIME_COLOR, STRATEGY_LABEL, fivesClosedAt, ofv2Api, regimeSegments, zonesAt, type OfV2Bar, type OfV2Replay } from "@/lib/ofv2Api";
 import { TickReplayChart, type ReplayMarker, type ReplayOverlay, type ReplaySlot, type ReplayZone } from "@/components/research/TickReplayChart";
 import { FootprintLadder, tzFormats } from "./replayParts";
+import { dtmApi, dtmStatusAt, type DtmDay } from "@/lib/dtmApi";
+import { DtmStatusPanel } from "@/components/results/DailyMgmtCharts";
 import { ReplayBar } from "./ReplayBar";
 import { useReplayPlayer } from "./useReplayPlayer";
 
 const MIN = 60_000;
 const SPEEDS = [{ value: 30, label: "30×" }, { value: 60, label: "60×" }, { value: 180, label: "180×" }, { value: 600, label: "600×" }];
-const C = { vwap: "#b28be0", band: "#7c6aa8", dev: "#9fb4c8", stop: "#f0566a", target: "#3cf0a0", hvn: "#f0c35a", lvn: "#c08cff", p1: "#22b8f0", p2: "#8fd3ff", p3: "#8fa3b8", ha: "#ff8a5c", swing: "#eefcf6" };
-type Layer = "zones" | "hvn" | "vwap" | "profile" | "structure" | "ha" | "trade";
+const C = { blocked: "#f5e05a", vwap: "#b28be0", band: "#7c6aa8", dev: "#9fb4c8", stop: "#f0566a", target: "#3cf0a0", hvn: "#f0c35a", lvn: "#c08cff", p1: "#22b8f0", p2: "#8fd3ff", p3: "#8fa3b8", ha: "#ff8a5c", swing: "#eefcf6" };
+type Layer = "zones" | "hvn" | "vwap" | "profile" | "structure" | "ha" | "trade" | "blocked";
 const LAYERS: { key: Layer; label: string; color: string }[] = [
   { key: "zones", label: "POI-Zonen", color: C.p1 }, { key: "hvn", label: "HVN / LVN", color: C.hvn }, { key: "vwap", label: "VWAP ±σ", color: C.vwap },
   { key: "profile", label: "POC / VAH / VAL", color: C.dev }, { key: "structure", label: "Struktur", color: C.swing }, { key: "ha", label: "Heavy Absorption", color: C.ha },
   { key: "trade", label: "Entry / Stop / Ziel", color: C.target },
 ];
+const BLOCKED_LAYER = { key: "blocked" as const, label: "Nicht genommene Einstiege (gestrichelt)", color: C.blocked };
 const zoneColor = (z: { hvn: boolean; lvn: boolean; priority: number }) => (z.hvn ? C.hvn : z.lvn ? C.lvn : z.priority === 1 ? C.p1 : z.priority === 2 ? C.p2 : C.p3);
 
-export function OrderflowV2Replay({ runId, config, signal, onBack, onSignal }: {
+export function OrderflowV2Replay({ runId, config, signal, onBack, onSignal, dtm }: {
   runId: string; config: string; signal: number; onBack: () => void; onSignal: (id: number) => void;
+  /** Optional: Tagesmanagement-Lauf und Regel → Statuspanel zur Uhr, nicht genommene Einstiege gestrichelt. */
+  dtm?: { runId: string; rule: string } | null;
 }) {
   const [r, setR] = useState<OfV2Replay | null>(null);
   const [list, setList] = useState<NyPocTrade[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [pick, setPick] = useState<number | null>(null);
-  const [layers, setLayers] = useState<Record<Layer, boolean>>({ zones: true, hvn: true, vwap: true, profile: false, structure: true, ha: true, trade: true });
+  const [layers, setLayers] = useState<Record<Layer, boolean>>({ zones: true, hvn: true, vwap: true, profile: false, structure: true, ha: true, trade: true, blocked: true });
+  const [day, setDay] = useState<DtmDay | null>(null);
   useEffect(() => {
     const ac = new AbortController();
     setErr(null); setR(null); setPick(null);
@@ -38,6 +44,12 @@ export function OrderflowV2Replay({ runId, config, signal, onBack, onSignal }: {
     ofv2Api.trades(runId, config, ac.signal).then((x) => setList([...x].sort((a, b) => a.entryUtc.localeCompare(b.entryUtc)))).catch(() => setList([]));
     return () => ac.abort();
   }, [runId, config, signal]);
+  useEffect(() => {
+    if (!dtm || !r) { setDay(null); return; }
+    const ac = new AbortController();
+    dtmApi.day(dtm.runId, config, dtm.rule, r.day, ac.signal).then(setDay).catch(() => !ac.signal.aborted && setDay(null));
+    return () => ac.abort();
+  }, [dtm?.runId, dtm?.rule, config, r?.day]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const tz = r?.session === "London" ? "Europe/London" : "America/New_York";
   const f = tzFormats(tz);
@@ -69,6 +81,9 @@ export function OrderflowV2Replay({ runId, config, signal, onBack, onSignal }: {
   if (!r || !times) return <Shell onBack={onBack}><div className="h-[640px] animate-pulse rounded-lg bg-[var(--panel)]" /></Shell>;
 
   const sg = r.signal;
+  const blockedHere = day ? day.blocked.filter((b) => b.session === r.session && b.kind !== "other") : [];
+  const status = day ? dtmStatusAt(day, clock) : null;
+  const meBlocked = day?.blocked.find((b) => b.id === sg.id) ?? null;
   const long = sg.long;
   const cur = r.bars[idx];
   const decided = sg.bar <= idx;
@@ -96,6 +111,11 @@ export function OrderflowV2Replay({ runId, config, signal, onBack, onSignal }: {
       { name: "VAH", color: C.dev, data: upto(r.bars.map((b) => b.devVah)), width: 0.8, step: true, dashed: true },
       { name: "VAL", color: C.dev, data: upto(r.bars.map((b) => b.devVal)), width: 0.8, step: true, dashed: true },
     ] : []),
+    ...(on("blocked") ? blockedHere.filter((b) => b.wouldBe && Date.parse(b.decidedAt) < clock).map((b) => {
+      const w = b.wouldBe!, i0 = slotOf(w.entryUtc), i1 = Math.min(idx, slotOf(w.exitUtc));
+      return { name: `nicht genommen #${b.id}`, color: C.blocked, width: 1.3, dashed: true,
+        data: r.bars.map((_, i) => (i < i0 || i > i1 ? null : i1 === i0 ? w.entry : w.entry + ((w.exit - w.entry) * (i - i0)) / Math.max(1, slotOf(w.exitUtc) - i0))) };
+    }) : []),
     ...(tr && entered && on("trade") ? [{ name: "Stop", color: C.stop, data: stopPath(barStarts, entryMs, exitMs - 1, tr.initialStop, r.stopChanges, idx), width: 1.6, step: true }] : []),
   ];
   const levels = [
@@ -104,6 +124,8 @@ export function OrderflowV2Replay({ runId, config, signal, onBack, onSignal }: {
   ];
   const visSwings = r.swings.filter((w) => w.confirmBar <= idx).slice(-12);
   const markers: ReplayMarker[] = [
+    ...(on("blocked") ? blockedHere.filter((b) => Date.parse(b.decidedAt) < clock).map((b) => ({ kind: "step" as const, color: C.blocked, slot: slotOf(b.decidedAt), price: b.wouldBe?.entry ?? cur.close,
+      side: b.side, label: b.kind === "dtm" ? "Tagesmgmt." : "Pos. offen", focus: false })) : []),
     ...(on("ha") ? r.ha.filter((m) => m.bar <= idx).slice(-10).map((m) => ({ kind: "step" as const, color: C.ha, slot: m.bar, price: m.price, side: m.side === "Sell" ? "Long" : "Short", label: `HA ${num(m.volume, 0)}`, focus: false })) : []),
     ...(on("structure") ? visSwings.map((w) => ({ kind: "step" as const, color: C.swing, slot: w.bar, price: w.price, side: w.high ? "Short" : "Long", label: w.high ? "SH" : "SL", focus: false })) : []),
     ...(decided ? [{ kind: "signal" as const, slot: sg.bar, price: r.bars[sg.bar].close, side: long ? "Long" : "Short", label: `${sg.strategy} ${sg.variant}`, focus: true }] : []),
@@ -132,9 +154,10 @@ export function OrderflowV2Replay({ runId, config, signal, onBack, onSignal }: {
         <b className="text-[var(--fg)]">{STRATEGY_LABEL[sg.strategy] ?? sg.strategy} · {sg.variant}</b>
         <span className="text-[var(--fg-dim)]">{r.session === "NewYork" ? "New York" : "London"} {r.day.split("-").reverse().join(".")}</span>
         <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold text-[var(--bg)]" style={{ background: REGIME_COLOR[sg.regime] }}>{sg.regime}</span>
-        {tr && !exited ? <span className="text-[var(--fg-dim)]" data-testid="v2-result-pending">Ergebnis nach dem Ausstieg</span> : tr ? <span className="mono">{tr.exitReason} · <span className={tr.net >= 0 ? "text-[var(--key)]" : "text-[var(--red)]"}>{money(tr.net)}</span> · {num(((tr.exit - tr.entry) * (long ? 1 : -1)) / (tr.rPoints || 1), 2)} R</span>
+        {tr && !exited ? <span className="text-[var(--fg-dim)]" data-testid="v2-result-pending">Ergebnis nach dem Ausstieg</span> : tr ? <span className="mono">{dtm && meBlocked ? <span className="font-sans text-[var(--fg-dim)]">ohne Tagesmanagement: </span> : null}{tr.exitReason} · <span className={tr.net >= 0 ? "text-[var(--key)]" : "text-[var(--red)]"}>{money(tr.net)}</span> · {num(((tr.exit - tr.entry) * (long ? 1 : -1)) / (tr.rPoints || 1), 2)} R</span>
           : <span className="text-[var(--fg-dim)]">nicht gehandelt in dieser Konfiguration</span>}
         {!r.consistent && <span className="text-[var(--gold)]">Neuberechnung weicht ab</span>}
+        {dtm && meBlocked && decided && <span className="rounded-md border border-dashed border-[var(--gold)] px-2 py-0.5 text-[12px] text-[var(--gold)]" data-testid="dtm-me-blocked">Mit {dtm.rule} nicht genommen: {meBlocked.reason}</span>}
         <span className="ml-auto flex items-center gap-1.5">
           <button onClick={() => seekTo(sg.bar - 15)} className="h-7 rounded-md border border-[var(--cyan)] px-2.5 text-[12px] text-[var(--cyan)]" data-testid="v2-from-signal">⟲ 15 min vor Signal</button>
           {tr && <>
@@ -146,7 +169,7 @@ export function OrderflowV2Replay({ runId, config, signal, onBack, onSignal }: {
       </div>
 
       <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Overlays" data-testid="v2-layers">
-        {LAYERS.map((l) => (
+        {[...LAYERS, ...(dtm ? [BLOCKED_LAYER] : [])].map((l) => (
           <button key={l.key} onClick={() => setLayers({ ...layers, [l.key]: !layers[l.key] })} aria-pressed={layers[l.key]}
             className={cn("flex h-7 items-center gap-1.5 rounded-md border px-2 text-[12px] transition-colors duration-150", layers[l.key] ? "border-[var(--line-2)] bg-[var(--panel-3)] text-[var(--fg)]" : "border-[var(--line)] text-[var(--fg-faint)]")}>
             <span aria-hidden className="inline-block h-2 w-2 rounded-sm" style={{ background: l.color, opacity: layers[l.key] ? 1 : 0.35 }} />{l.label}
@@ -171,6 +194,16 @@ export function OrderflowV2Replay({ runId, config, signal, onBack, onSignal }: {
           </div>
         </div>
         <div className="space-y-2">
+          {dtm && (status ? <>
+            <DtmStatusPanel status={status} maxTrades={day!.maxTrades} lossLimitR={day!.lossLimitR} phase={rg.regime} compact />
+            {blockedHere.filter((b) => Date.parse(b.decidedAt) < clock).length > 0 && (
+              <section className="rounded-lg border border-dashed border-[var(--gold)] bg-[var(--panel)] p-2 text-[11px]" data-testid="dtm-blocked-list">
+                <div className="mb-0.5 font-semibold text-[var(--fg)]">Nicht genommene Einstiege ({dtm.rule})</div>
+                <ul className="space-y-0.5">{blockedHere.filter((b) => Date.parse(b.decidedAt) < clock).map((b) => (
+                  <li key={b.id} className="flex gap-2"><span className="mono w-[40px] shrink-0 text-[var(--fg-dim)]">{hm(Date.parse(b.decidedAt))}</span>
+                    <span className="text-[var(--fg)]">{b.strategy} {b.side}</span><span className="text-[var(--fg-dim)]">{b.reason}{b.wouldBe && Date.parse(b.wouldBe.exitUtc) <= clock ? ` · wäre ${money(b.wouldBe.net)}` : ""}</span></li>))}</ul>
+              </section>)}
+          </> : <div className="h-[120px] animate-pulse rounded-lg bg-[var(--panel)]" />)}
           <section className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2 text-[12px]" data-testid="v2-context">
             <div className="mb-1 flex items-center gap-2"><b className="text-[var(--fg)]">Regime jetzt</b>
               <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold text-[var(--bg)] transition-colors duration-300" style={{ background: REGIME_COLOR[rg.regime] }}>{rg.regime}</span></div>
