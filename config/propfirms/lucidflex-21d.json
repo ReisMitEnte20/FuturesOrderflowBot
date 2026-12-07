@@ -1,0 +1,25 @@
+{
+  "id": "lucidflex-21d",
+  "note": "LucidFlex 50K – 21 Kalendertage, Ergänzung OIP (docs/LUCID_21D_FREEZE.md). Nur Simulation. Werte vor dem ersten Lauf festgelegt.",
+  "feePerSideUsd": 0.50,
+  "feeSource": "https://support.lucidtrading.com (MNQ 0,50 USD je Seite und Kontrakt, geprüft 2026-12-07)",
+  "oldFeePerSideUsd": 0.39,
+  "contracts": [3, 1],
+  "slipTicks": [1, 2, 3],
+  "horizons": [3, 7, 14, 21, 30],
+  "mainHorizon": 21,
+  "maxEntriesPerDay": 2,
+  "dayLossR": 2,
+  "dayRLookback": 50,
+  "dayRMinSignals": 10,
+  "pullbackBars": 10,
+  "openingRangeMinutes": 15,
+  "dataGaps": [
+    { "day": "2026-02-20", "session": "NewYork" },
+    { "day": "2026-03-19", "session": "NewYork" },
+    { "day": "2026-11-19", "session": "NewYork" },
+    { "day": "2026-11-20", "session": "NewYork" },
+    { "day": "2026-11-23", "session": "NewYork" },
+    { "day": "2026-11-24", "session": "NewYork" }
+  ]
+}

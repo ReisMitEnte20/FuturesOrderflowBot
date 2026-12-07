@@ -11,7 +11,8 @@ namespace TradingBot.Backtesting.PropFirm;
 
 /// <summary>Trade für 1 Kontrakt: Netto nach Gebühren/Slippage; Stopabstand RPoints ist beim Einstieg bekannt (Fill − Stop).</summary>
 public sealed record LtTrade(int Id, string Day, string Session, DateTimeOffset EntryUtc, DateTimeOffset ExitUtc, bool Long, decimal Entry, decimal Stop, decimal? Target,
-    decimal Exit, string ExitReason, decimal Net1, decimal Fees1, decimal RPoints, decimal MaeRawPoints, decimal OpenSurePoints, decimal OpenMaxPoints, bool Ambiguous);
+    decimal Exit, string ExitReason, decimal Net1, decimal Fees1, decimal RPoints, decimal MaeRawPoints, decimal OpenSurePoints, decimal OpenMaxPoints, bool Ambiguous,
+    string Kind = "V1", decimal DecisionRiskPoints = 0m);
 
 public enum LtOpenLoss { Realized, OpenSure, OpenMax, RawMae }
 
@@ -31,7 +32,7 @@ public sealed record LtRisk(string Model = "R0", int Contracts = 1, decimal Budg
 }
 
 public sealed record LtConfig(LtOpenLoss OpenLoss, LtRisk Risk, string Consistency = "C0", decimal C2Usd = 1000m, decimal C3Usd = 600m, bool StopWhenPassed = true,
-    string Payout = "P0", decimal P1Buffer = 1000m, decimal P2Buffer = 750m, int P3Interval = 10, decimal PointValue = 2m, bool KeepDetail = false, decimal SlipCost1 = 0m);
+    string Payout = "P0", decimal P1Buffer = 1000m, decimal P2Buffer = 750m, int P3Interval = 10, decimal PointValue = 2m, bool KeepDetail = false, decimal SlipCost1 = 0m, LtControlRules? Control = null);
 
 public sealed record LtBreach(string Day, string Phase, string Kind, int TradeId, string At, decimal BalanceBefore, decimal DayStart, decimal DayPnlBefore, decimal DayHighBefore,
     decimal DayLowBefore, decimal HighEod, decimal? DllLevel, decimal MllLevel, int Qty, bool Long, decimal Entry, decimal Stop, decimal Exit, string ExitReason,
@@ -57,7 +58,14 @@ public sealed record LtResult(string Start, string EvalStatus, string? PassDay, 
 {
     public decimal PayoutGross => Payouts.Sum(p => p.Gross);
     public decimal PayoutTrader => Payouts.Sum(p => p.Trader);
+    /// <summary>Nur mit Tagessteuerung: ausgeführte Trades (Tag, Id, Kontrakte, Netto), Konto-Vetos, Gap-Überschreitungen, Sperrgründe.</summary>
+    public IReadOnlyList<LtTaken> Taken { get; init; } = Array.Empty<LtTaken>();
+    public int Vetoes { get; init; }
+    public int GapOverruns { get; init; }
+    public IReadOnlyDictionary<string, int> Blocks { get; init; } = new Dictionary<string, int>();
 }
+
+public sealed record LtTaken(string Day, string Phase, int Id, string Kind, int Qty, decimal Net);
 
 public static class LucidTraderEngine
 {
@@ -125,6 +133,7 @@ public static class LucidTraderEngine
     {
         public int N, Skipped, DllHit, WinStreak, Trades; public bool Stopped, Uncertain, PassReached; public string? SkipReason, Ev, BreachKind;
         public decimal DayStart, Low, High, LowPnl, Mll, Costs; public decimal? Dll; public LtBreach? Br; public int MaxQty;
+        public int Vetoes, GapOverruns;
     }
 
     private enum Outcome { Ok, Hard }
@@ -133,8 +142,10 @@ public static class LucidTraderEngine
     private sealed class LiveState { public int Td, Wd, Qd; public decimal Best; }
 
     private static (Outcome O, DayCtx C) RunDay(PropFirmProfile p, Acc a, string day, string phase, IReadOnlyList<LtTrade> trades, LtConfig c, bool dllOn,
-        Func<decimal, int> propCap, VolMemory vol, Func<decimal, decimal, bool>? passCheck, List<LtEvent>? ev, LiveState stateCounts)
+        Func<decimal, int> propCap, VolMemory vol, Func<decimal, decimal, bool>? passCheck, List<LtEvent>? ev, LiveState stateCounts,
+        LtDayControl? ctl = null, List<LtTaken>? taken = null, Dictionary<string, int>? blocks = null)
     {
+        ctl?.NewDay(day);
         var x = new DayCtx { DayStart = a.Balance, Low = a.Balance, High = a.Balance, Mll = a.Mll(p) };
         x.Dll = dllOn && p.DailyLossLimit is { } d ? x.DayStart - d : null;
         int cap = propCap(a.Balance - a.Start);
@@ -157,11 +168,19 @@ public static class LucidTraderEngine
                 };
             }
             string? why = null; int q = 0; decimal risk = 0m;
+            if (block is null && ctl is not null && ctl.Block(t, a.Balance - x.DayStart, Math.Min(c.Risk.Contracts, cap)) is { } cb) { block = cb.Code; why = cb.Reason; }
             if (block is null)
             {
                 q = Size(c.Risk, t, a.Balance, x.Mll, x.Dll, a.PeakBal - a.Balance, vol.Median(c.Risk.VolLookback), cap, pv, out risk, out why);
                 if (q == 0) block = "WAITING_FOR_SETUP";
             }
+            decimal room = a.Balance - (x.Dll is { } dlx ? Math.Max(x.Mll, dlx) : x.Mll);
+            if (block is null && ctl is not null && ctl.Rules.Veto)
+            {
+                decimal decisionRisk = q * (t.DecisionRiskPoints * pv + ctl.Rules.CostPerContract);
+                if (decisionRisk >= room) { block = "ACCOUNT_VETO"; why = $"Stoprisiko {U(decisionRisk)} ≥ Abstand zur Verlustgrenze {U(room)}"; x.Vetoes++; }
+            }
+            if (block is not null && blocks is not null) blocks[block] = blocks.GetValueOrDefault(block) + 1;
             vol.Add(t.RPoints);
             if (block is not null)
             {
@@ -171,6 +190,8 @@ public static class LucidTraderEngine
                     "DAILY_LOSS_LOCKED" => "Daily Loss Limit erreicht – Rest des Tages gesperrt",
                     "EVALUATION_PASSED" => "Bestehenskriterien erfüllt – keine weiteren Einstiege",
                     "DAILY_TARGET_REACHED" => $"Consistency-Schutz {c.Consistency}: keine weiteren Einstiege heute",
+                    "POSITION_OPEN" or "MAX_ENTRIES" or "D9_STOP" or "SUPPLEMENT_AFTER_V1" => why!,
+                    "ACCOUNT_VETO" => $"Konto-Veto: {why}",
                     _ => $"Risiko: {why}",
                 };
                 x.SkipReason ??= reason;
@@ -178,6 +199,12 @@ public static class LucidTraderEngine
                 continue;
             }
             x.N++; x.Trades++; x.Costs += (t.Fees1 + c.SlipCost1) * q;
+            if (ctl is not null)
+            {
+                ctl.Taken(t);
+                if (q * (t.RPoints * pv + ctl.Rules.CostPerContract) >= room) x.GapOverruns++;
+                taken?.Add(new LtTaken(day, phase, t.Id, t.Kind, q, t.Net1 * q));
+            }
             x.MaxQty = Math.Max(x.MaxQty, q);
             decimal net = t.Net1 * q;
             decimal openUsd = OpenPts(c.OpenLoss, t) * pv * q;
@@ -282,6 +309,8 @@ public static class LucidTraderEngine
         var rows = c.KeepDetail ? new List<LtDay>() : null; var ev = c.KeepDetail ? new List<LtEvent>() : null;
         var breaches = new List<LtBreach>();
         var vol = new VolMemory();
+        var ctl = c.Control is { } cr ? new LtDayControl(cr) : null;
+        var taken = ctl is not null ? new List<LtTaken>() : null; var blocks = new Dictionary<string, int>(); int vetoes = 0, gaps = 0;
         // ---------------- Evaluation
         var a = new Acc(p.StartBalance);
         int tradingDays = 0, winDays = 0, exch = 0, trades = 0, skipped = 0, dllE = 0, consWait = 0; decimal best = 0m, maxProfit = 0m, minBuf = decimal.MaxValue, costs = 0m;
@@ -296,7 +325,8 @@ public static class LucidTraderEngine
             int tdLocal = tradingDays; decimal bestLocal = best;
             var sc = new LiveState { Td = tradingDays, Wd = winDays, Best = best };
             Func<decimal, decimal, bool>? pc = c.StopWhenPassed ? (profit, dayPnl) => tdLocal + 1 >= p.MinTradingDays && profit >= Math.Max(p.ProfitTarget, Math.Max(bestLocal, dayPnl) / p.ConsistencyPct) : null;
-            var (oc, x) = RunDay(p, a, days[i], "Evaluation", dts, c, p.DailyLossLimit is not null, _ => p.MaxMicrosEval, vol, pc, ev, sc);
+            var (oc, x) = RunDay(p, a, days[i], "Evaluation", dts, c, p.DailyLossLimit is not null, _ => p.MaxMicrosEval, vol, pc, ev, sc, ctl, taken, blocks);
+            vetoes += x.Vetoes; gaps += x.GapOverruns;
             trades += x.N; skipped += x.Skipped; dllE += x.DllHit;
             costs += x.Costs;
             if (x.N > 0) firstTrade ??= days[i];
@@ -354,7 +384,8 @@ public static class LucidTraderEngine
                 fDays++; sinceLast++; endIdx = j;
                 var dts = byDay.TryGetValue(days[j], out var l) ? l : empty;
                 var sc = new LiveState { Qd = qual };
-                var (oc, x) = RunDay(p, f, days[j], "Funded", dts, c, p.DailyLossLimit is not null && p.DailyLossInFunded, p.FundedMaxMicros, vol, null, ev, sc);
+                var (oc, x) = RunDay(p, f, days[j], "Funded", dts, c, p.DailyLossLimit is not null && p.DailyLossInFunded, p.FundedMaxMicros, vol, null, ev, sc, ctl, taken, blocks);
+                vetoes += x.Vetoes; gaps += x.GapOverruns;
                 fTrades += x.N; dllF += x.DllHit;
                 f.Mark(x.Low);
                 if (x.Br is not null) breaches.Add(x.Br);
@@ -399,7 +430,8 @@ public static class LucidTraderEngine
         }
         return new LtResult(days[startIndex], status, passDay, firstTrade, exch, tradingDays, trades, skipped, dllE, consBlocked, consWait, minBlocked, maxProfit, maxDdEval, minBuf,
             cert, note, miles, cats, Math.Round(costs, 2), fStatus, fEnd, fDays, fTrades, dllF, f.MaxDd, fCert, pays, f.Balance,
-            minBufPay == decimal.MaxValue ? 0m : minBufPay, breaches, rows, ev, firstWin, belowPeak, endIdx);
+            minBufPay == decimal.MaxValue ? 0m : minBufPay, breaches, rows, ev, firstWin, belowPeak, endIdx)
+        { Taken = (IReadOnlyList<LtTaken>?)taken ?? Array.Empty<LtTaken>(), Vetoes = vetoes, GapOverruns = gaps, Blocks = blocks };
     }
 
     private static LtDay DayRow(string day, string phase, DayCtx x, Acc a, PropFirmProfile p, decimal best, int td, int qual, decimal cycle, decimal possible, decimal paid,

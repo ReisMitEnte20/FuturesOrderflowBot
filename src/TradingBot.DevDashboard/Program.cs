@@ -773,6 +773,21 @@ ofv2.MapGet("/trader/runs/{id}/sims", (string id, string scenario, string mode, 
     Ofv2(sp)?.TraderSims(id, scenario, mode) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Simulationen nicht gefunden." }));
 ofv2.MapGet("/trader/runs/{id}/account", (string id, string scenario, string mode, string? start, string? payout, bool? single, bool? rebuy, IServiceProvider sp) =>
     Ofv2(sp)?.TraderAccount(id, scenario, mode, start, payout ?? "P0", single ?? false, rebuy ?? false) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Konto nicht gefunden." }));
+// LucidFlex 50K – 21 Kalendertage (docs/LUCID_21D_FREEZE.md): V1 + Ergänzung OIP, vier Modelle, feste Startfenster. Nur Simulation.
+ofv2.MapPost("/l21/run", async (IServiceProvider sp, CancellationToken ct) =>
+{
+    if (Ofv2(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Simulation nicht verfügbar." });
+    try { var r = await svc.RunL21Async(ct); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or KeyNotFoundException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+ofv2.MapGet("/l21/runs", (IServiceProvider sp) => Results.Ok(Ofv2(sp)?.ListL21() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.L21RunSummary>()));
+ofv2.MapGet("/l21/runs/{id}", (string id, IServiceProvider sp) => Ofv2(sp)?.GetL21(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
+ofv2.MapGet("/l21/runs/{id}/outcomes", (string id, string model, IServiceProvider sp) =>
+    Ofv2(sp)?.L21Outcomes(id, model) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Ergebnisse nicht gefunden." }));
+ofv2.MapGet("/l21/runs/{id}/account", (string id, string model, string start, int? qty, int? slip, string? mode, int? h, IServiceProvider sp) =>
+    Ofv2(sp)?.L21Account(id, model, start, qty ?? 3, slip ?? 1, mode ?? "OpenSure", h ?? 21) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Konto nicht gefunden." }));
+ofv2.MapGet("/l21/runs/{id}/replay", (string id, string day, string session, IServiceProvider sp) =>
+    Ofv2(sp)?.L21Replay(id, day, session) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Session nicht gefunden." }));
 // Datenbestand der Session-Tage (docs/SESSION_DATA_INVENTORY.md) – Zusammenfassung für „X von 448 Sessions auswertbar“.
 app.MapGet("/api/backtest/data-inventory", () =>
 {

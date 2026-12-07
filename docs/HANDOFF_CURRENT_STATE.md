@@ -2,6 +2,22 @@
 
 > Stand: **2026-09-27**. Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
 
+## LucidFlex 50K – 21 Kalendertage, Ergänzung OIP (2026-12-07) — Branch `feature/lucidflex-intelligent-trader` auf `7b30f3f7`, **nicht committet**
+
+- **Regeln vor dem Lauf:** [LUCID_21D_FREEZE.md](LUCID_21D_FREEZE.md) (OIP = erster Pullback nach 5m-Impuls aus der 15-min-Range, mit/ohne Delta;
+  Modelle M1–M4; gemeinsame Tagessteuerung max. 2 Einstiege, D9, V1 zuerst, Ergänzung nur ohne V1; Konto-Veto; feste Startfenster).
+  Konfiguration `config/propfirms/lucidflex-21d.json` (Gebühr 0,50 USD/Seite, Datenlücken).
+- **Ergebnis:** [LUCID_21D_RESULTS.md](LUCID_21D_RESULTS.md), Lauf `l21-20261207-031238` (9 s). **Ziel verfehlt:** Tag 21 M4 0/183 = M1 0/183,
+  M3 4/183, keine Kontoverluste; M4 +388 USD fortlaufend, aber DD 604,50 > 486,50. OIP-D nur 13 Signale, Plus fast nur November.
+  Altprüfung 142 / 3.880,74 und 3.849,50 (0,50) ✓. Kein Ausführungsexport des echten 3-Tage-Passes im Projekt (CSV-Format im Ergebnisdokument).
+- **Code:** `Application/Strategies/Research/OpeningImpulsePullback.cs`; `Backtesting/PropFirm/LtDayControl.cs`; `LucidTraderEngine.cs` (optionale
+  Steuerung `LtConfig.Control`, `LtTrade.Kind/DecisionRiskPoints`, `LtResult.Taken/Vetoes/GapOverruns/Blocks` – ohne Steuerung unverändert);
+  Service `OrderflowV2Service.Lucid21.cs`; API `/api/backtest/ofv2/l21/{run,runs,runs/{id},…/outcomes,…/account,…/replay}`.
+  Dashboard `Lucid21Report.tsx` + `lib/l21Api.ts` (Einstieg im Lucid-Start + Ergebnisliste; Nav-Keys `l21,l21tab,l21h,l21q,l21p,l21m,l21d,l21t,l21r,l21s,l21x`).
+- **Tests:** dotnet 1042/1042 (neu `Lucid21Tests.cs`, 12); npm 159/159 (neu `l21.test.mjs`, 5); `npm run build` grün. Browser-Klickweg ohne Konsolenfehler,
+  keine Order-Knöpfe.
+- **Offen:** Commit nur nach Freigabe. Keine weiteren OIP-Varianten (Freeze). Für den Abgleich mit dem echten 3-Tage-Pass Fill-CSV des Nutzers nötig.
+
 ## LucidFlex Intelligent Trader V1 (2026-12-07) — Branch `feature/lucidflex-intelligent-trader` (von `aa80ea8e`), lokal committet, **nicht gepusht**
 
 - **Git vorher:**

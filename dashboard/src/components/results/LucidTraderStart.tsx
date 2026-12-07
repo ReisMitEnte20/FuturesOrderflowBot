@@ -2,17 +2,25 @@
 // Auszahlung P0–P3) auf unveränderten NY-POC-V1-Signalen. Ein Start rechnet Audit, Szenarien, Stress und Monte Carlo. Nur Simulation.
 import { useEffect, useRef, useState } from "react";
 import { traderApi, type TrRunSummary } from "@/lib/traderApi";
+import { l21Api, type L21RunSummary } from "@/lib/l21Api";
 
 export const TRADER_STRATEGY = { id: "lucidflex-trader", label: "LucidFlex Intelligent Trader V1 – Evaluation/Funded (NY POC V1)" };
 const lbl = "mb-0.5 block text-[11px] text-[var(--fg-faint)]";
 const box = "flex h-8 items-center rounded-md border border-[var(--line)] bg-[var(--bg-2)] px-2";
 
-export function LucidTraderStart({ strategySelect, onOpen }: { strategySelect: React.ReactNode; onOpen: (runId: string) => void }) {
+export function LucidTraderStart({ strategySelect, onOpen, onOpen21 }: { strategySelect: React.ReactNode; onOpen: (runId: string) => void; onOpen21?: (runId: string) => void }) {
   const [runs, setRuns] = useState<TrRunSummary[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const lock = useRef(false);
   useEffect(() => { const ac = new AbortController(); traderApi.runs(ac.signal).then(setRuns).catch(() => setRuns([])); return () => ac.abort(); }, []);
+  const [runs21, setRuns21] = useState<L21RunSummary[] | null>(null);
+  useEffect(() => { const ac = new AbortController(); l21Api.runs(ac.signal).then(setRuns21).catch(() => setRuns21([])); return () => ac.abort(); }, []);
+  const start21 = async () => {
+    if (lock.current || !onOpen21) return;
+    lock.current = true; setBusy(true); setErr(null);
+    try { onOpen21((await l21Api.start()).runId); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); lock.current = false; }
+  };
   const start = async () => {
     if (lock.current) return;
     lock.current = true; setBusy(true); setErr(null);
@@ -38,6 +46,17 @@ export function LucidTraderStart({ strategySelect, onOpen }: { strategySelect: R
           {last && <button onClick={() => onOpen(last.runId)} data-testid="lt-open-last" className="h-9 w-full rounded-md border border-[var(--cyan)] text-[13px] text-[var(--cyan)]">
             Letztes Ergebnis öffnen · {last.scenarios} Szenarien · {last.simulations.toLocaleString("de-DE")} Konten</button>}
         </div>
+        {onOpen21 && (
+          <div className="space-y-2 border-t border-[var(--line)] pt-2.5" data-testid="l21-start-box">
+            <p className="text-[12px] text-[var(--fg)]"><b>21 Kalendertage</b> · V1 gegen V1 + Ergänzung „Erster Pullback nach Eröffnungsimpuls“ (mit/ohne Delta), feste Startfenster,
+              Regeln vorab in docs/LUCID_21D_FREEZE.md.</p>
+            <div className="flex gap-2">
+              <button onClick={start21} disabled={busy} data-testid="l21-run" className="h-9 flex-1 rounded-md border border-[var(--line-2)] text-[13px] text-[var(--fg)] disabled:opacity-50">21-Tage-Lauf starten</button>
+              {runs21?.[0] && <button onClick={() => onOpen21(runs21[0].runId)} data-testid="l21-open-last" className="h-9 flex-1 rounded-md border border-[var(--cyan)] text-[13px] text-[var(--cyan)]">
+                21-Tage-Ergebnis öffnen · {runs21[0].verdict}</button>}
+            </div>
+          </div>
+        )}
       </section>
       <section className="space-y-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 text-[12px]" data-testid="lt-rules-box">
         <h3 className="text-[14px] font-semibold text-[var(--fg)]">Evaluation Mode · Funded Mode</h3>
