@@ -1,0 +1,20 @@
+{"id":"lucid-money","frozenAt":"2026-12-11 (vor dem ersten Geld-Lauf)","freezeUtc":"2026-12-11T12:00:00Z",
+ "note":"Geldrechnung EIN LucidFlex-50K-Konto je Start (docs/LUCID_MONEY_REGISTER.md). Strategie unverändert aus e60-20261211-011303. Nur Simulation; alle Zahlungseingänge sind modelliert.",
+ "sourceRun":"e60-20261211-011303","primary":"B-R0","compare":"A-R0","slipTicks":[1,2],"horizons":[30,60,90,120],"segmentDays":30,"segments":4,"target":1400,
+ "receiptBusinessDays":2,
+ "payoutRule":"P0: An jedem Tagesende, an dem alle Bedingungen erfüllt sind (5 qualifizierende Tage ≥ 150 USD im Zyklus, Zyklus-Netto > 0, Betrag ≥ 500), wird sofort der zulässige Höchstbetrag min(2.000; 50 % des Gewinns über 50.000) beantragt. Keine Wartestrategie, kein Auswählen eines günstigeren Tages.",
+ "evalPriceUsd":null,
+ "evalPriceNote":"Listenpreis nicht belegbar (lucidtrading.com 403 am 2026-12-11; Hilfeartikel nennen nur 'One-time fee, no monthly rebilling'). Persönlicher Kaufpreis im Bericht einstellbar.",
+ "stressDays":["2026-06-25","2026-07-31","2026-10-20"],
+ "personalDayStop":null,
+ "contractualDll":"1.200 USD Daily Loss Limit = bei Kauf gewählte Lucid-Option (Soft Breach, aus lucidflex-50k.json), kein persönlicher Tagesstopp",
+ "sources":[
+  {"topic":"Evaluation: Einmalgebühr, keine Aktivierungsgebühr, Ziel 3.000, MLL 2.000, Consistency 40 %","url":"https://support.lucidtrading.com/en/articles/12945790-lucidflex-evaluation-account","retrieved":"2026-12-11","quote":"One-time fee, no monthly rebilling · No activation fees to upgrade to funded account"},
+  {"topic":"Auszahlung: 5 Tage ≥ 150 USD, Zyklus-Netto > 0, min. 500, 50 % des Gewinns bis 2.000, 90 % Split, kein Puffer, Reset nach Auszahlung, bis 5 Auszahlungen, Auszahlung binnen 2 Werktagen","url":"https://support.lucidtrading.com/en/articles/12945796-lucidflex-payouts","retrieved":"2026-12-11","quote":"90% to the trader and 10% to Lucid Trading · disbursed within 2 business days · There is no buffer balance that must be maintained"},
+  {"topic":"MLL nach Auszahlung fest bei 50.100 (Locked MLL Balance)","url":"https://support.lucidtrading.com/en/articles/12945815-lucidflex-drawdown","retrieved":"2026-12-11","quote":"your MLL automatically adjusts to the Locked MLL Balance"},
+  {"topic":"Funded: keine Consistency, Scaling 20/30/40 Micros, Auszahlungen senken den Kontostand","url":"https://support.lucidtrading.com/en/articles/12945808-lucidflex-scaling-plan","retrieved":"2026-12-11","quote":"payouts reduce your simulated balance"},
+  {"topic":"DLL optional (Soft Breach); Preis abhängig von DLL-Wahl, ohne Betrag","url":"https://support.lucidtrading.com/en/articles/16226050-lucidflex-customization","retrieved":"2026-12-11","quote":"Results in a lower evaluation purchase price"},
+  {"topic":"Listenpreis","url":"https://lucidtrading.com","retrieved":"2026-12-11","quote":"HTTP 403 – nicht lesbar"}
+ ],
+ "alternatives":["„50 % of account balance“ (Fließtext) statt „50 % of Profit“ (Tabelle): nicht gerechnet, weil die 2.000-Kappung dann immer bindet → obere Schranke = immer 2.000 je Auszahlung, im Bericht als Anmerkung","5 statt 6 Auszahlungen bis Live (Legacy nur Konten bis 27.02.2026): 5 verwendet; nach der 5. endet die Simulation (Live nicht simuliert)"]
+}
