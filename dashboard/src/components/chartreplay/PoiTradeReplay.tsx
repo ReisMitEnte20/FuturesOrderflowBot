@@ -10,9 +10,10 @@ import { TickReplayChart, type ReplayMarker, type ReplayOverlay, type ReplaySlot
 import { FootprintLadder, REAL_4RXV_LINK, Seg, tzFormats } from "./replayParts";
 import { ReplayBar } from "./ReplayBar";
 import { useReplayPlayer } from "./useReplayPlayer";
+import { useReplayPrefs } from "@/lib/replayPrefs";
+import { liveCandle, inferGrid, clockText } from "@/lib/candleAnim";
 
 const MIN = 60_000;
-const SPEEDS = [{ value: 30, label: "30×" }, { value: 60, label: "60×" }, { value: 180, label: "180×" }, { value: 600, label: "600×" }];
 const ZONE = "#22b8f0", VWAP = "#c08cff", STOP = "#f0566a", TARGET = "#3cf0a0";
 
 interface ChainStep { key: string; kind: string; at: number; view: string; text: string; threshold: number | null; value: number | null; result: string | null; stop?: boolean }
@@ -45,13 +46,18 @@ export function PoiTradeReplay({ runId, rid, plan, onPlan, onBack }: { runId: st
     const first = Math.min(...rx.hits.map((h) => Date.parse(h.firstEventUtc)), Date.parse(rx.signalBarOpen) - 10 * MIN) - 5 * MIN;
     return Math.max(0, bars.bars.findIndex((b) => Date.parse(b.t) + MIN >= first));
   }, [bars, rx]);
-  const pl = useReplayPlayer(times, startIdx, 60);
+  const pl = useReplayPlayer(times, startIdx);
+  // Offene Minute: nur Darstellung (lib/candleAnim) – Strategie, Marker, Kennzahlen bleiben an der letzten GESCHLOSSENEN Kerze.
+  const { anim } = useReplayPrefs();
+  const grid = useMemo(() => inferGrid(bars?.bars ?? []), [bars]);
+  const live = useMemo(() => liveCandle(bars?.bars ?? [], pl.idx, pl.clock, anim, grid), [bars, pl.idx, pl.clock, anim, grid]);
   const clock = times ? times[pl.idx] : 0;
 
   const slots1 = useMemo<ReplaySlot[]>(() => (bars?.bars ?? []).map((b, i) => ({
     label: hm(Date.parse(b.t)), range: `${hm(Date.parse(b.t))}–${hm(Date.parse(b.t) + MIN)}`,
-    candle: i <= pl.idx ? toCandle(b, i) : null, status: i <= pl.idx ? "abgeschlossen" : null,
-  })), [bars, pl.idx]); // eslint-disable-line react-hooks/exhaustive-deps
+    candle: i <= pl.idx ? toCandle(b, i) : live?.i === i ? { ...toCandle(b, i), ...live.ohlc, volume: 0, buyVolume: 0, sellVolume: 0, trades: 0 } : null,
+    status: i <= pl.idx ? "abgeschlossen" : live?.i === i ? "simuliert" : null,
+  })), [bars, pl.idx, live]); // eslint-disable-line react-hooks/exhaustive-deps
   const five = useMemo(() => {
     const out: { start: number; bars: { b: PoiBar; i: number }[] }[] = [];
     (bars?.bars ?? []).forEach((b, i) => {
@@ -153,7 +159,7 @@ export function PoiTradeReplay({ runId, rid, plan, onPlan, onBack }: { runId: st
           <div className="mb-1 flex flex-wrap items-baseline gap-x-3 text-[12px]"><b className="text-[var(--fg)]">1m · Reaktion, Einstieg, Stopführung</b>
             <span style={{ color: ZONE }}>■ POI</span><span style={{ color: VWAP }}>— Session-VWAP</span><span style={{ color: STOP }}>— Stop (gilt je Kerze)</span>
             <span className="text-[var(--fg-dim)]">{POI_PLAN_LABEL[plan]}</span></div>
-          <TickReplayChart slots={slots1} currentSlot={pl.idx} lastPrice={bars.bars[pl.idx]?.close ?? null} follow height={500}
+          <TickReplayChart slots={slots1} currentSlot={live ? live.i : pl.idx} lastPrice={live ? live.ohlc.close : bars.bars[pl.idx]?.close ?? null} follow height={500}
             markers={markers1} delta={delta1} levels={[...levels, ...initialKnown]} zones={zones} overlays={overlays} onSlotClick={(s) => setPick(s)} selectedSlot={pick} />
         </div>
         <div className="space-y-2">
@@ -172,8 +178,8 @@ export function PoiTradeReplay({ runId, rid, plan, onPlan, onBack }: { runId: st
       </div>
 
       <ReplayBar unit="Kerze" playing={pl.playing} atEnd={pl.atEnd} onPlay={pl.play} onPause={pl.pause} onStep={pl.step}
-        speeds={SPEEDS} speed={pl.speed} onSpeed={pl.setSpeed} pos={pl.idx} max={times.length - 1} onSeek={pl.seek}
-        time={`${full(clock)} ${tzName}`} posLabel={`1m-Kerze ${pl.idx + 1}/${times.length} geschlossen`} />
+        speed={pl.speed} onSpeed={pl.setSpeed} pos={pl.idx} max={times.length - 1} onSeek={pl.seek}
+        time={`${clockText(pl.clock, tz)} ${tzName}`} posLabel={`1m-Kerze ${pl.idx + 1}/${times.length} geschlossen${live ? ` · offene Minute ${Math.floor(live.frac * 60)} s` : ""}`} track="Nur OHLC · 1m-Kerzen (keine Tick-Reihenfolge)" candleToggle probe={{ clock: pl.clock, closed: pl.idx, live }} />
 
       <section className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3" data-testid="poi-trail">
         <h3 className="mb-2 text-[14px] font-semibold text-[var(--fg)]">Warum dieses Level, diese Richtung, dieser Einstieg – und wie der Stop geführt wurde</h3>

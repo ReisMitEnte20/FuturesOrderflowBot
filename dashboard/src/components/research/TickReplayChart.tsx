@@ -81,6 +81,7 @@ const statusText: Record<CandleStatus, string> = {
   abgeschlossen: "abgeschlossen",
   laufend: "laufend (bis Replay-Position)",
   "rand-unvollstaendig": "Randkerze – Intervall nur teilweise im Aufnahmefenster",
+  simuliert: "offen · Kerze animiert · simuliert (Pfad schematisch, kein echter Kursverlauf)",
 };
 
 export function TickReplayChart({ slots, currentSlot, lastPrice, follow, height = 440, markers = [], delta = null, onSlotClick, selectedSlot = null, levels = [], overlays = [], zones = [], onPriceClick }: Props) {
@@ -164,8 +165,9 @@ export function TickReplayChart({ slots, currentSlot, lastPrice, follow, height 
           if (!s) return "";
           if (!s.candle) return `${s.range}<br/>noch keine Trades bis zur Replay-Position`;
           const k = s.candle;
-          return `${s.range} · ${s.status ? statusText[s.status] : ""}<br/>O ${k.open} · H ${k.high} · L ${k.low} · C ${k.close}`
-            + `<br/>Vol ${k.volume} (Buy ${k.buyVolume} / Sell ${k.sellVolume}) · ${k.trades} Trades`;
+          const head = `${s.range} · ${s.status ? statusText[s.status] : ""}<br/>O ${k.open} · H ${k.high} · L ${k.low} · C ${k.close}`;
+          if (s.status === "simuliert") return `${head}<br/>Volumen, Delta und Footprint dieser Minute erst bei Kerzenschluss`;
+          return `${head}<br/>Vol ${k.volume} (Buy ${k.buyVolume} / Sell ${k.sellVolume}) · ${k.trades} Trades`;
         },
       },
       series: [
@@ -188,7 +190,7 @@ export function TickReplayChart({ slots, currentSlot, lastPrice, follow, height 
       if (!s.candle) return "-";
       const k = s.candle;
       const up = k.close >= k.open;
-      const running = s.status === "laufend";
+      const running = s.status === "laufend" || s.status === "simuliert";
       const edge = s.status === "rand-unvollstaendig";
       return {
         value: [k.open, k.close, k.low, k.high],
@@ -200,7 +202,7 @@ export function TickReplayChart({ slots, currentSlot, lastPrice, follow, height 
       };
     });
     const vols = slots.map((s) => {
-      if (!s.candle) return "-";
+      if (!s.candle || s.status === "simuliert") return "-";
       const k = s.candle;
       const col = s.status === "laufend" ? RUN : k.close >= k.open ? UP : DOWN;
       return { value: k.volume, itemStyle: { color: col, opacity: s.status === "laufend" ? 0.8 : 0.55 } };

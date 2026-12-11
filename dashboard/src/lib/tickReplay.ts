@@ -235,7 +235,8 @@ export function aggregateReference(store: TickStore, p: number, bucketSize: numb
 }
 
 /** Status einer angezeigten Kerze – ehrlich gekennzeichnet. */
-export type CandleStatus = "abgeschlossen" | "laufend" | "rand-unvollstaendig";
+/** „simuliert“: offene OHLC-Minute, schematisch animiert (lib/candleAnim) – reine Darstellung, kein echter Kursverlauf. */
+export type CandleStatus = "abgeschlossen" | "laufend" | "rand-unvollstaendig" | "simuliert";
 
 /**
  * Status einer Kerze relativ zur Replay-Uhr (100 ns, Anker-relativ) und zum Session-Fenster [winStart, winEnd).

@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { TickReplayChart, type ReplayMarker, type ReplaySlot } from "@/components/research/TickReplayChart";
 import { ReplayBar, TICK_SPEEDS } from "@/components/chartreplay/ReplayBar";
-import { useReplayPlayer } from "@/components/chartreplay/useReplayPlayer";
+import { useReplayPlayer, gapJump, tickTrack } from "@/components/chartreplay/useReplayPlayer";
 import { indexOfEvent, marketTime } from "@/lib/replayClock";
 import { RangeUnavailable } from "@/components/chartreplay/replayParts";
 import { mtfApi, visibleBars, stateAt, knownAt, type MtfReplayWindow, type MtfRunResult, type ViewKey, type DecisionTrace } from "@/lib/mtfApi";
@@ -39,7 +39,7 @@ export function MtfTradeReplay({ run, trade, onClose, onTrade }: { run: MtfRunRe
   // Eine Einheit = ein Trade (Rohereignis); Uhr und Cursor aus EINEM aufsummierenden Player (lib/replayClock).
   const ids = useMemo(() => (w?.events ?? []).map((e) => e[0]), [w]);
   const times = useMemo(() => (w ? w.events.map((e) => Date.parse(e[1])) : null), [w]);
-  const player = useReplayPlayer(times, 0, 1);
+  const player = useReplayPlayer(times, 0);
   const idxOf = useMemo(() => new Map(ids.map((e, i) => [e, i])), [ids]);
   const seekEvent = (e: number) => player.seek(indexOfEvent(ids, e));
 
@@ -109,7 +109,9 @@ export function MtfTradeReplay({ run, trade, onClose, onTrade }: { run: MtfRunRe
           </div>
           <ReplayBar unit="Trade" playing={player.playing} atEnd={player.atEnd} onPlay={player.play} onPause={player.pause} onStep={player.step}
             speeds={TICK_SPEEDS} speed={player.speed} onSpeed={player.setSpeed} pos={player.idx} max={w.events.length - 1} onSeek={player.seek}
-            time={marketTime(player.clock)} posLabel={`Trade ${player.idx + 1}/${w.events.length} · ${ev?.[2]} · Vol ${ev?.[3]} · ${ev?.[4] > 0 ? "Buy" : ev?.[4] < 0 ? "Sell" : "?"}`} />
+            time={marketTime(player.clock)} posLabel={`Trade ${player.idx + 1}/${w.events.length} · #${cursor} · ${ev?.[2]} · Vol ${ev?.[3]} · ${ev?.[4] > 0 ? "Buy" : ev?.[4] < 0 ? "Sell" : "?"}`}
+            track={tickTrack(run)}
+            eventMode={{ on: player.eventMode, set: player.setEventMode }} gap={gapJump(times, player, "Trade")} probe={{ clock: player.clock, idx: player.idx }} />
         </div>
         <ThreeViews st={st} />
       </div>

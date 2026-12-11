@@ -10,10 +10,11 @@ import { TickReplayChart, type ReplayMarker, type ReplayOverlay, type ReplaySlot
 import { FootprintLadder, tzFormats } from "./replayParts";
 import { ReplayBar } from "./ReplayBar";
 import { useReplayPlayer } from "./useReplayPlayer";
+import { useReplayPrefs } from "@/lib/replayPrefs";
+import { liveCandle, inferGrid, clockText } from "@/lib/candleAnim";
 import { exitShort } from "@/components/results/ScalpReport";
 
 const MIN = 60_000;
-const SPEEDS = [{ value: 30, label: "30×" }, { value: 60, label: "60×" }, { value: 180, label: "180×" }, { value: 600, label: "600×" }];
 const VWAP = "#b28be0", STOP = "#f0566a", TARGET = "#3cf0a0", LEVEL = "#22b8f0", HVN = "#f0c35a", LVN = "#c08cff", HA = "#ff8a5c";
 
 interface Step { key: string; kind: string; at: number; text: string; result: string | null; value?: number | null; threshold?: number | null; bad?: boolean }
@@ -50,12 +51,17 @@ export function ScalpTradeReplay({ runId, variant, plan, rid, onBack, onTrade }:
     const i = bars.bars.findIndex((b) => Date.parse(b.t) + MIN >= end);
     return i < 0 ? bars.bars.length - 1 : i;
   }, [bars, tr]);
-  const pl = useReplayPlayer(times, startIdx, 60);
+  const pl = useReplayPlayer(times, startIdx);
+  // Offene Minute: nur Darstellung (lib/candleAnim) – Strategie, Marker, Kennzahlen bleiben an der letzten GESCHLOSSENEN Kerze.
+  const { anim } = useReplayPrefs();
+  const grid = useMemo(() => inferGrid(bars?.bars ?? []), [bars]);
+  const live = useMemo(() => liveCandle(bars?.bars ?? [], pl.idx, pl.clock, anim, grid), [bars, pl.idx, pl.clock, anim, grid]);
   const clock = times ? times[pl.idx] : 0;
   const slots1 = useMemo<ReplaySlot[]>(() => (bars?.bars ?? []).map((b, i) => ({
     label: hm(Date.parse(b.t)), range: `${hm(Date.parse(b.t))}–${hm(Date.parse(b.t) + MIN)}`,
-    candle: i <= pl.idx ? toCandle(b, i) : null, status: i <= pl.idx ? "abgeschlossen" : null,
-  })), [bars, pl.idx]); // eslint-disable-line react-hooks/exhaustive-deps
+    candle: i <= pl.idx ? toCandle(b, i) : live?.i === i ? { ...toCandle(b, i), ...live.ohlc, volume: 0, buyVolume: 0, sellVolume: 0, trades: 0 } : null,
+    status: i <= pl.idx ? "abgeschlossen" : live?.i === i ? "simuliert" : null,
+  })), [bars, pl.idx, live]); // eslint-disable-line react-hooks/exhaustive-deps
   const delta1 = useMemo(() => ({
     delta: (bars?.bars ?? []).map((b, i) => (i <= pl.idx ? b.delta : null)),
     cvd: (bars?.bars ?? []).map((b, i) => (i <= pl.idx ? b.cvd : null)),
@@ -137,7 +143,7 @@ export function ScalpTradeReplay({ runId, variant, plan, rid, onBack, onTrade }:
           <div className="mb-1 flex flex-wrap items-baseline gap-x-3 text-[12px]"><b className="text-[var(--fg)]">1m</b>
             <span style={{ color: VWAP }}>┄ VWAP</span><span style={{ color: STOP }}>— Stop</span><span style={{ color: TARGET }}>┄ Ziel</span>
             <span style={{ color: LEVEL }}>■ Signal-Level</span><span style={{ color: HVN }}>■ HVN (Nachbau)</span><span style={{ color: LVN }}>■ LVN Vortag-NY</span><span style={{ color: HA }}>● Heavy Absorption</span></div>
-          <TickReplayChart slots={slots1} currentSlot={pl.idx} lastPrice={cur?.close ?? null} follow height={540}
+          <TickReplayChart slots={slots1} currentSlot={live ? live.i : pl.idx} lastPrice={live ? live.ohlc.close : cur?.close ?? null} follow height={540}
             markers={markers} delta={delta1} levels={levels} zones={zones} overlays={overlays} onSlotClick={(s) => setPick(s)} selectedSlot={pick} />
         </div>
         <div className="space-y-2">
@@ -147,8 +153,8 @@ export function ScalpTradeReplay({ runId, variant, plan, rid, onBack, onTrade }:
       </div>
 
       <ReplayBar unit="Kerze" playing={pl.playing} atEnd={pl.atEnd} onPlay={pl.play} onPause={pl.pause} onStep={pl.step}
-        speeds={SPEEDS} speed={pl.speed} onSpeed={pl.setSpeed} pos={pl.idx} max={times.length - 1} onSeek={pl.seek}
-        time={`${full(clock)} ${tzName}`} posLabel={`1m-Kerze ${pl.idx + 1}/${times.length} geschlossen`} />
+        speed={pl.speed} onSpeed={pl.setSpeed} pos={pl.idx} max={times.length - 1} onSeek={pl.seek}
+        time={`${clockText(pl.clock, tz)} ${tzName}`} posLabel={`1m-Kerze ${pl.idx + 1}/${times.length} geschlossen${live ? ` · offene Minute ${Math.floor(live.frac * 60)} s` : ""}`} track="Nur OHLC · 1m-Kerzen (keine Tick-Reihenfolge)" candleToggle probe={{ clock: pl.clock, closed: pl.idx, live }} />
 
       <div className="grid gap-2 xl:grid-cols-2">
         <Trail title={`Auslöser · Regeln ${shortV(tv.originLabel)}`} steps={trig} clock={clock} sel={sel} onPick={(s) => { setStepSel(s.key); seekTo(s.at); }} testid="scalp-trigger" accent="var(--cyan)" />

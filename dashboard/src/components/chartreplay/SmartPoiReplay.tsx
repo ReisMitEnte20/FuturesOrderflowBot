@@ -14,9 +14,10 @@ import { TickReplayChart, type ReplayMarker, type ReplayOverlay, type ReplaySlot
 import { FootprintLadder, tzFormats } from "./replayParts";
 import { ReplayBar } from "./ReplayBar";
 import { useReplayPlayer } from "./useReplayPlayer";
+import { useReplayPrefs } from "@/lib/replayPrefs";
+import { liveCandle, inferGrid, clockText } from "@/lib/candleAnim";
 
 const MIN = 60_000;
-const SPEEDS = [{ value: 30, label: "30×" }, { value: 60, label: "60×" }, { value: 180, label: "180×" }, { value: 600, label: "600×" }];
 const C = {
   vwap: "#b28be0", band: "#7c6aa8", avwap: "#e86fb0", dev: "#9fb4c8", stop: "#f0566a", target: "#3cf0a0", hvn: "#f0c35a", lvn: "#c08cff", profile: "#22b8f0",
   structure: "#8fa3b8", orderflow: "#ff8a5c", ha: "#ff8a5c", divL: "#3cf0a0", divS: "#f0566a", swing: "#eefcf6",
@@ -88,13 +89,18 @@ export function SmartPoiReplay({ runId, strategy, variant, exit, rid, ckey, onBa
     if (tr) { const end = Date.parse(tr.exitUtc) + 3 * MIN; const i = s.bars.findIndex((b) => Date.parse(b.t) + MIN >= end); return i < 0 ? s.bars.length - 1 : i; }
     return Math.min(s.bars.length - 1, (cand?.bar ?? 0) + 6);
   }, [s, tr, cand]);
-  const pl = useReplayPlayer(times, startIdx, 60);
+  const pl = useReplayPlayer(times, startIdx);
+  // Offene Minute: nur Darstellung (lib/candleAnim) – Strategie, Marker, Kennzahlen bleiben an der letzten GESCHLOSSENEN Kerze.
+  const { anim } = useReplayPrefs();
+  const grid = useMemo(() => inferGrid(s?.bars ?? []), [s]);
+  const live = useMemo(() => liveCandle(s?.bars ?? [], pl.idx, pl.clock, anim, grid), [s, pl.idx, pl.clock, anim, grid]);
   const idx = pl.idx;
   const clock = times ? times[idx] : 0;
   const slots = useMemo<ReplaySlot[]>(() => (s?.bars ?? []).map((b, i) => ({
     label: hm(Date.parse(b.t)), range: `${hm(Date.parse(b.t))}–${hm(Date.parse(b.t) + MIN)}`,
-    candle: i <= idx ? toCandle(b, i) : null, status: i <= idx ? "abgeschlossen" : null,
-  })), [s, idx]); // eslint-disable-line react-hooks/exhaustive-deps
+    candle: i <= idx ? toCandle(b, i) : live?.i === i ? { ...toCandle(b, i), ...live.ohlc, volume: 0, buyVolume: 0, sellVolume: 0, trades: 0 } : null,
+    status: i <= idx ? "abgeschlossen" : live?.i === i ? "simuliert" : null,
+  })), [s, idx, live]); // eslint-disable-line react-hooks/exhaustive-deps
   const delta = useMemo(() => ({ delta: (s?.bars ?? []).map((b, i) => (i <= idx ? b.delta : null)), cvd: (s?.bars ?? []).map((b, i) => (i <= idx ? b.cvd : null)) }), [s, idx]);
   const known = useMemo(() => (s ? knownAt(s, idx) : null), [s, idx]);
 
@@ -195,7 +201,7 @@ export function SmartPoiReplay({ runId, strategy, variant, exit, rid, ckey, onBa
             <span style={{ color: C.structure }}>■ Struktur</span><span style={{ color: C.orderflow }}>■ Orderflow-Zone</span>
             <span>{layers.allZones ? `${zoneList.length} aktive Zonen` : `${zoneList.length} nächste von ${known.zones.filter((z) => !z.invalid).length} aktiven Zonen`} · Klick auf eine Zone → Details</span>
           </div>
-          <TickReplayChart slots={slots} currentSlot={idx} lastPrice={price} follow height={540} markers={markers} delta={delta} levels={levels} zones={zones} overlays={overlays}
+          <TickReplayChart slots={slots} currentSlot={live ? live.i : idx} lastPrice={live ? live.ohlc.close : price} follow height={540} markers={markers} delta={delta} levels={levels} zones={zones} overlays={overlays}
             onSlotClick={(x) => setPick(x)} selectedSlot={pick}
             onPriceClick={(slot, p) => { const z = zoneUnder(zoneList, slot, p); if (z) setZoneSel(z.id); }} />
         </div>
@@ -206,8 +212,8 @@ export function SmartPoiReplay({ runId, strategy, variant, exit, rid, ckey, onBa
       </div>
 
       <ReplayBar unit="Kerze" playing={pl.playing} atEnd={pl.atEnd} onPlay={pl.play} onPause={pl.pause} onStep={pl.step}
-        speeds={SPEEDS} speed={pl.speed} onSpeed={pl.setSpeed} pos={idx} max={times.length - 1} onSeek={pl.seek}
-        time={`${f.full.format(clock)} ${tzName}`} posLabel={`1m-Kerze ${idx + 1}/${times.length} geschlossen`} />
+        speed={pl.speed} onSpeed={pl.setSpeed} pos={idx} max={times.length - 1} onSeek={pl.seek}
+        time={`${clockText(pl.clock, tz)} ${tzName}`} posLabel={`1m-Kerze ${idx + 1}/${times.length} geschlossen${live ? ` · offene Minute ${Math.floor(live.frac * 60)} s` : ""}`} track="Nur OHLC · 1m-Kerzen (keine Tick-Reihenfolge)" candleToggle probe={{ clock: pl.clock, closed: pl.idx, live }} />
 
       {cand && <Decision cand={cand} decided={decided} jr={jr} tv={tv} hm={hm} onSeek={seekTo} onZone={(id) => setZoneSel(id)} />}
       <p className="text-[11px] text-[var(--fg-dim)]">{s.note} {s.unavailable.length > 0 ? `Nicht verfügbar in dieser Session: ${s.unavailable.join(" ")}` : ""}</p>

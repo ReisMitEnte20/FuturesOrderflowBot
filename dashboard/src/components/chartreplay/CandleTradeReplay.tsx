@@ -10,9 +10,10 @@ import { Link } from "react-router";
 import { FootprintLadder, REAL_4RXV_LINK, Seg, tzFormats } from "./replayParts";
 import { ReplayBar } from "./ReplayBar";
 import { useReplayPlayer } from "./useReplayPlayer";
+import { useReplayPrefs } from "@/lib/replayPrefs";
+import { liveCandle, inferGrid, clockText } from "@/lib/candleAnim";
 
 const MIN = 60_000;
-const SPEEDS = [{ value: 30, label: "30×" }, { value: 60, label: "60×" }, { value: 180, label: "180×" }, { value: 600, label: "600×" }];
 type Layout = "alle" | "1m" | "5m";
 
 export function CandleTradeReplay({ runId, variant, tradeVariant, cid, onBack, onJournal }: {
@@ -46,14 +47,19 @@ export function CandleTradeReplay({ runId, variant, tradeVariant, cid, onBack, o
     const i = bars.bars.findIndex((b) => Date.parse(b.t) + MIN >= from);
     return Math.max(0, i);
   }, [bars, c]);
-  const pl = useReplayPlayer(times, startIdx, 60);
+  const pl = useReplayPlayer(times, startIdx);
+  // Offene Minute: nur Darstellung (lib/candleAnim) – Strategie, Marker, Kennzahlen bleiben an der letzten GESCHLOSSENEN Kerze.
+  const { anim } = useReplayPrefs();
+  const pxGrid = useMemo(() => inferGrid(bars?.bars ?? []), [bars]);
+  const live = useMemo(() => liveCandle(bars?.bars ?? [], pl.idx, pl.clock, anim, pxGrid), [bars, pl.idx, pl.clock, anim, pxGrid]);
   const clock = times ? times[pl.idx] : 0;   // Marktzeit = Schluss der zuletzt geschlossenen 1m-Kerze
 
   // ---- 1m- und 5m-Slots: nur geschlossene Kerzen; künftige Intervalle leer ----
   const slots1 = useMemo<ReplaySlot[]>(() => (bars?.bars ?? []).map((b, i) => ({
     label: hm(Date.parse(b.t)), range: `${hm(Date.parse(b.t))}–${hm(Date.parse(b.t) + MIN)}`,
-    candle: i <= pl.idx ? toCandle(b, i) : null, status: i <= pl.idx ? "abgeschlossen" : null,
-  })), [bars, pl.idx]); // eslint-disable-line react-hooks/exhaustive-deps
+    candle: i <= pl.idx ? toCandle(b, i) : live?.i === i ? { ...toCandle(b, i), ...live.ohlc, volume: 0, buyVolume: 0, sellVolume: 0, trades: 0 } : null,
+    status: i <= pl.idx ? "abgeschlossen" : live?.i === i ? "simuliert" : null,
+  })), [bars, pl.idx, live]); // eslint-disable-line react-hooks/exhaustive-deps
   const five = useMemo(() => {
     const out: { start: number; bars: { b: OfBar; i: number }[] }[] = [];
     (bars?.bars ?? []).forEach((b, i) => {
@@ -126,7 +132,7 @@ export function CandleTradeReplay({ runId, variant, tradeVariant, cid, onBack, o
   const big = (
     <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2" data-testid="ctr-1m">
       <div className="mb-1 flex items-baseline gap-2 text-[12px]"><b className="text-[var(--fg)]">1m · Bestätigung und Footprint</b><span className="text-[var(--fg-dim)]">Zeilen 1m Scale {num(grid / bars.rawTick, 0)} = {num(grid, 2)} Punkte · Delta/CVD am 1m-Schluss</span></div>
-      <TickReplayChart slots={slots1} currentSlot={pl.idx} lastPrice={bars.bars[pl.idx]?.close ?? null} follow height={layout === "alle" ? 470 : 560}
+      <TickReplayChart slots={slots1} currentSlot={live ? live.i : pl.idx} lastPrice={live ? live.ohlc.close : bars.bars[pl.idx]?.close ?? null} follow height={layout === "alle" ? 470 : 560}
         markers={markers1} delta={delta1} levels={levels} onSlotClick={(s) => setPick(s)} selectedSlot={pick} />
     </div>
   );
@@ -167,8 +173,8 @@ export function CandleTradeReplay({ runId, variant, tradeVariant, cid, onBack, o
       ) : layout === "1m" ? big : ctx5}
 
       <ReplayBar unit="Kerze" playing={pl.playing} atEnd={pl.atEnd} onPlay={pl.play} onPause={pl.pause} onStep={pl.step}
-        speeds={SPEEDS} speed={pl.speed} onSpeed={pl.setSpeed} pos={pl.idx} max={times.length - 1} onSeek={pl.seek}
-        time={`${full(clock)} ${tz === "Europe/London" ? "London" : "New York"}`} posLabel={`1m-Kerze ${pl.idx + 1}/${times.length} geschlossen`} />
+        speed={pl.speed} onSpeed={pl.setSpeed} pos={pl.idx} max={times.length - 1} onSeek={pl.seek}
+        time={`${clockText(pl.clock, tz)} ${tz === "Europe/London" ? "London" : "New York"}`} posLabel={`1m-Kerze ${pl.idx + 1}/${times.length} geschlossen${live ? ` · offene Minute ${Math.floor(live.frac * 60)} s` : ""}`} track="Nur OHLC · 1m-Kerzen (keine Tick-Reihenfolge)" candleToggle probe={{ clock: pl.clock, closed: pl.idx, live }} />
 
       <section className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3" data-testid="ctr-trail">
         <h3 className="mb-2 text-[14px] font-semibold text-[var(--fg)]">Warum eingestiegen, warum ausgestiegen</h3>

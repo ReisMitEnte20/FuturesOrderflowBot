@@ -13,9 +13,10 @@ import { dtmApi, dtmStatusAt, type DtmDay } from "@/lib/dtmApi";
 import { DtmStatusPanel } from "@/components/results/DailyMgmtCharts";
 import { ReplayBar } from "./ReplayBar";
 import { useReplayPlayer } from "./useReplayPlayer";
+import { useReplayPrefs } from "@/lib/replayPrefs";
+import { liveCandle, inferGrid, clockText } from "@/lib/candleAnim";
 
 const MIN = 60_000;
-const SPEEDS = [{ value: 30, label: "30×" }, { value: 60, label: "60×" }, { value: 180, label: "180×" }, { value: 600, label: "600×" }];
 const C = { blocked: "#f5e05a", vwap: "#b28be0", band: "#7c6aa8", dev: "#9fb4c8", stop: "#f0566a", target: "#3cf0a0", hvn: "#f0c35a", lvn: "#c08cff", p1: "#22b8f0", p2: "#8fd3ff", p3: "#8fa3b8", ha: "#ff8a5c", swing: "#eefcf6" };
 type Layer = "zones" | "hvn" | "vwap" | "profile" | "structure" | "ha" | "trade" | "blocked";
 const LAYERS: { key: Layer; label: string; color: string }[] = [
@@ -61,12 +62,17 @@ export function OrderflowV2Replay({ runId, config, signal, onBack, onSignal, dtm
     if (tr) { const end = Date.parse(tr.exitUtc) + 3 * MIN; const i = r.bars.findIndex((b) => Date.parse(b.t) + MIN >= end); return i < 0 ? r.bars.length - 1 : i; }
     return Math.min(r.bars.length - 1, r.signal.bar + 8);
   }, [r, tr]);
-  const pl = useReplayPlayer(times, startIdx, 60);
+  const pl = useReplayPlayer(times, startIdx);
+  // Offene Minute: nur Darstellung (lib/candleAnim) – Strategie, Marker, Kennzahlen bleiben an der letzten GESCHLOSSENEN Kerze.
+  const { anim } = useReplayPrefs();
+  const grid = useMemo(() => inferGrid(r?.bars ?? []), [r]);
+  const live = useMemo(() => liveCandle(r?.bars ?? [], pl.idx, pl.clock, anim, grid), [r, pl.idx, pl.clock, anim, grid]);
   const idx = pl.idx;
   const clock = times ? times[idx] : 0;
   const slots = useMemo<ReplaySlot[]>(() => (r?.bars ?? []).map((b, i) => ({
-    label: hm(Date.parse(b.t)), range: `${hm(Date.parse(b.t))}–${hm(Date.parse(b.t) + MIN)}`, candle: i <= idx ? toCandle(b, i) : null, status: i <= idx ? "abgeschlossen" : null,
-  })), [r, idx]); // eslint-disable-line react-hooks/exhaustive-deps
+    label: hm(Date.parse(b.t)), range: `${hm(Date.parse(b.t))}–${hm(Date.parse(b.t) + MIN)}`, candle: i <= idx ? toCandle(b, i) : live?.i === i ? { ...toCandle(b, i), ...live.ohlc, volume: 0, buyVolume: 0, sellVolume: 0, trades: 0 } : null,
+    status: i <= idx ? "abgeschlossen" : live?.i === i ? "simuliert" : null,
+  })), [r, idx, live]); // eslint-disable-line react-hooks/exhaustive-deps
   const nFive = r ? fivesClosedAt(r.fives, clock) : 0;
   const fiveSlots = useMemo<ReplaySlot[]>(() => (r?.fives ?? []).map((x, k) => ({
     label: hm(Date.parse(x.t)), range: `${hm(Date.parse(x.t))}–${hm(Date.parse(x.close))}`,
@@ -184,7 +190,7 @@ export function OrderflowV2Replay({ runId, config, signal, onBack, onSignal, dtm
             <div className="mb-1 flex h-1.5 overflow-hidden rounded-full bg-[var(--bg-2)]" aria-label="Regime je Kerze" data-testid="v2-regime-band">
               {segs.map((s, i) => <div key={i} title={s.regime} style={{ width: `${((s.to - s.from + 1) / r.bars.length) * 100}%`, background: REGIME_COLOR[s.regime] }} className="transition-all duration-300" />)}
             </div>
-            <TickReplayChart slots={slots} currentSlot={idx} lastPrice={cur.close} follow height={470} markers={markers} delta={delta} levels={levels} zones={zones} overlays={overlays}
+            <TickReplayChart slots={slots} currentSlot={live ? live.i : idx} lastPrice={live ? live.ohlc.close : cur.close} follow height={470} markers={markers} delta={delta} levels={levels} zones={zones} overlays={overlays}
               onSlotClick={(x) => setPick(x)} selectedSlot={pick} />
           </div>
           <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2" data-testid="v2-chart-5m">
@@ -232,8 +238,8 @@ export function OrderflowV2Replay({ runId, config, signal, onBack, onSignal, dtm
       </div>
 
       <ReplayBar unit="Kerze" playing={pl.playing} atEnd={pl.atEnd} onPlay={pl.play} onPause={pl.pause} onStep={pl.step}
-        speeds={SPEEDS} speed={pl.speed} onSpeed={pl.setSpeed} pos={idx} max={times.length - 1} onSeek={pl.seek}
-        time={`${f.full.format(clock)} ${tz === "Europe/London" ? "London" : "New York"}`} posLabel={`1m-Kerze ${idx + 1}/${times.length}`} />
+        speed={pl.speed} onSpeed={pl.setSpeed} pos={idx} max={times.length - 1} onSeek={pl.seek}
+        time={`${clockText(pl.clock, tz)} ${tz === "Europe/London" ? "London" : "New York"}`} posLabel={`1m-Kerze ${idx + 1}/${times.length} geschlossen${live ? ` · offene Minute ${Math.floor(live.frac * 60)} s` : ""}`} track="Nur OHLC · 1m-Kerzen (keine Tick-Reihenfolge)" candleToggle probe={{ clock: pl.clock, closed: pl.idx, live }} />
     </Shell>
   );
 }
