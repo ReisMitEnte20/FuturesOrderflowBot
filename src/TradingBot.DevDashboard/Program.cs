@@ -40,6 +40,8 @@ var tickReplay = string.IsNullOrWhiteSpace(tickReplayCollection)
         : TickReplayService.ForCollectionsRoots(new[] { tickReplayRoot, tickReplayLondonRoot }, tickReplayCache, sessionSchedule.Definitions())
     : new TickReplayService(tickReplayCollection, tickReplayCache);
 builder.Services.AddSingleton(tickReplay);
+// ATAS-Demo-Journal (nur lesen; der Adapter in ATAS schreibt). Keine Orders, keine Execution-Referenz.
+builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Demo.DemoJournalService(repoRoot ?? AppContext.BaseDirectory));
 // LONDON + NEW YORK (gemeinsamer Lauf, eine Strategie, ein Konto) – Plan und Lauf ueber die bestehende Tick-Engine; Laeufe
 // liegen lokal unter artifacts/sessions-runs (gitignored).
 builder.Services.AddSingleton(new SessionPlanService(tickReplay, repoRoot ?? AppContext.BaseDirectory));
@@ -293,6 +295,16 @@ tr.MapGet("/sessions/{jobId}/ticks", (string jobId, long offset, int count, Tick
 });
 
 // London + New York: Plan pruefen, gemeinsamen Lauf starten (synchron, max. 31 Kalendertage), gespeicherte Laeufe lesen.
+// ATAS-Demo (B/R0): Status „Jetzt“, Journal-Trades (ATAS-Demo-Fill | Modell-Fill), Replay-Daten. Nur lesen.
+var demo = app.MapGroup("/api/demo").RequireCors(ReactCors);
+demo.MapGet("/now", (TradingBot.DevDashboard.Services.Demo.DemoJournalService s) => Results.Ok(s.Now(DateTimeOffset.UtcNow)));
+demo.MapGet("/trades", (bool? history, TradingBot.DevDashboard.Services.Demo.DemoJournalService s) => Results.Ok(s.Trades(history ?? false)));
+demo.MapGet("/replay", (string run, string sig, bool? history, TradingBot.DevDashboard.Services.Demo.DemoJournalService s) =>
+{
+    try { return Results.Ok(s.Replay(run, sig, history ?? false)); }
+    catch (Exception ex) when (ex is ArgumentException or FileNotFoundException) { return Results.NotFound(new { error = ex.Message }); }
+});
+
 var ss = app.MapGroup("/api/backtest/sessions").RequireCors(ReactCors);
 ss.MapGet("/plan", (string from, string to, int? closeOutMinutes, SessionPlanService s) =>
 {
@@ -825,6 +837,10 @@ ofv2.MapGet("/money/runs/{id}", (string id, IServiceProvider sp) => Ofv2(sp)?.Ge
 ofv2.MapGet("/money/runs/{id}/account", (string id, string key, string start, IServiceProvider sp) =>
     Ofv2(sp)?.MoneyAccount(id, key, start) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Konto nicht gefunden." }));
 // VORWÄRTSTEST B/R0 (docs/LUCID_FORWARD_REGISTER.md): ein simuliertes Konto auf neuen Live-Sessions nach dem Freeze. Nur Simulation – keine Orders, keine Broker-Verbindung.
+// B/R0-KERN (Br0Core): Gleichheit mit dem Referenzpfad + Kausalität (Präfix-Prüfung). Nur Rechnung, keine Orders.
+// Historisches Beispiel-Journal (Live-Engine + Shadow auf gespeicherten Daten, gekennzeichnet; kein Demo-Fill) in <Journal>/historisch.
+ofv2.MapPost("/br0/history-example", (string? session, string? day, TradingBot.DevDashboard.Services.Demo.DemoJournalService dj, IServiceProvider sp) => Fwd(sp, s => Results.Ok(new { runId = s.Br0HistoryExample(dj.HistoryRoot, session, day), root = dj.HistoryRoot })));
+ofv2.MapGet("/br0/parity", (bool? causal, bool? live, IServiceProvider sp) => Fwd(sp, s => Results.Ok(s.Br0Parity(causal ?? true, live ?? false))));
 ofv2.MapGet("/forward", (IServiceProvider sp) => Fwd(sp, s => Results.Ok(s.ForwardView())));
 ofv2.MapGet("/forward/recorder", (IServiceProvider sp) => Fwd(sp, s => Results.Ok(s.ForwardRecorder())));
 ofv2.MapPost("/forward/ingest", (IServiceProvider sp) => Fwd(sp, s => Results.Ok(s.ForwardIngest())));

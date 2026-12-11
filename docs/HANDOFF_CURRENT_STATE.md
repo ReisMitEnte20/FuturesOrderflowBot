@@ -2,6 +2,27 @@
 
 > Stand: **2026-09-27**. Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
 
+## ATAS-Demo-Strategie B/R0 + Demo-Bot-Dashboard (2026-12-11)
+
+- **Gemeinsamer Kern:**
+  - `Br0Core` (Application) und `src/TradingBot.AtasDemo` (neu): `Br0LiveEngine`, `DemoGate`/`DemoArming`, `DemoOrderController`, `DemoJournal`, `Br0ShadowModel`.
+  - Parität über 448 Sessions: Referenz 180 = Kern 180 = Live-Klasse 180. Kausal: 74 016 Präfixe, 0 Abweichungen (`/api/backtest/ofv2/br0/parity?causal=true&live=true`).
+- **ATAS-Adapter:**
+  - Quelle `research/atas-demo-strategy/` (ChartStrategy „FOB · NY-POC + Eröffnungs-Pullback · DEMO“ 1.0.0). Build, Install und Uninstall per Skript; gebaut gegen ATAS 8.0.16; Ladetest ok.
+  - Sendet nur bei `AccountKind == Simulator` und freigegebenem Portfolio. Nach dem Start ist der Adapter aus.
+  - Doku und Ein-Bildschirm-Anleitung: `docs/ATAS_DEMO_STRATEGY.md`.
+- **Journal:**
+  - `%APPDATA%\FOB\atas-demo`, gelesen vom Backend `/api/demo/{now,trades,replay}`.
+  - Dashboard `/demo`: Jetzt / Trades / Ergebnisse, Replay pausiert 1×. Keine Order-Knöpfe.
+  - Historisches Beispiel `historisch-newyork-2026-11-13`, gekennzeichnet.
+- **Nicht nachgewiesen:** ATAS-Demo-Order und bestätigter Demo-Fill. ATAS lief nicht. Es gibt 0 Demo-Trades.
+- **Weitere Doku:**
+  - `docs/LUCID_FLEX_VS_PRO.md`: Regelmatrix, Beispiel 504,90 ✓, zwei Szenarien für die 2. Auszahlung.
+  - `docs/NASDAQ_FULLDAY_TICKS.md`: Inventur; kein voller MNQ-Ticktag in offenem Format.
+  - `docs/EVAL_SEARCH_2026-12-11.md`: Suche nicht ausgeführt → B/R0 bleibt.
+- **Tests:** dotnet 1157/1157; öffentlich (`-p:FobNoPrivate=true`) 1152 + 4 übersprungen; npm 230/230; Build grün.
+- **Nächster Schritt:** ATAS mit ATAS Sim starten, Strategie laut Anleitung hinzufügen, freigeben, scharf schalten. Ersten echten Demo-Trade im Journal und Replay prüfen.
+
 ## Vorwärtstest B/R0 – ein Konto auf neuen MNQ-Sessions (2026-12-11)
 
 - **Eingefroren** vor der ersten neuen Session: `config/propfirms/lucid-forward.json`, Freeze 2026-12-11T02:30Z, B/R0 aus `e60-20261211-011303` unverändert. Primär 1 Tick, Stress 2 Ticks getrennt. DLL 1.200 USD als „im Modell angesetzte Tagesgrenze“. Regeln: `docs/LUCID_FORWARD_REGISTER.md`.
