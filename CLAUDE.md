@@ -118,6 +118,20 @@ API-Basisadresse zentral in `dashboard/src/lib/apiBase.ts`; überschreibbar via 
 - Keine neue Phase ohne Freigabe starten. Keine langen Architektur-Wiederholungen.
 - Nachher Build+Test grün halten, Dateien auflisten, auf Freigabe warten (kein Auto-Commit).
 
+### Start jeder neuen Aufgabe (auch nach Chatwechsel oder in VS Code)
+
+1. Am tatsächlichen Quellstand arbeiten: `git status`, aktueller Branch, `git log --oneline -3`, `git worktree list`.
+   Änderungen, die vor dem Auftrag schon vorhanden waren, notieren und nicht zurückstellen.
+2. Aktuelle Übergabe lesen: oberster Eintrag in `docs/HANDOFF_CURRENT_STATE.md` (dazu Hindsight, falls verfügbar).
+   Gespeicherte Angaben immer gegen Git/Code prüfen. Ohne Hindsight/CodeMunch normal weiterarbeiten und das benennen.
+3. Zu Beginn kurz sagen, was geändert wird und in welcher Datei der Nutzer mitlesen kann.
+4. Nach einem zusammenhängenden Schritt: wichtigste Dateien als anklickbare Verweise (`pfad:zeile`), Grund, Testergebnis.
+   Bei größeren Änderungen nennen, welcher Diff zuerst zu öffnen ist (VS Code: Quellcodeverwaltung → Datei anklicken).
+   Eigene Änderungen getrennt von vorher vorhandenen ausweisen.
+5. Übergabe pflegen: Nach wesentlichen Änderungen in `docs/HANDOFF_CURRENT_STATE.md` den letzten geprüften Stand
+   (Branch/Commit, Tests), offene Punkte und den nächsten konkreten Schritt eintragen. Keine Zugangsdaten, privaten
+   Logs oder Marktdaten.
+
 ## Aktuelle sinnvolle nächste Arbeitsbereiche
 
 - Replay-UI verfeinern; echte Backtest-Trades ins Replay integrieren.

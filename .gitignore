@@ -62,3 +62,6 @@ research/atas-live-bridge/out/
 
 # Demo-Vorschau: reines Build-Artefakt (aus dashboard/ mit VITE_QUANT_API=/api/quant VITE_BACKTEST_API=/api/backtest neu baubar)
 dashboard/dist-demo/
+
+# Vite-Cache im Repo-Wurzelordner (lokal)
+.vite/
