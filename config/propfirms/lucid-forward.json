@@ -1,0 +1,22 @@
+{
+  "id": "lucid-forward-b-r0",
+  "frozenAt": "2026-12-11 (vor der ersten neuen Session)",
+  "freezeUtc": "2026-12-11T02:30:00Z",
+  "note": "Vorwärtstest B/R0 (docs/LUCID_FORWARD_REGISTER.md): EIN simuliertes LucidFlex-50K-Konto ab dem ersten geeigneten Handelstag nach dem Freeze, fortlaufend, kein Neustart, kein Reset. Nur Simulation – keine Orders, keine Broker-Verbindung.",
+  "sourceRun": "e60-20261211-011303",
+  "model": "B-R0",
+  "primarySlip": 1,
+  "stressSlip": 2,
+  "horizons": [14, 30, 45, 60],
+  "receiptBusinessDays": 2,
+  "dllLabel": "im Modell angesetzte Tagesgrenze (1.200 USD wie in der Referenz; für dein Konto nicht belegt)",
+  "marketClosed": ["2026-12-25", "2027-01-01"],
+  "marketClosedNote": "CME-Aktienindex-Futures ohne Handel im NY-Fenster; gepflegte Liste. Ein hier fehlender Feiertag zählt als fehlende Session (konservativ), nie als Nulltag.",
+  "match": { "maxMinutes": 15, "maxTicks": 40, "rule": "Meine Markierung und ein Bot-Signal meinen dieselbe Gelegenheit, wenn Session und Richtung gleich sind, die Marktzeit höchstens 15 Minuten und der Preis (mein Trigger gegen Bot-Signalkurs) höchstens 40 Roh-Ticks (10 Punkte) auseinanderliegt. „Auslassen“ innerhalb von 15 Minuten um ein Bot-Signal = bewusst gegen den Bot." },
+  "references": [
+    { "path": "artifacts/strategy-research/lucid-money-runs/mny-20261211-015000/summary.json", "sha256": "7a638b5dcbb3ddb5f134d0a352d914690df5e9444b312c60568c8ee51006ae11" },
+    { "path": "artifacts/strategy-research/lucid-eval60-runs/e60-20261211-011303/summary.json", "sha256": "d0591d2197fbd5f737675c373227c9e201509f8252adabfae52f4df3ca60b794" },
+    { "path": "artifacts/strategy-research/lucid-eval60-runs/e60-20261211-011303/cands.1.json", "sha256": "d2897f87ce9cef6e3fcb578fbd2ffd5f428a0d30eee2190725b507ea5e396ab7" },
+    { "path": "config/propfirms/lucidflex-50k.json", "sha256": "776e92d9c69cd4be56dfc6051a8c2ddcb88cf8288c9f3ee0f507e988f5cbdb4b" }
+  ]
+}
