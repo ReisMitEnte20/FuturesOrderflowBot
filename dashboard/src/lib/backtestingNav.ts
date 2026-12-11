@@ -11,8 +11,15 @@
 //   ?view=results&dtm=<id>[&dtab=…][&dc=<config>][&dr=<regel>][&dday=YYYY-MM-DD]   (Tagesmanagement)
 //   ?view=results&lf=<id>[&lftab=…][&lfv=A|B][&lfz=<MNQ>][&lfp=<Tick>][&lfm=offen|realisiert][&lfd=YYYY-MM-DD]   (LucidFlex 50K)
 //   ?view=results&lt=<id>[&lttab=…][&lts=<Szenario>][&ltm=OpenSure|OpenMax|Realized][&ltd=YYYY-MM-DD][&ltp=P0..P3][&lte=<Schritt>][&ltx=single|rebuy]   (LucidFlex Intelligent Trader)
+//   ?view=results&x30=<id>[&x30s=2|3]   (X30 – Variantenstudie Tagesstopp/Ausstieg/Größe)
+//   ?view=results&lim=<id>[&lims=2]     (LIM – V1 Limit- gegen Market-Einstieg)
+//   ?view=results&h14=<id>[&h14s=2|3][&h14r=Tag|Session][&h14st=Kerze]   (H14 – neues Marktverhalten, Lucid 50K 14 Tage)
+//   ?view=results&e60=<id>[&mny=<id>][&mnyp=funded][&mnyh=30|90|120][&mnym=A-R0][&mnys=2][&mnyv=stress][&mnyf=fest][&mnyx=Preis][&mnyb=1][&mnyc=Tag:Feld][&mnya=Start][&fws=Tag|Session][&fwp=1 Übung][&fwc=Kategorie]   (Eval60 + Vorwärtstest + Geld-Prognose)
+//   ?view=results&e30=<id>[&e30p=Pro][&e30s=2][&e30m=A-R0|A-R1|A-R2|B-R1|B-R2]   (Eval30 – Lucid 50K, 30 Kalendertage)
 //   ?view=results&l21=<id>[&l21tab=…][&l21h=3|7|14|21|30][&l21q=1|3][&l21p=<Tick>][&l21m=M2|M3|M4][&l21d=Start][&l21t=Tag][&l21r=Tag|Session][&l21s=Kerze][&l21x=p]   (LucidFlex 21 Tage)
 //   ?view=results&lv3=<id>[&lv3tab=…][&lv3c=A|B|C][&lv3v=D0..D5|ALT][&lv3q=1|3][&lv3p=<Tick>][&lv3w=21|30][&lv3d=Start][&lv3t=Tag][&lv3r=Tag|Session][&lv3s=Kerze][&lv3x=p]   (LucidFlex V3)
+//   ?view=results&pp1=<id>[&pp1tab=uebersicht|journal|replay][&pp1f=haupt|verworfen|basis|aehnlich][&pp1c=<Kandidat>][&pp1d=Tag|Session][&pp1rv=1 Meine Entscheidung][&pp1pr=1 blinde Sichtprobe]   (POI-Pullback V1, Minutenpfad)
+//   ?view=results&cs1=<id>[&cs1tab=…][&cs1v=H2|H3][&cs1x=E1..E5][&cs1q=<MNQ>][&cs1h=<Tag>][&cs1d=Start][&cs1t=Tag][&cs1r=Tag|Session][&cs1s=Minute][&cs1g=r|s|e<Id>][&cs1k=Filter][&cs1m=<Minute>][&cs1n=Session][&cs1c=Kombination]   (Confluence Scalper V1)
 //   ?view=research[&run=<id>]
 
 export type MainView = "backtest" | "results" | "replay";
@@ -34,13 +41,17 @@ const KEEP: Record<View, string[]> = {
     "spoi", "sptab", "sps", "spv", "spx", "spacc", "spk", "spc",
     "v2", "v2tab", "v2c", "v2acc", "v2k", "v2s", "dtm", "dtab", "dc", "dr", "dday", "lf", "lftab", "lfv", "lfz", "lfp", "lfm", "lfd",
     "lt", "lttab", "lts", "ltm", "ltd", "ltp", "lte", "ltx", "l21", "l21tab", "l21h", "l21q", "l21p", "l21m", "l21d", "l21t", "l21r", "l21s", "l21x",
-    "lv3", "lv3tab", "lv3c", "lv3v", "lv3q", "lv3p", "lv3w", "lv3d", "lv3t", "lv3r", "lv3s", "lv3x"],
-  replay: ["day", "sess", "chart", "srun", "run", "mrun", "trade", "parity", "pt", "startc", "scat", "sct", "setup", "sid", "sat", "back", "ofv", "var", "cid", "osess", "grp", "tv",
+    "lv3", "lv3tab", "lv3c", "lv3v", "lv3q", "lv3p", "lv3w", "lv3d", "lv3t", "lv3r", "lv3s", "lv3x",
+    "cs1", "cs1tab", "cs1v", "cs1x", "cs1q", "cs1h", "cs1d", "cs1t", "cs1r", "cs1s", "cs1g", "cs1k", "cs1m", "cs1n", "cs1c", "pp1", "pp1tab", "pp1f", "pp1c", "pp1d", "pp1rv", "pp1pr",
+    "e30", "e30p", "e30s", "e30m", "h14", "h14s", "h14r", "h14st", "x30", "x30s", "lim", "lims", "e60", "e60m", "e60s", "e60h", "e60v", "e60p", "e60a",
+    "mny", "mnyp", "mnyh", "mnym", "mnys", "mnyv", "mnyf", "mnyx", "mnyb", "mnyc", "mnya", "fws", "fwp", "fwc"],
+  replay: ["day", "sess", "chart", "srun", "run", "mrun", "trade", "parity", "pt", "startc", "scat", "sct", "setup", "sid", "sat", "back", "rv", "ofv", "var", "cid", "osess", "grp", "tv",
     "poi", "rid", "plan", "pvar", "pplan", "pmode", "psess", "psetup", "ppoi", "ids", "idsl", "nypoc", "ntab", "scalp", "stab", "svar", "splan", "sacc",
     "spoi", "sptab", "sps", "spv", "spx", "spacc", "spk", "spc",
     "v2", "v2tab", "v2c", "v2acc", "v2k", "v2s", "dtm", "dtab", "dc", "dr", "dday", "lf", "lftab", "lfv", "lfz", "lfp", "lfm", "lfd",
     "lt", "lttab", "lts", "ltm", "ltd", "ltp", "lte", "ltx", "l21", "l21tab", "l21h", "l21q", "l21p", "l21m", "l21d", "l21t", "l21r", "l21s", "l21x",
-    "lv3", "lv3tab", "lv3c", "lv3v", "lv3q", "lv3p", "lv3w", "lv3d", "lv3t", "lv3r", "lv3s", "lv3x"],
+    "lv3", "lv3tab", "lv3c", "lv3v", "lv3q", "lv3p", "lv3w", "lv3d", "lv3t", "lv3r", "lv3s", "lv3x",
+    "cs1", "cs1tab", "cs1v", "cs1x", "cs1q", "cs1h", "cs1d", "cs1t", "cs1r", "cs1s", "cs1g", "cs1k", "cs1m", "cs1n", "cs1c", "pp1", "pp1tab", "pp1f", "pp1c", "pp1d", "pp1rv", "pp1pr"],
   research: ["run"],
 };
 

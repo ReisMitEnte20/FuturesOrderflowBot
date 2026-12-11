@@ -60,8 +60,24 @@ import { TRADER_STRATEGY, LucidTraderStart } from "@/components/results/LucidTra
 import { LT_TABS, LucidTraderReport, type LtState, type LtTab } from "@/components/results/LucidTraderReport";
 import { L21_TABS, Lucid21Report, type L21State, type L21Tab } from "@/components/results/Lucid21Report";
 import { l21Api, type L21RunSummary } from "@/lib/l21Api";
+import { Eval30Report, type E30State } from "@/components/results/Eval30Report";
+import { H14Report, type H14State } from "@/components/results/H14Report";
+import { X30Report, type X30State } from "@/components/results/X30Report";
+import { x30Api, type X30RunSummary } from "@/lib/x30Api";
+import { LimReport, type LimState } from "@/components/results/LimReport";
+import { limApi, type LimRunSummary } from "@/lib/limApi";
+import { Eval60Report, type E60State } from "@/components/results/Eval60Report";
+import type { MoneyState } from "@/components/results/Eval60Money";
+import type { FwState } from "@/components/results/ForwardSection";
+import { e60Api, type E60RunSummary } from "@/lib/e60Api";
+import { h14Api, type H14RunSummary } from "@/lib/h14Api";
+import { e30Api, type E30RunSummary } from "@/lib/e30Api";
 import { LucidV3Report, V3_TABS, type V3State, type V3Tab } from "@/components/results/LucidV3Report";
 import { lv3Api, type V3RunSummary } from "@/lib/lv3Api";
+import { ConfluenceReport, CS_TABS, type CsState, type CsTab, type CsJFilter } from "@/components/results/ConfluenceReport";
+import { cs1Api, type CsRunSummary } from "@/lib/cs1Api";
+import { PoiPullbackReport, type PpState, type PpTab, type PpFilter } from "@/components/results/PoiPullbackReport";
+import { pp1Api, type PpmRunSummary } from "@/lib/pp1Api";
 import { traderApi, type TrRunSummary } from "@/lib/traderApi";
 import { LF_TABS, LucidFlexReport, type LfState, type LfTab } from "@/components/results/LucidFlexReport";
 import { lucidApi, type LucidRunSummary } from "@/lib/lucidApi";
@@ -152,7 +168,7 @@ export function Backtesting({ defaultView = "backtest" }: { defaultView?: View }
             ? <LucidFlexStart onOpen={(id) => go("results", { lf: id })}
                 strategySelect={<Field label="Strategie"><Select value={LUCID_STRATEGY.id} onChange={(v) => patch({ data: dataOf(v) })} testid="bt-strategy" options={TOP_STRATEGIES} /></Field>} />
             : q.get("data") === "ltr"
-            ? <LucidTraderStart onOpen={(id) => go("results", { lt: id })} onOpen21={(id) => go("results", { l21: id })} onOpenV3={(id) => go("results", { lv3: id })}
+            ? <LucidTraderStart onOpen={(id) => go("results", { lt: id })} onOpen21={(id) => go("results", { l21: id })} onOpenE30={(id) => go("results", { e30: id })} onOpenV3={(id) => go("results", { lv3: id })} onOpenCs={(id) => go("results", { cs1: id })}
                 strategySelect={<Field label="Strategie"><Select value={TRADER_STRATEGY.id} onChange={(v) => patch({ data: dataOf(v) })} testid="bt-strategy" options={TOP_STRATEGIES} /></Field>} />
             : q.get("data") === "mtf"
             ? <MtfStart initialStrategy={q.get("ms")} onStarted={(id) => go("results", { mrun: id })} onLeave={() => patch({ data: null, ms: null })} />
@@ -245,7 +261,7 @@ function ReplayView({ q, patch }: { q: URLSearchParams; patch: Patch }) {
   if (setup != null) {
     // Setup-Beobachter: gespeicherte Regel-Entscheidungen Tick für Tick (read-only, keine Orders, keine Fills).
     const sid = q.get("sid");
-    return <SetupObserverPage runId={setup === "list" ? null : setup} sid={sid && /^\d+$/.test(sid) ? Number(sid) : null} at={q.get("sat")}
+    return <SetupObserverPage runId={setup === "list" ? null : setup} sid={sid && /^\d+$/.test(sid) ? Number(sid) : null} at={q.get("sat")} review={q.get("rv") === "1"}
       backLabel={q.get("back") ? "← Zum Ergebnis" : undefined} onPick={(kv) => patch(kv)} onBack={() => {
         // Aus „Ergebnisse“ geöffnet: zurück zum Lauf und zur selben Kandidatenzeile; sonst zum freien Replay.
         const from = q.get("back");
@@ -307,6 +323,23 @@ function ResultsView({ q, go, patch }: { q: URLSearchParams; go: (v: View, kv?: 
         ...(x.mode ? { ltm: x.mode === "OpenSure" ? null : x.mode } : {}), ...(x.start !== undefined ? { ltd: x.start } : {}), ...(x.payout ? { ltp: x.payout === "P0" ? null : x.payout } : {}),
         ...(x.step !== undefined ? { lte: x.step == null ? null : String(x.step) } : {}), ...(x.x !== undefined ? { ltx: x.x || null } : {}) })} />;
   }
+  const pp1 = q.get("pp1");
+  if (pp1 && /^pp1-[0-9-]+$/.test(pp1)) {
+    return <PoiPullbackReport key={pp1} runId={pp1} state={ppParams(q)} onBack={back}
+      onState={(x) => patch({ ...(x.tab ? { pp1tab: x.tab === "uebersicht" ? null : x.tab } : {}), ...(x.f ? { pp1f: x.f === "haupt" ? null : x.f } : {}),
+        ...(x.c !== undefined ? { pp1c: x.c == null ? null : String(x.c) } : {}), ...(x.d !== undefined ? { pp1d: x.d } : {}),
+        ...(x.rv !== undefined ? { pp1rv: x.rv ? "1" : null } : {}), ...(x.pr !== undefined ? { pp1pr: x.pr ? "1" : null } : {}) })} />;
+  }
+  const cs1 = q.get("cs1");
+  if (cs1 && /^cs1-[0-9-]+$/.test(cs1)) {
+    return <ConfluenceReport key={cs1} runId={cs1} state={csParams(q)} onBack={back}
+      onState={(x) => patch({ ...(x.tab ? { cs1tab: x.tab === "konto" ? null : x.tab } : {}), ...(x.v ? { cs1v: x.v === "H2" ? null : x.v } : {}),
+        ...(x.x ? { cs1x: x.x === "E2" ? null : x.x } : {}), ...(x.q != null ? { cs1q: x.q === 10 ? null : String(x.q) } : {}), ...(x.h != null ? { cs1h: x.h === 21 ? null : String(x.h) } : {}),
+        ...(x.start !== undefined ? { cs1d: x.start } : {}), ...(x.day !== undefined ? { cs1t: x.day } : {}), ...(x.replay !== undefined ? { cs1r: x.replay } : {}),
+        ...(x.step !== undefined ? { cs1s: x.step == null ? null : String(x.step) } : {}), ...(x.sel !== undefined ? { cs1g: x.sel } : {}),
+        ...(x.jf ? { cs1k: x.jf === "alle" ? null : x.jf } : {}), ...(x.minute != null ? { cs1m: x.minute === 10 ? null : String(x.minute) } : {}),
+        ...(x.js ? { cs1n: x.js === "alle" ? null : x.js } : {}), ...(x.jc ? { cs1c: x.jc === "alle" ? null : x.jc } : {}) })} />;
+  }
   const lv3 = q.get("lv3");
   if (lv3 && /^lv3-[0-9-]+$/.test(lv3)) {
     return <LucidV3Report key={lv3} runId={lv3} state={lv3Params(q)} onBack={back}
@@ -315,6 +348,34 @@ function ResultsView({ q, go, patch }: { q: URLSearchParams; go: (v: View, kv?: 
         ...(x.slip != null ? { lv3p: x.slip === 1 ? null : String(x.slip) } : {}), ...(x.wh != null ? { lv3w: x.wh === 21 ? null : String(x.wh) } : {}),
         ...(x.start !== undefined ? { lv3d: x.start } : {}), ...(x.day !== undefined ? { lv3t: x.day } : {}), ...(x.replay !== undefined ? { lv3r: x.replay } : {}),
         ...(x.step !== undefined ? { lv3s: x.step == null ? null : String(x.step) } : {}), ...(x.nodelta !== undefined ? { lv3x: x.nodelta ? "p" : null } : {}) })} />;
+  }
+  const e60 = q.get("e60");
+  if (e60 && /^e60-[0-9-]+$/.test(e60)) {
+    return <Eval60Report key={e60} runId={e60} state={e60Params(q)} onBack={back}
+      onState={(x) => patch({ ...(x.model ? { e60m: x.model === "B-R0" ? null : x.model } : {}), ...(x.slip != null ? { e60s: x.slip === 1 ? null : String(x.slip) } : {}),
+        ...(x.h != null ? { e60h: x.h === 60 ? null : String(x.h) } : {}), ...(x.view ? { e60v: x.view === "alle" ? null : x.view } : {}),
+        ...(x.part !== undefined ? { e60p: x.part } : {}), ...(x.acc !== undefined ? { e60a: x.acc } : {}) })}
+      money={moneyParams(q)} onMoney={(x) => patch(moneyPatch(x))} fw={fwParams(q)} onFw={(x) => patch(fwPatch(x))} />;
+  }
+  const lim = q.get("lim");
+  if (lim && /^lim-[0-9-]+$/.test(lim)) {
+    return <LimReport key={lim} runId={lim} state={limParams(q)} onBack={back} onState={(x) => patch({ ...(x.slip != null ? { lims: x.slip === 1 ? null : String(x.slip) } : {}) })} />;
+  }
+  const x30 = q.get("x30");
+  if (x30 && /^x30-[0-9-]+$/.test(x30)) {
+    return <X30Report key={x30} runId={x30} state={x30Params(q)} onBack={back} onState={(x) => patch({ ...(x.slip != null ? { x30s: x.slip === 1 ? null : String(x.slip) } : {}) })} />;
+  }
+  const h14 = q.get("h14");
+  if (h14 && /^h14-[0-9-]+$/.test(h14)) {
+    return <H14Report key={h14} runId={h14} state={h14Params(q)} onBack={back}
+      onState={(x) => patch({ ...(x.slip != null ? { h14s: x.slip === 1 ? null : String(x.slip) } : {}), ...(x.replay !== undefined ? { h14r: x.replay } : {}),
+        ...(x.step !== undefined ? { h14st: x.step == null ? null : String(x.step) } : {}) })} />;
+  }
+  const e30 = q.get("e30");
+  if (e30 && /^e30-[0-9-]+$/.test(e30)) {
+    return <Eval30Report key={e30} runId={e30} state={e30Params(q)} onBack={back} onOpen60={(id) => go("results", { e60: id })}
+      onState={(x) => patch({ ...(x.product ? { e30p: x.product === "Flex" ? null : x.product } : {}), ...(x.slip != null ? { e30s: x.slip === 1 ? null : String(x.slip) } : {}),
+        ...(x.model ? { e30m: x.model === "B-R0" ? null : x.model } : {}) })} />;
   }
   const l21 = q.get("l21");
   if (l21 && /^l21-[0-9-]+$/.test(l21)) {
@@ -426,13 +487,13 @@ function ResultsView({ q, go, patch }: { q: URLSearchParams; go: (v: View, kv?: 
       onReplay={(t) => { patch({ trade: String(t) }); navigate(replayLink("mrun", mrun, { trade: t })); }} />
   );
   return (
-    <ResultsList onOpen={(r) => (r.kind === "lv3" ? go("results", { lv3: r.id }) : r.kind === "l21" ? go("results", { l21: r.id }) : r.kind === "ltr" ? go("results", { lt: r.id }) : r.kind === "lucid" ? go("results", { lf: r.id }) : r.kind === "dtm" ? go("results", { dtm: r.id }) : r.kind === "ofv2" ? go("results", { v2: r.id }) : r.kind === "spoi" ? go("results", { spoi: r.id }) : r.kind === "scalp" ? go("results", { scalp: r.id }) : r.kind === "nypoc" ? go("results", { nypoc: r.id }) : r.kind === "poi" ? go("results", { poi: r.id }) : r.kind === "ofv" ? go("results", { ofv: r.id }) : r.kind === "session" ? go("results", { srun: r.id }) : r.kind === "mtf" ? go("results", { mrun: r.id }) : r.kind === "search" ? go("results", { search: r.id }) : r.classic ? go("research", { run: r.id }) : go("results", { run: r.id }))}
+    <ResultsList onOpen={(r) => (r.kind === "cs1" ? go("results", { cs1: r.id }) : r.kind === "pp1" ? go("results", { pp1: r.id }) : r.kind === "lv3" ? go("results", { lv3: r.id }) : r.kind === "e30" ? go("results", { e30: r.id }) : r.kind === "h14" ? go("results", { h14: r.id }) : r.kind === "x30" ? go("results", { x30: r.id }) : r.kind === "lim" ? go("results", { lim: r.id }) : r.kind === "e60" ? go("results", { e60: r.id }) : r.kind === "l21" ? go("results", { l21: r.id }) : r.kind === "ltr" ? go("results", { lt: r.id }) : r.kind === "lucid" ? go("results", { lf: r.id }) : r.kind === "dtm" ? go("results", { dtm: r.id }) : r.kind === "ofv2" ? go("results", { v2: r.id }) : r.kind === "spoi" ? go("results", { spoi: r.id }) : r.kind === "scalp" ? go("results", { scalp: r.id }) : r.kind === "nypoc" ? go("results", { nypoc: r.id }) : r.kind === "poi" ? go("results", { poi: r.id }) : r.kind === "ofv" ? go("results", { ofv: r.id }) : r.kind === "session" ? go("results", { srun: r.id }) : r.kind === "mtf" ? go("results", { mrun: r.id }) : r.kind === "search" ? go("results", { search: r.id }) : r.classic ? go("research", { run: r.id }) : go("results", { run: r.id }))}
       onCompare={(ids) => go("results", { compare: ids.join(",") })} />
   );
 }
 
 interface ResultRow {
-  kind: "report" | "session" | "mtf" | "search" | "ofv" | "poi" | "nypoc" | "scalp" | "spoi" | "ofv2" | "dtm" | "lucid" | "ltr" | "l21" | "lv3"; id: string; created: string; period: string; strategy: string; instrument: string; instrumentNote?: string | null;
+  kind: "report" | "session" | "mtf" | "search" | "ofv" | "poi" | "nypoc" | "scalp" | "spoi" | "ofv2" | "dtm" | "lucid" | "ltr" | "l21" | "e30" | "h14" | "x30" | "lim" | "e60" | "lv3" | "cs1" | "pp1"; id: string; created: string; period: string; strategy: string; instrument: string; instrumentNote?: string | null;
   sessions: string; data: string; trades: number | null; net: number | null; netNote?: string; kindNote?: string; status: string; classic: boolean; comparable: boolean; jobId?: string | null; steps?: string;
 }
 
@@ -462,10 +523,24 @@ function ResultsList({ onOpen, onCompare }: { onOpen: (r: ResultRow) => void; on
   useEffect(() => { lucidApi.runs().then(setLucids).catch(() => setLucids([])); }, []);
   const [traders, setTraders] = useState<TrRunSummary[]>([]);
   useEffect(() => { traderApi.runs().then(setTraders).catch(() => setTraders([])); }, []);
+  const [e30s, setE30s] = useState<E30RunSummary[]>([]);
+  useEffect(() => { e30Api.runs().then(setE30s).catch(() => setE30s([])); }, []);
+  const [x30s, setX30s] = useState<X30RunSummary[]>([]);
+  useEffect(() => { x30Api.runs().then(setX30s).catch(() => setX30s([])); }, []);
+  const [lims, setLims] = useState<LimRunSummary[]>([]);
+  const [e60s, setE60s] = useState<E60RunSummary[]>([]);
+  useEffect(() => { e60Api.runs().then(setE60s).catch(() => setE60s([])); }, []);
+  useEffect(() => { limApi.runs().then(setLims).catch(() => setLims([])); }, []);
+  const [h14s, setH14s] = useState<H14RunSummary[]>([]);
+  useEffect(() => { h14Api.runs().then(setH14s).catch(() => setH14s([])); }, []);
   const [l21s, setL21s] = useState<L21RunSummary[]>([]);
   useEffect(() => { l21Api.runs().then(setL21s).catch(() => setL21s([])); }, []);
   const [lv3s, setLv3s] = useState<V3RunSummary[]>([]);
   useEffect(() => { lv3Api.runs().then(setLv3s).catch(() => setLv3s([])); }, []);
+  const [css, setCss] = useState<CsRunSummary[]>([]);
+  useEffect(() => { cs1Api.runs().then(setCss).catch(() => setCss([])); }, []);
+  const [pps, setPps] = useState<PpmRunSummary[]>([]);
+  useEffect(() => { pp1Api.runs().then(setPps).catch(() => setPps([])); }, []);
   const [sel, setSel] = useState<string[]>([]);
   const [progress, setProgress] = useState<Record<string, number | null>>({});
   const loadSessions = useCallback(() => sessionsApi.runs().then((l) => { setSruns(l); setSErr(null); }).catch((e) => setSErr(String(e?.message ?? e))), []);
@@ -558,6 +633,31 @@ function ResultsList({ onOpen, onCompare }: { onOpen: (r: ResultRow) => void; on
       instrument: "MNQ", sessions: "New York", data: `Trades aus V2-Lauf ${x.sourceRun}`, trades: null, net: null,
       kindNote: "Prop-Firm-Simulation", netNote: `${x.scenarios} Szenarien · ${x.simulations.toLocaleString("de-DE")} Konten · ${x.mcPaths.toLocaleString("de-DE")} MC-Pfade · keine Erfolgswahrscheinlichkeit`, status: "Completed", classic: false, comparable: false,
     });
+    for (const x of e60s) out.push({
+      kind: "e60", id: x.runId, created: x.createdUtc, period: "dieselben Eval30-Konten bis Tag 60 (14/30/45/60 Kalendertage)", strategy: "Eval60 · LucidFlex 50K · V1 / V1 + OIP-P × 3 MNQ / 300 / 450 USD fortgeführt",
+      instrument: "MNQ", sessions: "London + New York", data: `Kandidaten aus Eval30-Lauf ${x.sourceRun}`, trades: null, net: null,
+      kindNote: "Prop-Firm-Simulation", netNote: `${x.headline.slice(0, 160)} · keine Erfolgswahrscheinlichkeit`, status: "Completed", classic: false, comparable: false,
+    });
+    for (const x of lims) out.push({
+      kind: "lim", id: x.runId, created: x.createdUtc, period: "alle V1-Signale, London + New York", strategy: "LIM · V1 Limit-Einstieg an der Triggerlinie gegen Market-Einstieg · 1 MNQ + Konten 3 MNQ",
+      instrument: "MNQ", sessions: "London + New York", data: "Signale aus dem V2-Standardlauf", trades: null, net: null,
+      kindNote: "Ausführungsvergleich + Prop-Firm-Simulation", netNote: `${x.verdict} · keine Erfolgswahrscheinlichkeit`, status: "Completed", classic: false, comparable: false,
+    });
+    for (const x of x30s) out.push({
+      kind: "x30", id: x.runId, created: x.createdUtc, period: "Entwicklung bis 31.07., Prüfung ab 01.08., 14/21/30 Kalendertage", strategy: "X30 · LucidFlex 50K · 120 Varianten: Signal × Ausstieg × Größe × eigener Tagesstopp",
+      instrument: "MNQ", sessions: "London + New York", data: "Signale aus dem V2-Standardlauf", trades: null, net: null,
+      kindNote: "Prop-Firm-Simulation", netNote: `${x.verdict} · keine Erfolgswahrscheinlichkeit`, status: "Completed", classic: false, comparable: false,
+    });
+    for (const x of h14s) out.push({
+      kind: "h14", id: x.runId, created: x.createdUtc, period: "Walk-Forward April–November, 7/14/21/30 Kalendertage", strategy: "H14 · LucidFlex 50K · vier neue Marktverhalten gegen V1 und V1 + OIP-P · 3 MNQ",
+      instrument: "MNQ", sessions: "London + New York", data: "1m-Kerzen + 1m-Footprint", trades: null, net: null,
+      kindNote: "Strategieforschung + Prop-Firm-Simulation", netNote: `${x.verdict} · keine Erfolgswahrscheinlichkeit`, status: "Completed", classic: false, comparable: false,
+    });
+    for (const x of e30s) out.push({
+      kind: "e30", id: x.runId, created: x.createdUtc, period: "feste 30-Kalendertage-Startfenster", strategy: "Eval30 · Lucid 50K (Flex + Pro) · V1 / V1 + OIP-P × 3 MNQ / 300 / 450 USD · 6 Kombinationen",
+      instrument: "MNQ", sessions: "London + New York", data: "Signale aus dem V2-Standardlauf", trades: null, net: null,
+      kindNote: "Prop-Firm-Simulation", netNote: `Flex: ${x.headline} · keine Erfolgswahrscheinlichkeit`, status: "Completed", classic: false, comparable: false,
+    });
     for (const x of l21s) out.push({
       kind: "l21", id: x.runId, created: x.createdUtc, period: "feste 21-Tage-Startfenster", strategy: "LucidFlex 50K – 21 Kalendertage · V1 + Ergänzung „Erster Pullback nach Eröffnungsimpuls“ · 4 Modelle",
       instrument: "MNQ", sessions: "London + New York", data: `Signale aus V2-Lauf ${x.sourceRun}`, trades: null, net: null,
@@ -568,8 +668,18 @@ function ResultsList({ onOpen, onCompare }: { onOpen: (r: ResultRow) => void; on
       instrument: "MNQ", sessions: "London + New York", data: `Signale aus V2-Lauf ${x.sourceRun}`, trades: null, net: null,
       kindNote: "Prop-Firm-Simulation", netNote: `${x.robust === 0 ? "keine robuste Verbesserung" : `${x.robust} robust`} · keine Erfolgswahrscheinlichkeit`, status: "Completed", classic: false, comparable: false,
     });
+    for (const x of css) out.push({
+      kind: "cs1", id: x.runId, created: x.createdUtc, period: "alle Börsentage · feste Startfenster 3–60 Tage", strategy: `MNQ Orderflow Confluence Scalper V1 (v${x.version}) · ein Einstieg, 10–30 MNQ`,
+      instrument: "MNQ", sessions: "London + New York", data: "1m-Footprint (Spur H) + eine Tick-Session (Spur T)", trades: x.signalsH2, net: x.netH2E2,
+      kindNote: "Forschung + Prop-Firm-Simulation", netNote: "H2 · E2 · 1 MNQ isoliert, nach Kosten", status: "Completed", classic: false, comparable: false,
+    });
+    for (const x of pps) out.push({
+      kind: "pp1", id: x.runId, created: x.createdUtc, period: `${x.sessions} Sessions (1m + Footprint)`, strategy: "POI-Pullback mit Absorption und Momentum V1 · Minutenpfad (Näherung)",
+      instrument: "MNQ", sessions: "London + New York", data: "1m-Kerzen + ATAS-Replay-Footprint", trades: x.fullSignals, net: x.netFull,
+      kindNote: "Forschung", netNote: `Hauptmodell unabhängig, 1 MNQ nach Kosten · Baseline ${x.breaks} Brüche, netto ${x.netBaseline.toLocaleString("de-DE", { maximumFractionDigits: 2 })} USD`, status: "Completed", classic: false, comparable: false,
+    });
     return out.sort((a, b) => b.created.localeCompare(a.created));
-  }, [reports.list, sruns, mruns, searches, ofvs, pois, nypocs, scalps, spois, v2s, dtms, lucids, traders, l21s, lv3s]);
+  }, [reports.list, sruns, mruns, searches, ofvs, pois, nypocs, scalps, spois, v2s, dtms, lucids, traders, e30s, h14s, x30s, lims, e60s, l21s, lv3s, css, pps]);
 
   const offline = (!!reports.err && isOffline(reports.err)) && (!sErr || isOffline(sErr));
   if (offline) return <ServiceDown detail={reports.err ?? ""} onRetry={() => { reports.load(); loadSessions(); }} />;
@@ -1387,6 +1497,30 @@ function dtmParams(q: URLSearchParams): DtmState {
   };
 }
 
+/** POI-Pullback-Zustand aus der URL (ungültige Werte → Standard: Übersicht, Hauptmodell-Signale). */
+function ppParams(q: URLSearchParams): PpState {
+  const t = q.get("pp1tab"), f = q.get("pp1f"), c = q.get("pp1c"), d = q.get("pp1d");
+  return {
+    tab: (["journal", "replay"].includes(t ?? "") ? t : "uebersicht") as PpTab, f: (["verworfen", "basis", "aehnlich"].includes(f ?? "") ? f : "haupt") as PpFilter,
+    c: c && /^\d+$/.test(c) ? Number(c) : null, d: d && /^\d{4}-\d{2}-\d{2}\|(London|NewYork)$/.test(d) ? d : null,
+    rv: q.get("pp1rv") === "1", pr: q.get("pp1pr") === "1",
+  };
+}
+
+/** Scalper-Zustand aus der URL (ungültige Werte → Standard: Konto, H2, E2, 10 MNQ, Tag 21). */
+function csParams(q: URLSearchParams): CsState {
+  const t = q.get("cs1tab"), v = q.get("cs1v"), x = q.get("cs1x"), qq = q.get("cs1q"), h = q.get("cs1h"), d = q.get("cs1d"), dd = q.get("cs1t"), r = q.get("cs1r"), s = q.get("cs1s"),
+    g = q.get("cs1g"), k = q.get("cs1k"), m = q.get("cs1m"), n = q.get("cs1n"), c = q.get("cs1c");
+  const day = (y: string | null) => (y && /^\d{4}-\d{2}-\d{2}$/.test(y) ? y : null);
+  return {
+    tab: (CS_TABS.some((y) => y.key === t) ? t : "konto") as CsTab, v: v === "H3" ? "H3" : "H2", x: x && /^E[1-5]$/.test(x) ? x : "E2",
+    q: qq && ["1", "3", "15", "20", "25", "30"].includes(qq) ? Number(qq) : 10, h: h && ["3", "7", "14", "30", "45", "60"].includes(h) ? Number(h) : 21, start: day(d), day: day(dd),
+    replay: r && /^\d{4}-\d{2}-\d{2}\|(London|NewYork)$/.test(r) ? r : null, step: s && /^\d+$/.test(s) ? Number(s) : null, sel: g && /^[rse]\d+$/.test(g) ? g : null,
+    jf: (k && ["gewinner", "verlierer", "mehrdeutig", "ohne"].includes(k) ? k : "alle") as CsJFilter, minute: m && ["1", "3", "5"].includes(m) ? Number(m) : 10,
+    js: n === "London" || n === "NewYork" ? n : "alle", jc: c && /^[ABCD/+]{1,9}$/.test(c) ? c : "alle",
+  };
+}
+
 /** V3-Zustand aus der URL (ungültige Werte → Standard: Konto, A, D0, 3 MNQ, 1 Tick, 21 Tage). */
 function lv3Params(q: URLSearchParams): V3State {
   const t = q.get("lv3tab"), c = q.get("lv3c"), v = q.get("lv3v"), qq = q.get("lv3q"), p = q.get("lv3p"), w = q.get("lv3w"), d = q.get("lv3d"), dd = q.get("lv3t"), r = q.get("lv3r"), s = q.get("lv3s");
@@ -1396,6 +1530,71 @@ function lv3Params(q: URLSearchParams): V3State {
     qty: qq === "1" ? 1 : 3, slip: p === "2" || p === "3" ? Number(p) : 1, wh: w === "30" ? 30 : 21, start: day(d), day: day(dd),
     replay: r && /^\d{4}-\d{2}-\d{2}\|(London|NewYork)$/.test(r) ? r : null, step: s && /^\d+$/.test(s) ? Number(s) : null, nodelta: q.get("lv3x") === "p",
   };
+}
+
+/** LIM-Zustand aus der URL (Standard: 1 Tick). */
+function limParams(q: URLSearchParams): LimState {
+  return { slip: q.get("lims") === "2" ? 2 : 1 };
+}
+
+/** X30-Zustand aus der URL (Standard: 1 Tick). */
+function x30Params(q: URLSearchParams): X30State {
+  const s = q.get("x30s");
+  return { slip: s === "2" ? 2 : s === "3" ? 3 : 1 };
+}
+
+function h14Params(q: URLSearchParams): H14State {
+  const s = q.get("h14s"), r = q.get("h14r"), st = q.get("h14st");
+  return { slip: s === "2" ? 2 : s === "3" ? 3 : 1, replay: r && /^\d{4}-\d{2}-\d{2}\|(London|NewYork)$/.test(r) ? r : null, step: st && /^\d+$/.test(st) ? Number(st) : null };
+}
+
+function moneyParams(q: URLSearchParams): MoneyState {
+  const id = q.get("mny"), p = q.get("mnyp"), h = q.get("mnyh"), m = q.get("mnym"), s = q.get("mnys"), v = q.get("mnyv"), f = q.get("mnyf"), x = q.get("mnyx"), b = q.get("mnyb"), c = q.get("mnyc"), a = q.get("mnya");
+  return { id: id && /^mny-[0-9-]+$/.test(id) ? id : null, p: p === "funded" ? "funded" : "eval", h: h && /^(30|90|120)$/.test(h) ? Number(h) : 60, m: m === "A-R0" ? "A-R0" : "B-R0",
+    s: s === "2" ? 2 : 1, v: v === "stress" ? "stress" : "base", set: f === "fest" ? "fest" : "alle", price: x && /^\d{1,5}(\.\d{1,2})?$/.test(x) ? Number(x) : null, paid: b === "1",
+    cell: c && /^(30|60|90|120):[a-z]+$/.test(c) ? c : null, acc: a && /^\d{4}-\d{2}-\d{2}$/.test(a) ? a : null };
+}
+
+function fwParams(q: URLSearchParams): FwState {
+  const s = q.get("fws"), c = q.get("fwc");
+  return { sess: s && /^\d{4}-\d{2}-\d{2}\|(London|NewYork)$/.test(s) ? s : null, probe: q.get("fwp") === "1",
+    cat: c && ["Bot und ich", "nur Bot", "nur ich", "nicht bewertet"].includes(c) ? c : null };
+}
+
+function fwPatch(x: Partial<FwState>): Record<string, string | null> {
+  const o: Record<string, string | null> = {};
+  if (x.sess !== undefined) o.fws = x.sess;
+  if (x.probe !== undefined) o.fwp = x.probe ? "1" : null;
+  if (x.cat !== undefined) o.fwc = x.cat;
+  return o;
+}
+
+function moneyPatch(x: Partial<MoneyState>): Record<string, string | null> {
+  const o: Record<string, string | null> = {};
+  if (x.id !== undefined) o.mny = x.id;
+  if (x.p) o.mnyp = x.p === "eval" ? null : x.p;
+  if (x.h != null) o.mnyh = x.h === 60 ? null : String(x.h);
+  if (x.m) o.mnym = x.m === "B-R0" ? null : x.m;
+  if (x.s != null) o.mnys = x.s === 1 ? null : String(x.s);
+  if (x.v) o.mnyv = x.v === "base" ? null : x.v;
+  if (x.set) o.mnyf = x.set === "alle" ? null : x.set;
+  if (x.price !== undefined) o.mnyx = x.price == null ? null : String(x.price);
+  if (x.paid !== undefined) o.mnyb = x.paid ? "1" : null;
+  if (x.cell !== undefined) o.mnyc = x.cell;
+  if (x.acc !== undefined) o.mnya = x.acc;
+  return o;
+}
+
+function e60Params(q: URLSearchParams): E60State {
+  const m = q.get("e60m"), s = q.get("e60s"), h = q.get("e60h"), v = q.get("e60v"), p = q.get("e60p"), a = q.get("e60a");
+  const parts = ["bestanden", "verloren", "zuletzt risikoblockiert", "offen", "Daten fehlen"];
+  return { model: m && /^[AB]-R[012](\+NA)?$/.test(m) ? m : "B-R0", slip: s === "2" ? 2 : 1, h: h && /^(14|30|45)$/.test(h) ? Number(h) : 60, view: v === "fair60" ? "fair60" : "alle",
+    part: p && parts.includes(p) ? p : null, acc: a && /^\d{4}-\d{2}-\d{2}$/.test(a) ? a : null };
+}
+
+function e30Params(q: URLSearchParams): E30State {
+  const p = q.get("e30p"), s = q.get("e30s"), m = q.get("e30m");
+  return { product: p === "Pro" ? "Pro" : "Flex", slip: s === "2" ? 2 : 1, model: m && /^[AB]-R[012]$/.test(m) ? m : "B-R0" };
 }
 
 /** 21-Tage-Zustand aus der URL (ungültige Werte → Standard: Konto, Tag 21, 3 MNQ, 1 Tick, M4). */

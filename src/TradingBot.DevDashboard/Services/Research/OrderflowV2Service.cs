@@ -166,7 +166,7 @@ public sealed partial class OrderflowV2Service
     }
 
     private Dictionary<DateTimeOffset, MinuteFootprint> Footprint(Sess s) =>
-        OrderflowVariantService.Load(Path.Combine(_footprintDir, $"{s.W.Key}_{s.W.Day:yyyy-MM-dd}.json.gz"));
+        OrderflowVariantService.Load(_fpOverride.TryGetValue(s.W.Id, out var fo) ? fo : Path.Combine(_footprintDir, $"{s.W.Key}_{s.W.Day:yyyy-MM-dd}.json.gz"));
 
     private static IReadOnlyDictionary<decimal, decimal>? VolumeOf(Dictionary<DateTimeOffset, MinuteFootprint> map)
     {

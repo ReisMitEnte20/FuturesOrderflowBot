@@ -2,6 +2,189 @@
 
 > Stand: **2026-09-27**. Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
 
+## Vorwärtstest B/R0 – ein Konto auf neuen MNQ-Sessions (2026-12-11)
+
+- **Eingefroren** vor der ersten neuen Session: `config/propfirms/lucid-forward.json`, Freeze 2026-12-11T02:30Z, B/R0 aus `e60-20261211-011303` unverändert. Primär 1 Tick, Stress 2 Ticks getrennt. DLL 1.200 USD als „im Modell angesetzte Tagesgrenze“. Regeln: `docs/LUCID_FORWARD_REGISTER.md`.
+- **Stand:** 0 neue Sessions (seit dem Freeze ist noch keine Session beendet). 0 Trades. Konto noch nicht gestartet. Die einzige Live-Aufnahme mit echten Ticks (London 03.12.) liegt vor dem Freeze und dient nur als Übung im Replay.
+- **Kontostart:** erster Tag mit London + New York vollständig und NY-Vortagsprofil vollständig. Frühestens Mo 14.12., wenn NY Fr 11.12. als Vorlauf vollständig aufgenommen wird.
+- **Neu:**
+  - `OrderflowV2Service.Forward.cs`; Footprint-Override in `OrderflowV2Service.cs`
+  - Endpunkte `/api/backtest/ofv2/forward{,/ingest,/recorder,/session,/decisions}`
+  - `dashboard/src/lib/forwardApi.ts`, `ForwardSection.tsx` (oben im Eval60-Bericht, URL `fws/fwp/fwc`)
+  - Register `artifacts/strategy-research/forward/b-r0/{ledger.json,decisions.ndjson,sessions/}`
+  - Tests `ForwardTests.cs` (8), `dashboard/tests/forward.test.mjs` (7)
+- **Geprüft:**
+  - Referenz-Hashes unverändert; Vorwärtspfad = Referenzkandidaten.
+  - Isoliert: Konto ab 16.11., vier Trades wie `cands.1.json`, netto 97,50 USD; erneutes Einlesen lässt Register und Konto byte-gleich.
+  - Browser: pausiert 1×, Kerze wächst, Zurückspulen 90 → 36 Kerzen, keine Order-Knöpfe, keine Konsolenfehler.
+  - dotnet 1134/1134, npm 225/225, Build grün.
+- **Nächster Schritt:** einen neuen Handelstag sauber mitschneiden (Backend + ATAS-Bridge, MNQ 1m Scale 1), danach „Neue Sessions einlesen“. **Keine neue Strategiesuche.**
+
+## Geld-Prognose – ein LucidFlex-50K-Konto, Eval → Funded → Auszahlungen (2026-12-11) — gleicher Branch auf `47fccd9b`, **nicht committet**
+
+- **Kontrolle gegen E60:** alle Werte gleich: B/R0 81/59, A/R0 60/40, B-Übergänge 66/0/1/69/14. Browser- und Serverrechnung stimmen in 64 von 64 Zeilen überein.
+- **B/R0, 1 Tick, ab Eval-Start**, Beträge an dich nach Split, vor Eval-Kaufpreis:
+
+  | Tag | Median | Mittelwert | ohne Zahlung |
+  |---|---|---|---|
+  | 60 | 0 | 35 | 120 von 129 |
+  | 90 | 0 | 178 | 77 von 109 |
+  | 120 | 504,90 | 638 | 29 von 87 |
+
+- **Funded (bedingt):** 30 / 60 / 90 Tage Median 504,90 / 504,90 / 1.330. Die Konten stammen aber aus nur 15 verschiedenen Funded-Starttagen.
+- **1.400 USD:** Zwei Blöcke in Folge erreichte kein Konto (0 von 129 ab Eval-Start, 0 von 61 ab Funded).
+- **Stresstest** (ohne 25.06., 31.07., 20.10.): Bis Tag 90 zahlt kein Konto aus.
+- **Vorwärtstest:** 0 echte Tage.
+- **Neu:**
+  - `docs/LUCID_MONEY_REGISTER.md`, `docs/LUCID_MONEY_RESULTS.md`, `config/propfirms/lucid-money.json`, `OrderflowV2Service.Money.cs`
+  - Endpunkte `/api/backtest/ofv2/money/{run,runs,runs/{id},runs/{id}/account}`
+  - `dashboard/src/lib/moneyApi.ts`, `Eval60Money.tsx` (im Eval60-Bericht oben, URL-Parameter `mny*`)
+  - Forward-Register `artifacts/strategy-research/forward/ledger.json`
+  - Tests `MoneyTests.cs` (6), `dashboard/tests/money.test.mjs` (7)
+- **Prüfstand:** dotnet 1126/1126, npm 218/218, `npm run build` grün. Browser-Klickpfad geprüft: Zahl → Startdaten → Kontopfad mit Grafik und Schraffur, Direktlinks, Kaufpreis-Feld. Keine Konsolenfehler, keine Order-Knöpfe. Lauf `mny-20261211-015000`.
+- **Offen:**
+  - Eval-Listenpreis nicht belegbar (lucidtrading.com 403).
+  - Rundung der 90 % (± 1 Cent) unbekannt.
+  - Engine-Tageszeile zeigt am Auszahlungstag PnL nach Entnahme (im Money-Pfad korrigiert, in alten Berichten nicht).
+- **Nächster Schritt:** NY 14.12. + London/NY 15.12. mit `capture-session.ps1` aufnehmen, extrahieren, Money-Lauf wiederholen.
+
+## E60 – dieselben Konten bis Tag 60 + Idee „Rauschband“ (2026-12-11) — gleicher Branch auf `47fccd9b`, **nicht committet**
+
+- **Kontrolle:** alle 12 Läufe reproduzieren `e30-20261210-192233` an Tag 30 je Start (A/R0 9/156, B/R0 15/150, 0/0).
+- **B/R0, 1 Tick:** Von den 150 an Tag 30 offenen Konten 66 bis Tag 60 bestanden, 0 verloren, 1 zuletzt risikoblockiert, 69 offen, 14 Daten fehlen.
+  Bis Tag 60 sind 81 von 165 bestanden (2 Ticks: 73), auf fair60 59 von 129 (51). Die 66 hängen an 3 entscheidenden Tagen (20.10., 31.07., 25.06.).
+  Beste bestehende 60-Tage-Referenz bleibt B/R0. R1/R2 sind bis Tag 30 schneller, kosten bis Tag 60 aber +53/54 blockierte Konten und bei 2 Ticks 33–39 verlorene.
+- **Rauschband (Zarattini/Aziz/Barbon 2024, NY bis 11:55):** allein +10,82 / +9,82 USD je Signal, schlägt beide Kontrollen. Ohne die 3 besten Tage negativ → Gate verfehlt.
+  Auf dem Konto: B/R0+NA 86 statt 81 Pässe, aber 37 statt 0 verlorene Konten → **verworfen**. Gamma: mit unserem Bestand nicht prüfbar.
+- Neu: `docs/LUCID_E60_REGISTER.md`, `docs/LUCID_E60_RESULTS.md`, `config/propfirms/lucid-e60.json`, `lucid-na.json`,
+  `NoiseArea.cs` (Application, offline), `OrderflowV2Service.Eval60.cs`, `.Noise.cs`, Endpunkte `/api/backtest/ofv2/e60/{run,na/run,runs,runs/{id},runs/{id}/account}`,
+  `dashboard/src/lib/e60Api.ts`, `Eval60Report.tsx` (Route `?view=results&e60=<id>&e60m=&e60s=&e60h=&e60v=&e60p=&e60a=`, Link aus Eval30 „Dieselben Konten bis Tag 60 →“),
+  Tests `Eval60Tests.cs` (3), `NoiseAreaTests.cs` (8), `dashboard/tests/e60.test.mjs` (6).
+- Prüfstand: dotnet 1120/1120, npm 211/211, `npm run build` grün. Browser-Klickpfad geprüft: Eval30 → Tag 60 → „nach Tag 30 bestanden“ → Start → Kontoverlauf,
+  dazu ein Konto mit Datenende, Toggles und Direktlink. Keine Konsolenfehler, keine Order-Knöpfe. Lauf `e60-20261211-011303`.
+- Nächster Schritt: frische MNQ-Sessions nach dem 24.11. aufzeichnen, NY 19.–24.11. nachladen, dann B/R0 unverändert vorwärts beobachten.
+
+## LIM – V1 Limit- gegen Market-Einstieg (2026-12-11) — gleicher Branch auf `47fccd9b`, **nicht committet**
+
+- **Ergebnis: Market bleibt.** Limit an der Triggerlinie (5 min, ≥ 1 Tick Durchhandel) füllt 107 von 146 Signalen; 29 der 39 ungefüllten wären Gewinner (−4.162,50).
+  Pro Ursprungssignal −19,85 USD (1 Tick) / −19,06 (2 Ticks); chronologisch 940,50 vs. 3.849,50; Konten 3 MNQ 30 Tage 0 vs. 9 bestanden. Unabhängig von der Fill-Minuten-Behandlung.
+- Neu: `docs/LUCID_LIMIT_REGISTER.md` (vor dem Lauf), `docs/LUCID_LIMIT_RESULTS.md`, `config/propfirms/lucid-limit.json`, `OrderflowV2Simulator.SimulateLimit` (Market-Pfad bitgleich über gemeinsamen Kern),
+  `PoiReaction.TriggerLine` (nur zusätzliches Feld), `OrderflowV2Service.Limit.cs`, Endpunkte `/api/backtest/ofv2/lim/*`, `dashboard/src/lib/limApi.ts`, `LimReport.tsx` (Route `?view=results&lim=<id>&lims=2`),
+  Tests `LimitEntryTests.cs` (7), `dashboard/tests/lim.test.mjs` (3).
+- Prüfstand: dotnet 1109/1109, npm 205/205, `npm run build` grün; Browser ohne Konsolenfehler/Order-Knöpfe. Lauf `lim-20261211-004427`.
+- Nächster Schritt: kein zweiter Limit-Versuch (Register). Offene Hebel: mehr unabhängige Trades (London/ES), mehr Historie.
+
+## X30 – eigener Tagesstopp + 120 Varianten (2026-12-10, nachts) — gleicher Branch auf `47fccd9b`, **nicht committet**
+
+- **Neu:** `LtRisk.DayStopUsd` in `LucidTraderEngine` (Größe vor dem Einstieg so verkleinern, dass ein voller Stop den Tag nicht unter −Tagesstopp bringt; sonst `PERSONAL_DAY_STOP`).
+  B/R2 mit Tagesstopp 600: 48/0/28 (1 Tick), 34/0/28 (2 Ticks) statt 47/0/42 bzw. 39/18/25; größter Tag −605 statt −1.195.
+- **Ergebnis: kein Kandidat.** Vorab gewählt A-E0-R450-D600; Prüfung ab 01.08.: 19 Pässe bei 1 Tick, aber 7 bei 2 Ticks (B/R0 13). 14-Tage-Pässe instabil.
+- Eval30-Ergebnisseite: sechs Klartext-Karten mit Balken (bestanden/offen/festgefahren/verloren), alte Tabelle unter „Experten“.
+- Neu: `docs/LUCID_X30_REGISTER.md`, `docs/LUCID_X30_RESULTS.md`, `config/propfirms/lucid-x30.json`, `OrderflowV2Service.X30.cs`, Endpunkte `/api/backtest/ofv2/x30/*`,
+  `dashboard/src/lib/x30Api.ts`, `X30Report.tsx` (Route `?view=results&x30=<id>&x30s=1|2`), Tests `X30Tests.cs` (4), `dashboard/tests/x30.test.mjs` (4).
+- Prüfstand: dotnet 1102/1102, npm 202/202, `npm run build` grün; Browser ohne Konsolenfehler/Order-Knöpfe. Lauf `x30-20261210-225100`.
+- Nächster Schritt: Tagesstopp 600 als Standard für budgetierte Modelle erwägen (Nutzerentscheidung); für mehr Edge neue Daten nach 24.11. sammeln.
+
+## H14 – neues Marktverhalten für LucidFlex 50K in 14 Tagen (2026-12-10, spät) — gleicher Branch auf `47fccd9b`, **nicht committet**
+
+- **Ergebnis: kein Kandidat – Stopp.** Vier vorab registrierte Ideen (H1 Preisfortschritt je Delta, H2 Akzeptanz außerhalb der Vortages-Value-Area, H3 Kompression + gehaltener
+  Rücktest, H4 gescheiterter Gegenimpuls; je a/b + Preis-Kontrolle c = 12 Konfigurationen) – im monatlichen Walk-Forward (April–November) in 0 von 8 Monaten freigegeben.
+  In 14 Kalendertagen bestehen **auch V1 und B/R0 0 von 155** Starts; 21 Tage: 2 bzw. 11; 30 Tage: 9 bzw. 15 (je 0 verloren/blockiert).
+- Kontrollpunkte reproduziert (142/3.849,50; 9/165; 15/165; Median fehlt 2.406,75; 2 Tage); 28.608 Signale ohne Zukunftswissen nachgeprüft.
+- Neu: `docs/LUCID_H14_REGISTER.md` (vor dem Lauf), `docs/LUCID_H14_RESULTS.md`, `config/propfirms/lucid-h14.json`,
+  `src/TradingBot.Application/Strategies/Research/MarketBehaviorH14.cs` (Detektor), `src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.H14.cs` (Lauf),
+  Endpunkte `/api/backtest/ofv2/h14/*` in `Program.cs`, `dashboard/src/lib/h14Api.ts`, `dashboard/src/components/results/H14Report.tsx` (Route `?view=results&h14=<id>`, Ergebnisliste),
+  Tests `tests/TradingBot.Tests/Research/H14Tests.cs` (9), `dashboard/tests/h14.test.mjs` (4).
+- Prüfstand: dotnet 1098/1098, npm 198/198, `npm run build` grün; Browser-Klickweg ohne Konsolenfehler/Order-Knöpfe.
+- Lauf: `h14-20261210-222615` (Artefakte gitignored). Nächster sinnvoller Schritt: keine weitere Signalsuche auf denselben Daten; erst neue Daten (nach 24.11.) sammeln.
+
+## Eval30 – Lucid 50K, 30 Kalendertage, 6 Kombinationen (2026-12-10, abends) — Branch `feature/lucidflex-intelligent-trader` auf `47fccd9b`, **nicht committet**
+
+- **Freeze vor dem Lauf:** [LUCID_EVAL30_FREEZE.md](LUCID_EVAL30_FREEZE.md); Konfiguration `config/propfirms/lucid-eval30.json`.
+  - Neues Profil `config/propfirms/lucidpro-50k.json` (offizielle Pro-Artikel, gelesen 2026-12-10).
+  - Kombinationen: A = V1, B = V1 + OIP-P; jeweils R0 = 3 MNQ, R1 = 300 USD, R2 = 450 USD.
+- **Ergebnis:** [LUCID_EVAL30_RESULTS.md](LUCID_EVAL30_RESULTS.md), Lauf `e30-20261210-192233`. Der erste Lauf `e30-20261210-191749` hat identische Kennzahlen.
+  - Kontrollen ✓: 142 / 3.880,74 · 3.849,50 · Parität · 3 MNQ = 11.548,50.
+  - Flex bis Tag 30 (165 Starts): A/R0 9 · B/R0 15 · B/R2 47, aber 42 blockiert bzw. bei 2 Ticks 18 verloren · A/R2 40 mit 17 Verlusten am 08.10.
+  - Kandidat nach der vorab festgelegten Regel: **B/R0** (+6 Pässe, 0 zusätzliche Verluste bei 1 und 2 Ticks). Die zusätzlichen Pässe hängen zu 100 % am 20.10. und 31.07.
+  - Auszahlungen für A/R0 und B/R0 nicht beurteilbar (Datenende).
+- **Code:**
+  - `LucidTraderEngine`:
+    - `LtRisk.SizeOnDecision` (Stopweite ab Signalkurs, Puffer strikt);
+    - `LtSkip.Reason`;
+    - `LtResult.EvalFinalBalance`;
+    - Pro-DLL (LucidScale) und Pro-Auszahlung.
+  - `PropFirmProfile` erhält Init-Felder für Pro. Ohne diese Felder ist das Verhalten unverändert; der Flex-Pfad bleibt identisch.
+  - Service `OrderflowV2Service.Eval30.cs`; API `/api/backtest/ofv2/e30/{run,runs,runs/{id},…/outcomes,…/account}`.
+  - Dashboard `Eval30Report.tsx` + `lib/e30Api.ts`:
+    - Einstieg im Lucid-Start und in der Ergebnisliste;
+    - Nav-Keys `e30,e30p,e30s,e30m`;
+    - Kalender über das vorhandene `AccountPanel`.
+- **Tests:**
+  - dotnet 1089/1089 (neu `Eval30Tests.cs`, 7; V3-Test vergleicht `LtSkip` jetzt mit Grund);
+  - npm 194/194 (neu `e30.test.mjs`, 5);
+  - `tsc` und `npm run build` grün;
+  - Headless-Klickweg (Start → Bericht → Tagklick → A/R2 → 2 Ticks → Pro → Direktlink → Liste) ohne Konsolenfehler, keine Order-Knöpfe.
+- **Offen:**
+  - Commit nur nach Freigabe.
+  - Neue Daten nach dem 24.11. sind nötig, um B/R0 außerhalb von zwei Markttagen zu sehen und Auszahlungen zu beurteilen.
+  - Lucid-Support: zählen offene Verluste intraday? Pro-Pufferformel?
+
+## POI-Pullback V1 · Diagnose + „Meine Entscheidung“ (2026-12-10, später) — gleicher Branch, **nicht committet**
+
+- **Befund:** [POI_PULLBACK_V1_DIAGNOSE.md](POI_PULLBACK_V1_DIAGNOSE.md).
+  - PP1 testet eine 1m-Näherung: Minuten-Gegenkerzen, Delta der ganzen Bruchminute, 1m-Heavy-Absorption.
+  - Nicht getestet sind Antons 4RxV-Gegenkerzen und seine 4RxV-Blase.
+  - Kein Signal geändert, keine neue Lauf-ID.
+  - Die 65-Tick-Median gehört zur Baseline aller Trades (Hauptmodell 88); im Ergebnisbericht korrigiert.
+- **Code:**
+  - `PoiPullbackMinute` liefert jetzt `Markers` und `ZonesAfter`.
+  - `PpSession` wiederholt eine Session beim Abruf und prüft sie gegen die gespeicherten Kandidaten.
+  - `MtfReplayWindow.PullbackMarkers`.
+  - `lib/ppReview.ts` (Urteil, Vergleich, Sichtprobe v1) und `chartreplay/DecisionReview.tsx`.
+  - Prüfmodus in `PoiPullbackReport.tsx` und `MtfSetupReplay.tsx`.
+  - `Chart.onPrice`, `ReplayBar.anim` (lokale Kerzenanzeige).
+  - Nav-Keys `pp1rv`, `pp1pr`, `rv`.
+- **Tests:**
+  - dotnet 1082/1082 (+1 Minutenpfad-Zonen/Marker).
+  - npm 189/189 (+5 `ppReview.test.mjs`); `tsc -b` ✓; Build ✓.
+  - CDP-Klickweg Journal → Meine Entscheidung → markieren → Bot → zurückspulen → Vergleich → Sichtprobe 12 Fälle → Journal; Tick #159 blind, Ereignis 505336/505337: 0 Konsolenfehler.
+- **Offen:** Antons Urteile zur Sichtprobe (bisher „noch nicht bewertet“); Commit nur nach Freigabe.
+
+## POI-Pullback V1 + Replay-Reparatur (2026-12-10) — Branch `feature/lucidflex-intelligent-trader` auf `47fccd9b`, **nicht committet**
+
+- **Regeln/Ergebnis:** [POI_PULLBACK_V1_RULES.md](POI_PULLBACK_V1_RULES.md), [POI_PULLBACK_V1_RESULTS.md](POI_PULLBACK_V1_RESULTS.md).
+  - Tick-Läufe `mtf-20261210-0123*-pp-*` (London 03.12.): 1 Bruch, 0 Hauptmodell-Signale.
+  - Minutenlauf `pp1-20261210-012411` (448 Sessions): Baseline −14.726 USD, Hauptmodell 189 Trades −1.191 USD → kein Vorteil.
+- **Code:**
+  - Kern und Pfade: gemeinsamer Kern `PoiPullbackEngine`, Tick-Pfad `PoiPullbackMtfStrategy` (IGatedSetupStrategy), Minutenpfad `PoiPullbackMinute`.
+  - Berichte: `Services/Mtf/PoiPullbackReport.cs`, `OrderflowV2Service.PoiPullback.cs`.
+  - API: `/api/backtest/ofv2/pp1/*`.
+- **Dashboard:**
+  - Panels: `PoiPullbackPanel` (MTF-Bericht), `PoiPullbackReport.tsx` (Ergebnisse, Minuten-Replay mit wachsenden Boxen).
+  - `lib/ppBox.ts`; Nav-Keys `pp1,pp1tab,pp1f,pp1c,pp1d`.
+  - Das Replay startet je Seitenaufruf bei 1× (`replayPrefs` lädt das Tempo nicht mehr aus localStorage).
+- **Tests:** dotnet 1081/1081 (neu `PoiPullbackTests.cs`, 10); npm 184/184 (neu `ppBox.test.mjs`, 4); `tsc -b` ✓; `npm run build` ✓.
+  - CDP-Abnahme (Tick und Minute): 10 s ≈ 10 Marktsekunden, Pause hält, Einzelschritt = 1 Trade, Rücksprung zur Journalzeile.
+- **Offen:**
+  - Commit nur nach Freigabe (explizite Dateiliste).
+  - Weitere Tick-Sessions nötig.
+  - Keine Varianten ohne Auftrag.
+
+## MNQ Orderflow Confluence Scalper V1 (2026-12-07) — Branch `feature/lucidflex-intelligent-trader` auf `47fccd9b`, **nicht committet**
+
+- **Regeln vor dem Lauf:** [CONFLUENCE_SCALPER_V1_FREEZE.md](CONFLUENCE_SCALPER_V1_FREEZE.md), Config `config/strategies/confluence-scalper-v1.json` (v1.0.1; §9: Fehlerfix Spur T – C feuerte je Rohtrade neu).
+- **Ergebnis:** [CONFLUENCE_SCALPER_V1_RESULTS.md](CONFLUENCE_SCALPER_V1_RESULTS.md), Lauf `cs1-20261207-052127` (Referenzprüfung NY POC V1 142 / 3.849,50 ✓).
+  - Kein Vorteil nach Kosten: H2 597 Signale, E2 −991 USD/1 MNQ, alle Exits negativ, Holm-p = 1; H3 nur 7 Signale.
+  - Konten Tag 21 (183 Starts): 10 MNQ 0 bestanden / 69 festgefahren; 25 MNQ 7 / 167. Verlustgrenze wegen Pre-Entry-Veto nie gerissen → Kennzahl „festgefahren“.
+  - Spur T nur 1 Session (London 03.12.) → Mechanik-Nachweis für C, keine Statistik.
+- **Code:** `Application/Strategies/Research/Confluence/ConfluenceScalperV1.cs` (Zustandsautomat A/B/C/D, Stimmen mit A/D-Zusammenlegung),
+  `Backtesting/Ohlc/ConfluenceExitSim.cs` (Exits, Gegenprobe), Service `OrderflowV2Service.Confluence.cs`, API `/api/backtest/ofv2/cs1/{run,runs,runs/{id},…/journal,…/outcomes,…/account,…/session,…/ticks}`.
+- **Dashboard:** `ConfluenceReport.tsx` + `lib/cs1Api.ts`; Startbox im Lucid-Start, Ergebnisliste; Nav-Keys `cs1,cs1tab,cs1v,cs1x,cs1q,cs1h,cs1d,cs1t,cs1r,cs1s,cs1g,cs1k,cs1m,cs1n,cs1c`.
+  Replay ohne Zukunft (1m+5m, Footprint, A/B/C/D-Panel, Tempo, Rücksprung zur Journalzeile), Spur T mit 4RxV. CDP-Klickweg geprüft, 0 Konsolenfehler, keine Order-Buttons.
+- **Tests:** dotnet 1071/1071 (neu `ConfluenceScalperTests.cs`, 18); npm test 171/171 (neu `cs1.test.mjs`, 7); `npm run build` ✓.
+- **Offen:** Commit nur nach Freigabe (explizite Dateiliste). Kein Engine-Test für den T-Fix (nur über Neulauf geprüft). Mehr Tick-Sessions nötig, bevor C statistisch bewertbar ist.
+
 ## LucidFlex Adaptive Trader V3 (2026-12-07) — Branch `feature/lucidflex-intelligent-trader`, lokal committet (nicht gepusht)
 
 - **Regeln vor dem Lauf:** [LUCID_V3_FREEZE.md](LUCID_V3_FREEZE.md).

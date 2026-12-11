@@ -788,6 +788,89 @@ ofv2.MapGet("/l21/runs/{id}/account", (string id, string model, string start, in
     Ofv2(sp)?.L21Account(id, model, start, qty ?? 3, slip ?? 1, mode ?? "OpenSure", h ?? 21) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Konto nicht gefunden." }));
 ofv2.MapGet("/l21/runs/{id}/replay", (string id, string day, string session, IServiceProvider sp) =>
     Ofv2(sp)?.L21Replay(id, day, session) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Session nicht gefunden." }));
+// X30 (docs/LUCID_X30_REGISTER.md): 120 Varianten (Signal × Ausstieg × Größe × eigener Tagesstopp), Auswahl auf Entwicklung, Prüfung ab 01.08. Nur Simulation.
+ofv2.MapPost("/x30/run", async (IServiceProvider sp, CancellationToken ct) =>
+{
+    if (Ofv2(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Simulation nicht verfügbar." });
+    try { var r = await svc.RunX30Async(ct); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or KeyNotFoundException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+ofv2.MapGet("/x30/runs", (IServiceProvider sp) => Results.Ok(Ofv2(sp)?.ListX30() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.X30RunSummary>()));
+ofv2.MapGet("/x30/runs/{id}", (string id, IServiceProvider sp) => Ofv2(sp)?.GetX30(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
+// LIM (docs/LUCID_LIMIT_REGISTER.md): V1 Limit-Einstieg an der Triggerlinie gegen Market-Einstieg, gleiche Signale/Kosten/Sessionregeln. Nur Simulation.
+ofv2.MapPost("/lim/run", async (IServiceProvider sp, CancellationToken ct) =>
+{
+    if (Ofv2(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Simulation nicht verfügbar." });
+    try { var r = await svc.RunLimAsync(ct); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or KeyNotFoundException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+ofv2.MapGet("/lim/runs", (IServiceProvider sp) => Results.Ok(Ofv2(sp)?.ListLim() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.LimRunSummary>()));
+ofv2.MapGet("/lim/runs/{id}", (string id, IServiceProvider sp) => Ofv2(sp)?.GetLim(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
+// E60 (docs/LUCID_E60_REGISTER.md): dieselben Eval30-Konten bis Tag 60 fortgeführt, Status je Stichtag, Kontoverlauf. Nur Simulation.
+ofv2.MapPost("/e60/run", async (IServiceProvider sp, CancellationToken ct) =>
+{
+    if (Ofv2(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Simulation nicht verfügbar." });
+    try { var r = await svc.RunE60Async(ct); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or KeyNotFoundException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+// Geldrechnung EIN LucidFlex-50K-Konto je Start (docs/LUCID_MONEY_REGISTER.md): Eval → Funded → modellierte Auszahlungen, Vorwärtstest-Inventar. Nur Simulation.
+ofv2.MapPost("/money/run", async (IServiceProvider sp, CancellationToken ct) =>
+{
+    if (Ofv2(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Simulation nicht verfügbar." });
+    try { var r = await svc.RunMoneyAsync(ct); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or KeyNotFoundException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+ofv2.MapGet("/money/runs", (IServiceProvider sp) => Results.Ok(Ofv2(sp)?.ListMoney() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.MoneyRunSummary>()));
+ofv2.MapGet("/money/runs/{id}", (string id, IServiceProvider sp) => Ofv2(sp)?.GetMoney(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
+ofv2.MapGet("/money/runs/{id}/account", (string id, string key, string start, IServiceProvider sp) =>
+    Ofv2(sp)?.MoneyAccount(id, key, start) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Konto nicht gefunden." }));
+// VORWÄRTSTEST B/R0 (docs/LUCID_FORWARD_REGISTER.md): ein simuliertes Konto auf neuen Live-Sessions nach dem Freeze. Nur Simulation – keine Orders, keine Broker-Verbindung.
+ofv2.MapGet("/forward", (IServiceProvider sp) => Fwd(sp, s => Results.Ok(s.ForwardView())));
+ofv2.MapGet("/forward/recorder", (IServiceProvider sp) => Fwd(sp, s => Results.Ok(s.ForwardRecorder())));
+ofv2.MapPost("/forward/ingest", (IServiceProvider sp) => Fwd(sp, s => Results.Ok(s.ForwardIngest())));
+ofv2.MapGet("/forward/session", (string key, string day, bool? probe, IServiceProvider sp) =>
+    Fwd(sp, s => s.ForwardReplay(key, day, probe ?? false) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Session nicht gefunden." })));
+ofv2.MapPost("/forward/decisions", (TradingBot.DevDashboard.Services.Research.FwdDecisionRequest q, IServiceProvider sp) => Fwd(sp, s => Results.Ok(s.AddDecision(q))));
+static IResult Fwd(IServiceProvider sp, Func<TradingBot.DevDashboard.Services.Research.OrderflowV2Service, IResult> f)
+{
+    if (sp.GetService<TradingBot.DevDashboard.Services.Research.OrderflowV2Service>() is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Simulation nicht verfügbar." });
+    try { return f(svc); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or KeyNotFoundException or FormatException) { return Results.BadRequest(new { error = ex.Message }); }
+}
+ofv2.MapPost("/e60/na/run",async (IServiceProvider sp, CancellationToken ct) =>
+{
+    if (Ofv2(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Simulation nicht verfügbar." });
+    try { var r = await svc.RunNaAsync(ct); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or KeyNotFoundException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+ofv2.MapGet("/e60/runs",(IServiceProvider sp) => Results.Ok(Ofv2(sp)?.ListE60() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.E60RunSummary>()));
+ofv2.MapGet("/e60/runs/{id}", (string id, IServiceProvider sp) => Ofv2(sp)?.GetE60(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
+ofv2.MapGet("/e60/runs/{id}/account", (string id, string model, int slip, string start, IServiceProvider sp) =>
+    Ofv2(sp)?.E60Account(id, model, slip, start) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Konto nicht gefunden." }));
+// H14 (docs/LUCID_H14_REGISTER.md): vier neue Marktverhalten, Walk-Forward, LucidFlex 50K 7/14/21/30 Tage. Nur Simulation.
+ofv2.MapPost("/h14/run", async (IServiceProvider sp, CancellationToken ct) =>
+{
+    if (Ofv2(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Simulation nicht verfügbar." });
+    try { var r = await svc.RunH14Async(ct); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or KeyNotFoundException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+ofv2.MapGet("/h14/runs", (IServiceProvider sp) => Results.Ok(Ofv2(sp)?.ListH14() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.H14RunSummary>()));
+ofv2.MapGet("/h14/runs/{id}", (string id, IServiceProvider sp) => Ofv2(sp)?.GetH14(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
+ofv2.MapGet("/h14/runs/{id}/replay", (string id, string day, string session, IServiceProvider sp) =>
+    Ofv2(sp)?.H14Replay(id, day, session) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Session nicht gefunden." }));
+// Eval30 (docs/LUCID_EVAL30_FREEZE.md): sechs Kombinationen A/B × R0/R1/R2 auf identischen 30-Kalendertage-Fenstern, Flex + Pro. Nur Simulation.
+ofv2.MapPost("/e30/run", async (IServiceProvider sp, CancellationToken ct) =>
+{
+    if (Ofv2(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Simulation nicht verfügbar." });
+    try { var r = await svc.RunE30Async(ct); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or KeyNotFoundException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+ofv2.MapGet("/e30/runs", (IServiceProvider sp) => Results.Ok(Ofv2(sp)?.ListE30() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.E30RunSummary>()));
+ofv2.MapGet("/e30/runs/{id}", (string id, IServiceProvider sp) => Ofv2(sp)?.GetE30(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
+ofv2.MapGet("/e30/runs/{id}/outcomes", (string id, string product, string model, int? slip, IServiceProvider sp) =>
+    Ofv2(sp)?.E30Outcomes(id, product, model, slip ?? 1) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Ergebnisse nicht gefunden." }));
+ofv2.MapGet("/e30/runs/{id}/account", (string id, string product, string model, string start, int? slip, string? mode, IServiceProvider sp) =>
+    Ofv2(sp)?.E30Account(id, product, model, start, slip ?? 1, mode ?? "OpenSure") is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Konto nicht gefunden." }));
 // LucidFlex Adaptive Trader V3 (docs/LUCID_V3_FREEZE.md): Tagessteuerung D0–D5 × Kombinationen A/B/C, Gründe, Konten, Robustheit. Nur Simulation.
 ofv2.MapPost("/v3/run", async (IServiceProvider sp, CancellationToken ct) =>
 {
@@ -805,6 +888,36 @@ ofv2.MapGet("/v3/runs/{id}/account", (string id, string cfg, string start, int? 
     Ofv2(sp)?.V3Account(id, cfg, start, qty ?? 3, slip ?? 1, mode ?? "OpenSure", h ?? 21) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Konto nicht gefunden." }));
 ofv2.MapGet("/v3/runs/{id}/replay", (string id, string day, string session, IServiceProvider sp) =>
     Ofv2(sp)?.V3Replay(id, day, session) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Session nicht gefunden." }));
+// MNQ Orderflow Confluence Scalper V1 (docs/CONFLUENCE_SCALPER_V1_FREEZE.md): Spur H/T, Einstiegsqualität, Konten 1–30 MNQ, Replay. Nur Simulation.
+ofv2.MapPost("/cs1/run", async (IServiceProvider sp, CancellationToken ct) =>
+{
+    if (Ofv2(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Simulation nicht verfügbar." });
+    try { var r = await svc.RunCsAsync(ct); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or KeyNotFoundException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+ofv2.MapGet("/cs1/runs", (IServiceProvider sp) => Results.Ok(Ofv2(sp)?.ListCs() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.CsRunSummary>()));
+ofv2.MapGet("/cs1/runs/{id}", (string id, IServiceProvider sp) => Ofv2(sp)?.GetCs(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
+ofv2.MapGet("/cs1/runs/{id}/journal", (string id, string v, string x, IServiceProvider sp) =>
+    Ofv2(sp)?.CsJournal(id, v, x) is { } r ? Results.Ok(r) : Results.NotFound(new { error = "Journal nicht gefunden." }));
+ofv2.MapGet("/cs1/runs/{id}/outcomes", (string id, string v, string x, int? qty, int? h, IServiceProvider sp) =>
+    Ofv2(sp)?.CsOutcomes(id, v, x, qty ?? 10, h ?? 21) is { } r ? Results.Ok(r) : Results.NotFound(new { error = "Ergebnisse nicht gefunden." }));
+ofv2.MapGet("/cs1/runs/{id}/account", (string id, string v, string x, string start, int? qty, int? h, IServiceProvider sp) =>
+    Ofv2(sp)?.CsAccount(id, v, x, start, qty ?? 10, h ?? 21) is { } r ? Results.Ok(r) : Results.NotFound(new { error = "Konto nicht gefunden." }));
+ofv2.MapGet("/cs1/runs/{id}/session", (string id, string day, string session, string? x, IServiceProvider sp) =>
+    Ofv2(sp)?.CsSession(id, day, session, x ?? "E2") is { } r ? Results.Ok(r) : Results.NotFound(new { error = "Session nicht gefunden." }));
+ofv2.MapGet("/cs1/runs/{id}/ticks", (string id, string day, string session, IServiceProvider sp) =>
+    Ofv2(sp)?.CsTickSession(id, day, session) is { } r ? Results.Text(r, "application/json") : Results.NotFound(new { error = "Tick-Session nicht gefunden." }));
+// POI-Pullback mit Absorption und Momentum V1 – Minutenpfad (docs/POI_PULLBACK_V1_RULES.md). Nur Simulation.
+ofv2.MapPost("/pp1/run", async (IServiceProvider sp, CancellationToken ct) =>
+{
+    if (Ofv2(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Simulation nicht verfügbar." });
+    try { var r = await svc.RunPpAsync(ct); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or KeyNotFoundException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+ofv2.MapGet("/pp1/runs", (IServiceProvider sp) => Results.Ok(Ofv2(sp)?.ListPp() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.PpmRunSummary>()));
+ofv2.MapGet("/pp1/runs/{id}", (string id, IServiceProvider sp) => Ofv2(sp)?.GetPp(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
+ofv2.MapGet("/pp1/runs/{id}/session", (string id, string day, string session, IServiceProvider sp) =>
+    Ofv2(sp)?.PpSession(id, day, session) is { } r ? Results.Ok(r) : Results.NotFound(new { error = "Session nicht gefunden." }));
 // Datenbestand der Session-Tage (docs/SESSION_DATA_INVENTORY.md) – Zusammenfassung für „X von 448 Sessions auswertbar“.
 app.MapGet("/api/backtest/data-inventory", () =>
 {
