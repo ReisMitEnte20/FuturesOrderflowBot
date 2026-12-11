@@ -325,8 +325,9 @@ public sealed class HvnHaFilter
 /// <summary>Welche Filterurteile einen Einstieg zulassen.</summary>
 public enum SetupFilterMode { None, HvnAndHa, HvnOnly, HaOnly }
 
-public sealed class SetupBacktestStrategy : IMultiTimeframeStrategy, ISegmentAwareStrategy
+public sealed class SetupBacktestStrategy : IGatedSetupStrategy
 {
+    public long? PendingSignalEvent => _pending?.T.SignalEvent;
     public const string IdBase = "fehlausbruch-delta-v1", IdFiltered = "fehlausbruch-delta-v1-hvn-ha";
     public const string TestModel = "Testmodell v1 (keine optimierte Handelsregel): 1 MNQ, höchstens eine Position; Signal = Triggertrade; Einstieg als Marktorder frühestens beim nächsten Ereignis; "
         + "Stop = 1 Rohtick unter dem tiefsten (Long) bzw. über dem höchsten (Short) tatsächlich gehandelten Rohpreis der bestätigenden 1m-Kerze; Ziel = 2R, R = |Fill − Stop|; "

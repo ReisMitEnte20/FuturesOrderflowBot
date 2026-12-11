@@ -1,0 +1,51 @@
+{
+  "id": "cs1",
+  "version": "1.0.1",
+  "frozenAt": "2026-12-07",
+  "note": "MNQ Orderflow Confluence Scalper V1 (docs/CONFLUENCE_SCALPER_V1_FREEZE.md). Alle Werte vor dem ersten PnL-Lauf festgelegt. Nur Simulation – keine Orders.",
+  "feePerSideUsd": 0.50,
+  "feeSource": "Lucid-Artikel 11508978 „Approved Products and Commissions“: MNQ 0,50 USD je Seite (gelesen 2026-12-07)",
+  "slipTicks": [1, 2, 3],
+  "stressBufferTicks": 2,
+  "contracts": [10, 15, 20, 25, 30],
+  "qualityContracts": 1,
+  "legacyContracts": 3,
+  "defaultContracts": 10,
+  "horizons": [3, 7, 14, 21, 30, 45, 60],
+  "mainHorizon": 21,
+  "monthHorizon": 30,
+  "zones": { "lineHalfTicks": 2, "linkTicks": 8, "breakTicks": 8, "releaseTicks": 8, "orMinutes": 15 },
+  "memory": { "observeBars": 10, "windowMinutes": 5 },
+  "a": { "lookback": 100, "stdevMultiplier": 2.0, "wickOnly": true, "scale1m": 4 },
+  "b": { "swingSide": 2, "minAgeBars": 3, "maxAgeBars": 30, "minUndercutTicks": 1, "maxUndercutTicks": 24 },
+  "d": { "lookback": 30, "minHistory": 20, "z": 2.0, "progressTicks": 8 },
+  "c": { "period": 4, "scaleLondon": 2, "scaleNewYork": 4 },
+  "variants": [
+    { "key": "H2", "track": "H", "votes": 2, "label": "Minuten · 2 von A/B/D" },
+    { "key": "H3", "track": "H", "votes": 3, "label": "Minuten · 3 von A/B/D" },
+    { "key": "T2", "track": "T", "votes": 2, "label": "Ticks · 2 von A/B/C/D" },
+    { "key": "T3", "track": "T", "votes": 3, "label": "Ticks · 3 von A/B/C/D" },
+    { "key": "T4", "track": "T", "votes": 4, "label": "Ticks · 4 von A/B/C/D (Diagnose)" }
+  ],
+  "exits": [
+    { "key": "E1", "label": "SL 40 / TP 40", "stopTicks": 40, "targetTicks": 40, "structural": false, "rMultiple": null },
+    { "key": "E2", "label": "SL 40 / TP 50 (Hauptfall)", "stopTicks": 40, "targetTicks": 50, "structural": false, "rMultiple": null },
+    { "key": "E3", "label": "SL 40 / TP 60", "stopTicks": 40, "targetTicks": 60, "structural": false, "rMultiple": null },
+    { "key": "E4", "label": "Strukturstop / TP 50", "stopTicks": null, "targetTicks": 50, "structural": true, "rMultiple": null },
+    { "key": "E5", "label": "Strukturstop / 2R", "stopTicks": null, "targetTicks": null, "structural": true, "rMultiple": 2 }
+  ],
+  "mainVariant": "H2",
+  "mainExit": "E2",
+  "counterCheck": { "minutes": [1, 3, 5, 10], "levelsTicks": [20, 40, 50, 60, 80], "stopTicks": 40 },
+  "profitStop": { "minTrades": 2, "r": 2, "contracts": 10 },
+  "monteCarlo": { "paths": 4000, "blockDays": 5, "seed": 20261209 },
+  "bootstrap": { "resamples": 10000, "blockDays": 5, "seed": 20261210, "alpha": 0.05 },
+  "dataGaps": [
+    { "day": "2026-02-20", "session": "NewYork" },
+    { "day": "2026-03-19", "session": "NewYork" },
+    { "day": "2026-11-19", "session": "NewYork" },
+    { "day": "2026-11-20", "session": "NewYork" },
+    { "day": "2026-11-23", "session": "NewYork" },
+    { "day": "2026-11-24", "session": "NewYork" }
+  ]
+}

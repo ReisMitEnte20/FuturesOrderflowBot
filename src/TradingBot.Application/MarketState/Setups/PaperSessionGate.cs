@@ -26,7 +26,7 @@ public sealed class PaperSessionGate : IStrategy, IPositionManagerAware
 {
     public const string SessionCloseStrategyName = "SessionClose";
     private readonly MultiTimeframeHost _host;
-    private readonly SetupBacktestStrategy _strat;
+    private readonly IGatedSetupStrategy _strat;
     private readonly TradingSessionSchedule _schedule;
     private readonly DateTimeOffset _entriesFrom;
     private readonly double _gapSeconds;
@@ -37,7 +37,7 @@ public sealed class PaperSessionGate : IStrategy, IPositionManagerAware
     private bool _flattenSent, _flattenAfterGap;
     private readonly List<PaperIncident> _incidents = new();
 
-    public PaperSessionGate(MultiTimeframeHost host, SetupBacktestStrategy strategy, TradingSessionSchedule schedule, DateTimeOffset entriesFromUtc,
+    public PaperSessionGate(MultiTimeframeHost host, IGatedSetupStrategy strategy, TradingSessionSchedule schedule, DateTimeOffset entriesFromUtc,
         double gapSeconds = DataGaps.SplitAfterSeconds)
     {
         _host = host ?? throw new ArgumentNullException(nameof(host));
@@ -50,7 +50,9 @@ public sealed class PaperSessionGate : IStrategy, IPositionManagerAware
     public string Name => _host.Name;
     public StrategyDataRequirements DataRequirements => ((IStrategy)_host).DataRequirements;
     public MultiTimeframeHost Host => _host;
-    public SetupBacktestStrategy Strategy => _strat;
+    /// <summary>Paper live (Status/Journal): nur mit „Gescheiterter Ausbruch“ verdrahtet.</summary>
+    public SetupBacktestStrategy Strategy => _strat as SetupBacktestStrategy ?? throw new InvalidOperationException("Paper-Status nur für „Gescheiterter Ausbruch“.");
+    public IGatedSetupStrategy Gated => _strat;
     public IPositionManager? Positions => _positions;
     public DateTimeOffset EntriesFrom => _entriesFrom;
     /// <summary>Sessionregel am letzten Tick (Phase, aktuelles/nächstes Fenster).</summary>
@@ -133,7 +135,7 @@ public sealed class PaperSessionGate : IStrategy, IPositionManagerAware
         }
         // Signal gesetzt, aber nicht an die Engine weitergegeben (Sessionregel oder Datensperre des Hosts) → wartender Einstieg verfällt,
         // sonst würde „Position offen“ alle späteren Kandidaten sperren.
-        if (result is null && pos is null && _strat.Pending is { } p && p.Trade.SignalEvent == _host.EventCount)
+        if (result is null && pos is null && _strat.PendingSignalEvent == _host.EventCount)
             _strat.CancelPending(_host.Traces.LastOrDefault(x => x.EventIndex == _host.EventCount)?.Summary is { } hs && hs.StartsWith("Einstieg gesperrt", StringComparison.Ordinal)
                 ? hs : "Einstieg unterdrückt: " + (stopped ? "nach „Paper stoppen“" : t < _entriesFrom ? "vor dem Paper-Start (Vorlauf)" : "außerhalb der Session bzw. nach Close-Out"));
 

@@ -57,7 +57,29 @@ export interface MtfRunResult {
   readiness?: SegmentReadiness[]; blockedSignals?: number; contextScales?: Record<string, number>;
   /** Nur beim Setup-Beobachter: gespeicherte Entscheidungen der Regel (das Dashboard rechnet nichts nach). */
   setup?: MtfSetupReport | null;
+  /** Nur bei „POI-Pullback V1“ (echte Ticks). */
+  poiPullback?: PpReport | null;
 }
+// ---------------------------------------------------------------- POI-Pullback V1 (gespeicherte Kandidaten; das Dashboard rechnet nichts nach)
+export interface PpStep { kind: string; time: string; event: number | null; text: string; price: number | null }
+export interface PpCounter { no: number; barIndex: number; start: string; end: string; rawHigh: number; rawLow: number; delta: number; event: number | null }
+export interface PpAbsorption { barStart: string; knownAt: string; knownEvent: number | null; side: string; price: number; volume: number; threshold: number; rowTop: number }
+export interface PpCase {
+  id: number; session: string; direction: string; situation: string; zoneIds: string[]; zoneLabels: string[]; zoneLower: number; zoneUpper: number;
+  contactBarStart: string; contactKnownAt: string; contactEvent: number | null; status: string; phase: string; extreme: number; impulseAt: string | null;
+  counters: PpCounter[]; triggerLine: number | null; lastCounterHigh: number | null; breakTime: string | null; breakEvent: number | null; breakPrice: number | null;
+  deltaAtBreak: number | null; deltaRef: number | null; deltaRequired: number | null; lastCounterDelta: number | null; deltaResult: string; absorptionResult: string;
+  absorption: PpAbsorption | null; divergence: boolean | null; divergenceText: string; baseSignal: boolean; fullSignal: boolean; fullEvaluable: boolean; stop: number | null;
+  endReason: string | null; endTime: string | null; endEvent: number | null; sentence: string; steps: PpStep[]; boxLow: number; boxHigh: number; long: boolean;
+  trade?: SetupTradeRecord | null;
+}
+export interface PpShadowCost { caseId: number; direction: string; status: string; reason: string | null; entryTimeUtc: string | null; entryRaw: number | null; entryFill: number | null; stop: number;
+  stopTicks: number | null; target: number | null; exitKind: string | null; exitTimeUtc: string | null; exitRaw: number | null; exitFill: number | null; grossPnL: number | null; fees: number | null;
+  netPnL: number | null; netPnLSlip2: number | null; fullSignal: boolean; fullEvaluable: boolean }
+export interface PpFunnelRow { step: string; count: number; note: string }
+export interface PpCompareRow { model: string; trades: number; wins: number; losses: number; netPnL: number; avgPerTrade: number; maxDrawdown: number; netPnLSlip2: number }
+export interface PpReport { rule: string; version: string; variant: string; testModel: string; haSource: string; cases: PpCase[]; shadows: PpShadowCost[]; funnel: PpFunnelRow[];
+  comparison: PpCompareRow[]; droppedWinners: string[]; droppedLosers: string[]; missing: string[]; fingerprint: string }
 /** Ein gespeicherter Schritt eines Setup-Kandidaten – bekannt ab `event`. */
 export interface SetupStep { kind: string; event: number; time: string; text: string; level: number | null; rawPrice: number | null; displayedPrice: number | null; view: string | null; bar: number | null; }
 export interface SetupCandidate {
@@ -113,6 +135,10 @@ export interface MtfReplayWindow {
   transitions: { eventIndex: number; marketTime: string; from: string; to: string; avgPrice: number; tickPrice: number }[]; tradeInfo: MtfTrade | null; stateLegend: string; barLegend: string;
   /** Nur bei „Setup ansehen“. */
   setup?: SetupCandidate | null; startEvent?: number | null; levels?: SetupLevel[]; setupNotes?: SetupStep[]; setupStartC?: string | null;
+  /** Nur bei „POI-Pullback V1“: der geöffnete Kandidat. */
+  pullback?: PpCase | null;
+  /** POI-Pullback: alle Heavy-Absorption-Marker (1m-Nachbau), die die Wiederholung im Fenster kannte – je mit Ereignis, ab dem sie bekannt waren. */
+  pullbackMarkers?: PpAbsorption[];
 }
 
 const BASE = apiUrl("/api/backtest/mtf");

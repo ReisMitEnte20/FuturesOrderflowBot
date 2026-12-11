@@ -150,6 +150,8 @@ public sealed record MtfRunResult
     public IReadOnlyDictionary<string, int> ContextScales { get; init; } = new Dictionary<string, int>();
     /// <summary>Nur beim Setup-Beobachter.</summary>
     public MtfSetupReport? Setup { get; init; }
+    /// <summary>Nur bei „POI-Pullback V1“ (echte Ticks): Kandidaten, Schatten, Trichter, Vergleich.</summary>
+    public MtfPullbackReport? PoiPullback { get; init; }
 }
 
 public sealed record MtfReplayWindow(string RunId, int Trade, string FromUtc, string ToUtc, long FromEvent, long ToEvent, bool Reproduced, string? FirstDifference,
@@ -157,6 +159,10 @@ public sealed record MtfReplayWindow(string RunId, int Trade, string FromUtc, st
     IReadOnlyList<DecisionTrace> Traces, IReadOnlyList<PositionTransition> Transitions, MtfTrade? TradeInfo, string StateLegend, string BarLegend)
 {
     public SetupCandidate? Setup { get; init; }
+    /// <summary>„POI-Pullback V1“: der geöffnete Kandidat (gelbe Box, Schritte mit Ereignis/Zeit).</summary>
+    public TradingBot.Application.Strategies.Research.PoiPullback.PpCase? Pullback { get; init; }
+    /// <summary>„POI-Pullback V1“: alle Heavy-Absorption-Marker (1m, Nachbau), die die Wiederholung im Fenster kannte – je mit Ereignis, ab dem sie bekannt waren.</summary>
+    public IReadOnlyList<TradingBot.Application.Strategies.Research.PoiPullback.PpAbsorption> PullbackMarkers { get; init; } = Array.Empty<TradingBot.Application.Strategies.Research.PoiPullback.PpAbsorption>();
     /// <summary>Ereignis, auf das der Cursor beim Öffnen springt (15 s vor Trigger/letztem Schritt, begrenzt auf die Aufnahme).</summary>
     public long? StartEvent { get; init; }
     public IReadOnlyList<SetupLevel> Levels { get; init; } = Array.Empty<SetupLevel>();
@@ -436,6 +442,7 @@ public sealed class MtfRunService
         AtasParityObserver.Id => new AtasParityObserver((r.Checkpoints ?? Array.Empty<string>()).Select(AtasLiveFeed.ParseTime)),
         SetupObserverStrategy.Id => new SetupObserverStrategy(),
         var id when SetupBacktestStrategy.IsSetupId(id) => SetupBacktestStrategy.ForId(id),
+        var id when PoiPullbackMtfStrategy.IsId(id) => PoiPullbackMtfStrategy.ForId(id),
         _ => throw new ArgumentException($"Unbekannte Multi-Timeframe-Strategie: {r.Strategy}")
     };
 
@@ -464,6 +471,7 @@ public sealed class MtfRunService
             foreach (var t in await s.Load(ct))
                 if (t.Timestamp >= s.Seg.StartUtc && t.Timestamp < s.Seg.EndUtc) ticks.Add(t with { Symbol = instrument.Symbol });
         var strategy = BuildStrategy(r);
+        if (strategy is PoiPullbackMtfStrategy pps) pps.TickSize = instrument.TickSize;
         if (strategy is SetupBacktestStrategy sbs)
         {
             sbs.TickSize = instrument.TickSize;
@@ -500,7 +508,7 @@ public sealed class MtfRunService
             var segAt = evalFrom is { } e0 ? used.LastOrDefault(s => s.Seg.StartUtc <= e0)?.Seg.StartUtc : null;
             startC = ScheduleStartC(r, refSrc, host, ticks, instrument.TickSize, defScale, segAt);
         }
-        if (strategy is SetupBacktestStrategy sbw && r.EvaluateFromUtc is { Length: > 0 } ef2)
+        if (strategy is IGatedSetupStrategy sbw && r.EvaluateFromUtc is { Length: > 0 } ef2)
         { sbw.EntriesFromUtc = AtasLiveFeed.ParseTime(ef2); sbw.EntriesToUtc = r.CutAtUtc is { Length: > 0 } ct2 ? AtasLiveFeed.ParseTime(ct2) : null; }
         var gate = new SessionGateStrategy(host, used.Select(s => s.Seg).ToList());
         var res = await new BacktestEngine().RunAsync(new BacktestRequest
@@ -508,11 +516,11 @@ public sealed class MtfRunService
             MarketData = new ReplayMarketDataProvider(ticks, ReplayOptions.Fast), Symbol = instrument.Symbol, Strategy = gate, Instrument = instrument, Fee = orq.Fee,
             Broker = orq.Broker, Risk = orq.Risk, Account = orq.Account, Config = new BacktestConfiguration { SlippageTicksOverride = orq.SlippageTicksOverride },
             TickGuard = c => gate.BeforeTick(c.NextTick.Timestamp, c.PositionQuantity, c.PendingOrders),
-            FillGuard = strategy is SetupBacktestStrategy g ? (o, price) => g.CheckFill(o.Side == OrderSide.Buy, price) : null,
+            FillGuard = strategy is IGatedSetupStrategy g ? (o, price) => g.CheckFill(o.Side == OrderSide.Buy, price) : null,
         }, ct);
         (strategy as AtasParityObserver)?.Finish();
         (strategy as SetupObserverStrategy)?.Finish();
-        (strategy as SetupBacktestStrategy)?.Finish();
+        (strategy as IGatedSetupStrategy)?.Finish();
         if (startC is not null && host.RangeResumeNote is { } rn) startC += " " + rn;
         decimal feeSide = orq.Fee.CommissionPerSide + orq.Fee.ExchangeFeePerSide + orq.Fee.ClearingFeePerSide + orq.Fee.RoutingFeePerSide + orq.Fee.NfaFeePerSide + orq.Fee.OtherFeePerSide;
         return new Executed(res, host, ticks, instrument, feeSide, orq.SlippageTicksOverride ?? orq.Fee.EstimatedSlippageTicks) { StartCNote = startC };
@@ -528,8 +536,9 @@ public sealed class MtfRunService
         IMarketDataProvider? live, Action<PaperWiring>? onPaper, InstrumentProfile instrument, OrderflowRunRequest orq)
     {
         if (Schedule is null) throw new InvalidOperationException("Paper braucht den Sessionplan (config/sessions/london-newyork*.json).");
-        if (!SetupBacktestStrategy.IsSetupId(r.Strategy)) throw new ArgumentException("Paper/Tick-Sessions unterstützen nur „Gescheiterter Ausbruch mit Delta-Bestätigung“.");
-        var strategy = SetupBacktestStrategy.ForId(r.Strategy);
+        IGatedSetupStrategy strategy = SetupBacktestStrategy.IsSetupId(r.Strategy) ? SetupBacktestStrategy.ForId(r.Strategy)
+            : PoiPullbackMtfStrategy.IsId(r.Strategy) ? PoiPullbackMtfStrategy.ForId(r.Strategy)
+            : throw new ArgumentException("Paper/Tick-Sessions unterstützen nur „Gescheiterter Ausbruch mit Delta-Bestätigung“ und „POI-Pullback V1“.");
         strategy.TickSize = instrument.TickSize;
         var (scaleMap, defScale) = RangeScales(r, instrument.TickSize);
         var ctx = ContextScales(r, instrument.TickSize);
@@ -541,7 +550,7 @@ public sealed class MtfRunService
         decimal feeSide = orq.Fee.CommissionPerSide + orq.Fee.ExchangeFeePerSide + orq.Fee.ClearingFeePerSide + orq.Fee.RoutingFeePerSide + orq.Fee.NfaFeePerSide + orq.Fee.OtherFeePerSide;
         decimal? slipOverride = r.SlippageTicks ?? orq.SlippageTicksOverride;
         decimal slip = slipOverride ?? orq.Fee.EstimatedSlippageTicks;
-        onPaper?.Invoke(new PaperWiring(gate, strategy, host, instrument, feeSide, slip));
+        if (strategy is SetupBacktestStrategy paperStrat) onPaper?.Invoke(new PaperWiring(gate, paperStrat, host, instrument, feeSide, slip));
         var ticks = new List<MarketTick>();
         // Wiederholung: Abschnitte in Zeitreihenfolge; die Marktzeit läuft nie rückwärts (überlappende Aufnahmen → jeder Zeitpunkt aus EINER Aufnahme).
         if (live is null)
@@ -691,7 +700,7 @@ public sealed class MtfRunService
 
     private static string VariantSlug(string id) => id switch
     {
-        SetupBacktestStrategy.IdBase => "basis", SetupBacktestStrategy.IdFiltered => "filter", SetupBacktestStrategy.IdHvnOnly => "hvn", SetupBacktestStrategy.IdHaOnly => "ha", SetupBacktestStrategy.IdWithoutOrderflow => "ohne-of", _ => "lauf",
+        SetupBacktestStrategy.IdBase => "basis", SetupBacktestStrategy.IdFiltered => "filter", SetupBacktestStrategy.IdHvnOnly => "hvn", SetupBacktestStrategy.IdHaOnly => "ha", SetupBacktestStrategy.IdWithoutOrderflow => "ohne-of", PoiPullbackMtfStrategy.IdBase => "pp-basis", PoiPullbackMtfStrategy.IdFull => "pp-voll", _ => "lauf",
     };
 
     public async Task<MtfRunResult> RunAsync(MtfRunRequest r, CancellationToken ct = default)
@@ -775,6 +784,7 @@ public sealed class MtfRunService
                 SetupBacktestStrategy sb => BacktestSetupReport(sb, r, ex.StartCNote, trades, ex.Schedule),
                 _ => null,
             },
+            PoiPullback = host.Strategy is PoiPullbackMtfStrategy pp ? PoiPullbackReport.Build(pp, r, trades, ex.Schedule, ex.Instrument.TickSize, ex.Instrument.PointValue, ex.FeePerSide, ex.Slippage) : null,
         };
     }
 
@@ -901,6 +911,24 @@ public sealed class MtfRunService
     public async Task<MtfReplayWindow> ReplaySetupAsync(string runId, int? setupId, string? atUtc, int postrollSeconds, CancellationToken ct = default)
     {
         var run = Get(runId) ?? throw new KeyNotFoundException("Lauf nicht gefunden: " + runId);
+        if (run.PoiPullback is { } ppr)
+        {
+            // POI-Pullback: Fenster ab 1 min vor der Kontaktkerze bis Bruch/Ende bzw. Ausstieg (+ Nachlauf); Cursor am Beginn der Kontaktkerze.
+            var pc = ppr.Cases.FirstOrDefault(x => x.Id == setupId) ?? throw new ArgumentException("Kandidat nicht im Lauf.");
+            int post = Math.Clamp(postrollSeconds, 0, 120);
+            var pAnchor = pc.BreakTime ?? pc.EndTime ?? pc.ContactKnownAt;
+            var pFrom = pc.ContactBarStart.AddMinutes(-1);
+            var pTo = pAnchor.AddSeconds(post);
+            if (pc.Trade?.ExitTime is { } pxt && pxt.AddSeconds(post) > pTo) pTo = pxt.AddSeconds(post);
+            var (pw, pex) = await Window(run, pFrom, pTo, ct, compact: true);
+            string? pdiff = pex.Host.Strategy is PoiPullbackMtfStrategy rpp && PoiPullbackReport.Fingerprint(rpp) != ppr.Fingerprint ? "Kandidaten-Schritte weichen bei der Wiederholung ab" : null;
+            long? pStart = pw.Events.Count == 0 ? null
+                : pw.Events.Where(e => DateTimeOffset.Parse((string)e[1], CultureInfo.InvariantCulture) <= pc.ContactBarStart).Select(e => (long?)(long)e[0]).LastOrDefault() ?? (long)pw.Events[0][0];
+            var pMarks = pex.Host.Strategy is PoiPullbackMtfStrategy mpp
+                ? mpp.Engine.Absorptions.Where(a => a.BarStart >= pFrom.AddMinutes(-10) && a.KnownAt <= pTo).ToList()
+                : new List<TradingBot.Application.Strategies.Research.PoiPullback.PpAbsorption>();
+            return pw with { Trade = -1, Reproduced = pdiff is null, FirstDifference = pdiff, Pullback = pc, StartEvent = pStart, PullbackMarkers = pMarks };
+        }
         var rep = run.Setup ?? throw new ArgumentException("Lauf ohne Setup-Beobachter.");
         SetupCandidate? c = null; DateTimeOffset anchor, from;
         if (setupId is { } id)

@@ -135,6 +135,8 @@ public sealed class PoiReaction
     public decimal BarHigh { get; init; }
     public decimal BarLow { get; init; }
     public decimal BarClose { get; init; }
+    /// <summary>Triggerlinie: Hoch (Long) bzw. Tief (Short) der Rückeroberungskerze (A) oder der letzten Rücktestkerze (B), über/unter der die Triggerkerze schloss.</summary>
+    public decimal? TriggerLine { get; init; }
     /// <summary>bestätigt | widersprüchlich | close-out</summary>
     public string Status { get; set; } = "bestätigt";
     public string StatusText { get; set; } = "";
@@ -181,6 +183,7 @@ public sealed class PoiReactionDetector
     {
         public required PoiLevel Level; public bool Long; public string Setup = "";
         public int Phase; public int TouchIdx = -1, ReclaimIdx = -1, BreakIdx = -1, Retest0 = -1, LastRetest = -1;
+        public decimal Trigger;
     }
 
     /// <summary>Eine Session: 1m-Kerzen (nur Session, aufsteigend), Footprint je Minute (optional), statische Levels.</summary>
@@ -318,7 +321,10 @@ public sealed class PoiReactionDetector
                     if (i == t.ReclaimIdx) return null;
                     if (lost) { t.Phase = -1; return null; }
                     if (t.Long ? c.Close > bars[t.ReclaimIdx].High : c.Close < bars[t.ReclaimIdx].Low)
+                    {
+                        t.Trigger = t.Long ? bars[t.ReclaimIdx].High : bars[t.ReclaimIdx].Low;
                         return t.Long ? Range(t.TouchIdx, i).Min(k => bars[k].Low) - _tick : Range(t.TouchIdx, i).Max(k => bars[k].High) + _tick;
+                    }
                     if (i >= t.ReclaimIdx + 5) t.Phase = -1;
                     return null;
                 case 3:
@@ -331,7 +337,10 @@ public sealed class PoiReactionDetector
                     if (i == t.Retest0) return null;
                     if (lost) { t.Phase = -1; return null; }
                     if (t.Long ? c.Close > bars[t.LastRetest].High : c.Close < bars[t.LastRetest].Low)
+                    {
+                        t.Trigger = t.Long ? bars[t.LastRetest].High : bars[t.LastRetest].Low;
                         return t.Long ? Range(t.Retest0, i).Min(k => bars[k].Low) - _tick : Range(t.Retest0, i).Max(k => bars[k].High) + _tick;
+                    }
                     if (t.Long ? c.Low <= band.Hi : c.High >= band.Lo) t.LastRetest = i;
                     if (i >= t.Retest0 + 5) t.Phase = -1;
                     return null;
@@ -411,6 +420,7 @@ public sealed class PoiReactionDetector
             {
                 SessionId = w.Id, Session = w.Key, Day = w.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Direction = isLong ? "Long" : "Short",
                 Setup = setups.Count == 1 ? setups[0] : "A+B", Hits = hits, Stop = stop, SignalBarOpen = c.OpenTime, DecidedAt = c.CloseTime,
+                TriggerLine = isLong ? grp.Max(f => f.Tr.Trigger) : grp.Min(f => f.Tr.Trigger),
                 BarOpen = c.Open, BarHigh = c.High, BarLow = c.Low, BarClose = c.Close, BodyOk = body, Delta = delta, Volume = vol, VolumeMean10 = mean10 is { } m10 ? Math.Round(m10, 1) : null,
                 Vwap = vwap is { } vw ? Math.Round(vw, 2) : null, HaResult = ha, HaPrice = haPrice, Variants = variants,
             };

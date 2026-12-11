@@ -9,6 +9,7 @@ import { mtfApi, type MtfDataCheck, type MtfRunRequest, type MtfRunResult, type 
 import { MtfTradeReplay } from "./MtfTradeReplay";
 import { MtfSetupReplay } from "./MtfSetupReplay";
 import { SetupBacktestPanel } from "./SetupBacktestPanel";
+import { PoiPullbackPanel } from "./PoiPullbackPanel";
 import { MtfOverview } from "@/components/results/TickRunOverview";
 
 const DEFAULT: MtfRunRequest = { dataset: "synthetic", seed: 7, minutes: 120, day: "2026-11-17", sessions: "NewYork", strategy: "mtf-funktionstest",
@@ -175,6 +176,7 @@ export function MtfReportPage({ runId, trade, cand = null, onBack, onReplay, cmp
       {!run && !err && <p className="text-[12px] text-[var(--fg-dim)]">Lade …</p>}
       {run && run.status !== "Completed" && <p className="rounded-lg border border-[var(--red)] bg-[var(--panel)] p-3 text-[12px] text-[var(--red)]" data-testid="mtf-blocked">Lauf {run.status === "Blocked" ? "gesperrt" : run.status}: {run.error}</p>}
       {run && run.status === "Completed" && <MtfOverview run={run} />}
+      {run && run.status === "Completed" && run.poiPullback && <PoiPullbackPanel run={run} cand={cand} onSetup={onSetup} />}
       {run && run.status === "Completed" && run.setup && <SetupBacktestPanel run={run} cmp={cmp} onReplay={onReplay} onCompare={onCompare} onSetup={onSetup} selected={{ trade, cand }} />}
       {run && run.status === "Completed" && <MtfReport run={run} selectedTrade={trade} onTrade={onReplay} />}
     </div>
@@ -193,6 +195,17 @@ export function MtfReplayPage({ runId, trade, onBack, onTrade }: { runId: string
       <button onClick={onBack} className="h-8 rounded-md border border-[var(--cyan)] px-3 text-[12px] text-[var(--cyan)]">← Zum Ergebnis</button></div>
   );
   // Setup-Backtest: derselbe Replay wie „Setup ansehen“, ergänzt um Fill, Stop/Ziel und Ausstieg dieses Trades.
+  const pcase = run.poiPullback?.cases.find((c) => c.trade?.tradeIndex === trade);
+  if (pcase) return (
+    <div className="space-y-2" data-testid="mtf-setup-trade-replay">
+      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+        <button onClick={onBack} className="h-8 rounded-md border border-[var(--cyan)] px-3 text-[12px] text-[var(--cyan)]" data-testid="replay-back-result">← Zurück zum Ergebnis</button>
+        <b className="text-[13px] text-[var(--fg)]">Trade #{trade + 1} · Kandidat #{pcase.id} {pcase.direction} {pcase.situation} · {run.poiPullback!.variant} · {run.dataCheck?.label}</b>
+        <span className="rounded border px-1.5 font-semibold" style={{ borderColor: "var(--gold)", color: "var(--gold)" }}>{run.runKind}</span>
+      </div>
+      <MtfSetupReplay key={`${run.runId}|${pcase.id}`} run={run} pick={{ id: pcase.id }} onJournal={onBack} />
+    </div>
+  );
   const cand = run.setup?.candidates.find((c) => c.trade?.tradeIndex === trade);
   if (cand) return (
     <div className="space-y-2" data-testid="mtf-setup-trade-replay">

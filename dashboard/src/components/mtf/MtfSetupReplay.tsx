@@ -6,9 +6,16 @@ import { useEffect, useMemo, useState } from "react";
 import { TickReplayChart, type ReplayMarker, type ReplaySlot } from "@/components/research/TickReplayChart";
 import { ReplayBar, TICK_SPEEDS } from "@/components/chartreplay/ReplayBar";
 import { FootprintLadder } from "@/components/chartreplay/replayParts";
-import { useReplayPlayer } from "@/components/chartreplay/useReplayPlayer";
+import { useReplayPlayer, gapJump, tickTrack } from "@/components/chartreplay/useReplayPlayer";
 import { indexOfEvent, marketTime } from "@/lib/replayClock";
 import { mtfApi, visibleBars, stateAt, type MtfReplayWindow, type MtfRunResult, type MtfRunIndexEntry, type SetupCandidate, type SetupLevel, type SetupStep, type ViewKey } from "@/lib/mtfApi";
+import { ppAt, PP_STEP_COLOR, PP_STEP_LABEL } from "@/lib/ppBox";
+import type { ReplayZone } from "@/components/research/TickReplayChart";
+import { DecisionBar, useDecision } from "@/components/chartreplay/DecisionReview";
+import type { BotCase } from "@/lib/ppReview";
+
+/** Schritte, die vor dem eigenen Urteil bei „Bot einblenden“ sichtbar sein dürfen (ohne Filterurteil und Ausgang). */
+const PRE_STEPS = new Set(["poi", "impuls", "gegen1", "gegen2", "gegen3", "absorption", "bruch"]);
 
 const btn = "h-[28px] rounded-md border border-[var(--line-2)] px-2.5 text-xs text-[var(--fg)] disabled:opacity-40";
 const btnOn = "h-[28px] rounded-md bg-[var(--key)] px-2.5 text-xs font-semibold text-black disabled:opacity-40";
@@ -23,19 +30,39 @@ const STEP_COLOR: Record<string, string> = { Ausbruch: "#e8b54a", "1m-Bestätigu
   "HVN-Prüfung": "#5b8def", "HA-Marker": "#ff8c42", Filterurteil: "#5b8def", Signal: "#b48cf2", Fill: "#2fd08a", "Stop erreicht": "#f0506e", "Ziel erreicht": "#2fd08a", Ausstieg: "#9aa7b8" };
 
 /** Auswahl: gespeicherte Beobachterläufe → Kandidaten, ohne Kandidat die gespeicherten Momente (Level gültig / Level-Bilanz). */
-export function SetupObserverPage({ runId, sid, at, onPick, onBack, backLabel = "← Replay" }: {
-  runId: string | null; sid: number | null; at: string | null; onPick: (kv: Record<string, string | null>) => void; onBack: () => void; backLabel?: string;
+export function SetupObserverPage({ runId, sid, at, onPick, onBack, backLabel = "← Replay", review = false }: {
+  runId: string | null; sid: number | null; at: string | null; onPick: (kv: Record<string, string | null>) => void; onBack: () => void; backLabel?: string; review?: boolean;
 }) {
   const [runs, setRuns] = useState<MtfRunIndexEntry[] | null>(null);
   const [run, setRun] = useState<MtfRunResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { mtfApi.runs().then((r) => setRuns(r.filter((x) => (x.strategy.startsWith("Setup-Beobachter") || x.strategy.startsWith("Gescheiterter Ausbruch"))))).catch((e) => setErr(String(e?.message ?? e))); }, []);
+  useEffect(() => { mtfApi.runs().then((r) => setRuns(r.filter((x) => (x.strategy.startsWith("Setup-Beobachter") || x.strategy.startsWith("Gescheiterter Ausbruch") || x.strategy.startsWith("POI-Pullback"))))).catch((e) => setErr(String(e?.message ?? e))); }, []);
   useEffect(() => { if (!runId && runs?.length) onPick({ setup: runs[0].runId, sid: null, sat: null }); }, [runId, runs]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setRun(null); if (runId) mtfApi.get(runId).then(setRun).catch((e) => setErr(String(e?.message ?? e))); }, [runId]);
 
   if (err) return <p className="p-4 text-[12px] text-[var(--red)]">{err} <button className={btn} onClick={onBack}>zurück</button></p>;
   if (runs && runs.length === 0) return <p className="p-4 text-[12px] text-[var(--fg-dim)]">Noch kein Lauf des Setup-Beobachters gespeichert. <button className={btn} onClick={onBack}>zurück</button></p>;
   if (!run) return <p className="p-4 text-[12px] text-[var(--fg-dim)]">Lade Beobachterlauf …</p>;
+  const pp = run.poiPullback ?? null;
+  if (pp) return (
+    <div className="space-y-2" data-testid="setup-observer">
+      <section className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 text-[11px] space-y-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <button className={btn} onClick={onBack} data-testid="setup-back">{backLabel}</button>
+          <b className="text-[13px] text-[var(--fg)]">Setup ansehen</b>
+          <span className="text-[var(--fg-dim)]">{pp.rule} {pp.version} · {pp.variant} · echte Ticks (simulierte Fills, keine Live-Orders)</span>
+          <select className="h-[28px] min-w-[300px] rounded border border-[var(--cyan)] bg-[var(--bg-2)] px-1 text-[11px]" value={sid != null ? String(sid) : ""} data-testid="setup-pick"
+            onChange={(e) => onPick({ sid: e.target.value, sat: null })}>
+            <option value="" disabled>{pp.cases.length} Kandidat(en) – wählen …</option>
+            {pp.cases.map((c) => <option key={c.id} value={c.id}>{review ? `#${c.id} · Kontakt ${hm(c.contactBarStart)}` : <>#{c.id} {c.direction} {c.situation} · Kontakt {hm(c.contactBarStart)} · {c.zoneLabels.join(", ")} · {c.baseSignal ? (c.fullSignal ? "Signal Hauptmodell" : "nur Preisbruch") : `verfallen: ${c.endReason ?? ""}`.slice(0, 60)}</>}</option>)}
+          </select>
+          <button className={review ? btnOn : btn} onClick={() => onPick({ rv: review ? null : "1" })} data-testid="setup-review-toggle">Meine Entscheidung</button>
+        </div>
+        <div className="text-[var(--fg-dim)]">{run.dataCheck?.label} · 1m Scale {run.contextScales?.["1m"] ?? "–"}, 5m Scale {run.contextScales?.["5m"] ?? "–"} · Heavy Absorption: {pp.haSource}</div>
+      </section>
+      {sid != null && <MtfSetupReplay key={`${runId}|${sid}|${review}`} run={run} pick={{ id: sid }} onJournal={onBack} review={review} />}
+    </div>
+  );
   const rep = run.setup;
   if (!rep) return <p className="p-4 text-[12px] text-[var(--red)]">Dieser Lauf enthält keine Setup-Auswertung.</p>;
   const notes = rep.notes;
@@ -78,15 +105,16 @@ export function SetupObserverPage({ runId, sid, at, onPick, onBack, backLabel = 
 
 type Layout = "alle" | ViewKey;
 /** Marker unabhängig vom Chart: Ereignis (Zeitpunkt), optional Sicht + Bar, in der er entstand. */
-interface Mark { event: number; price: number; kind: ReplayMarker["kind"]; label: string; side: string; color?: string; focus?: boolean; view?: string | null; bar?: number | null }
+interface Mark { event: number; price: number; kind: ReplayMarker["kind"]; label: string; side: string; color?: string; focus?: boolean; view?: string | null; bar?: number | null; only?: ViewKey }
 
 /**
  * Setup-/Trade-Replay auf echten Ticks: EIN Player (eine Uhr, ein Cursor) für alle drei Charts. „Alle“ zeigt 4RxV groß, 1m und 5m
  * daneben und den 1m-Footprint; ein Chartwechsel ändert nur die Darstellung – Uhr, Position, Play/Pause bleiben.
  */
-export function MtfSetupReplay({ run, pick, onJournal }: { run: MtfRunResult; pick: { id?: number; at?: string }; onJournal?: () => void }) {
+export function MtfSetupReplay({ run, pick, onJournal, review = false }: { run: MtfRunResult; pick: { id?: number; at?: string }; onJournal?: () => void; review?: boolean }) {
   const [w, setW] = useState<MtfReplayWindow | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [boxMsg, setBoxMsg] = useState<string | null>(null);
   const [layout, setLayout] = useState<Layout>(() => (typeof window !== "undefined" && window.innerWidth < 1280 ? "rangeXV" : "alle"));
 
   useEffect(() => {
@@ -99,8 +127,15 @@ export function MtfSetupReplay({ run, pick, onJournal }: { run: MtfRunResult; pi
   // Eine Einheit = ein Trade (Rohereignis). Uhr und Cursor kommen aus EINEM Player (lib/replayClock).
   const ids = useMemo(() => (w?.events ?? []).map((e) => e[0]), [w]);
   const times = useMemo(() => (w ? w.events.map((e) => Date.parse(e[1])) : null), [w]);
-  const startIdx = useMemo(() => (w ? indexOfEvent(ids, w.startEvent ?? w.fromEvent) : 0), [w, ids]);
-  const player = useReplayPlayer(times, startIdx, 1);
+  // Prüfmodus: pausiert 20 s vor dem Preisbruch (genug linke Historie im Fenster ab 1 min vor dem Kontakt).
+  const startIdx = useMemo(() => {
+    if (!w) return 0;
+    const bt = review && w.pullback?.breakTime ? Date.parse(w.pullback.breakTime) - 20_000 : null;
+    if (bt != null) { let i = 0; for (let k = 0; k < w.events.length; k++) if (Date.parse(w.events[k][1]) <= bt) i = k; return i; }
+    return indexOfEvent(ids, w.startEvent ?? w.fromEvent);
+  }, [w, ids, review]);
+  const d = useDecision(run.runId, review && run.poiPullback ? pick.id ?? null : null);
+  const player = useReplayPlayer(times, startIdx);
   const idxOf = useMemo(() => new Map(ids.map((e, i) => [e, i])), [ids]);
   const seekEvent = (e: number) => player.seek(indexOfEvent(ids, e));
 
@@ -117,13 +152,23 @@ export function MtfSetupReplay({ run, pick, onJournal }: { run: MtfRunResult; pi
   const cursor = w.events[player.idx]?.[0] ?? w.fromEvent;
 
   const c = w.setup ?? null;
+  const pc = w.pullback ?? null;
+  const pa0 = pc ? ppAt(pc, (x) => x.event != null && x.event <= cursor) : null;
+  const rv = review && !!pc;
+  const showBot = !rv || d.botOn || d.revealed;
+  const showOutcome = !rv || d.revealed;
+  // Vor dem eigenen Urteil: Bot-Schritte ohne Filterurteil; ohne „Bot einblenden“ gar keine Bot-Anzeige.
+  const pa = pa0 && showBot ? (showOutcome ? pa0 : { ...pa0, steps: pa0.steps.filter((s) => PRE_STEPS.has(s.kind)),
+    sentence: pa0.broke ? `${pc!.direction}-Preisbruch über ${n(pa0.line ?? pc!.triggerLine)} erkannt – Filterurteil und Ausgang erst nach deinem Vergleich.` : pa0.sentence }) : null;
+  const tick = run.tickSize || 0.25;
+  const dirn = c?.direction ?? pc?.direction ?? "";
   const ev = w.events[idxOf.get(cursor) ?? 0];
   const st = stateAt(w, cursor);
 
   // Scale je Chart aus dem gespeicherten Lauf (4RxV je Session, 1m/5m aus den Kontext-Einstellungen).
   const rd = run.readiness ?? [];
   const fromMs = Date.parse(w.fromUtc);
-  const seg = rd.find((r) => r.session === c?.session) ?? rd.find((r) => fromMs >= Date.parse(r.segmentStart) && fromMs <= Date.parse(r.lastTick ?? r.segmentStart)) ?? rd[0];
+  const seg = rd.find((r) => r.session === (c?.session ?? pc?.session)) ?? rd.find((r) => fromMs >= Date.parse(r.segmentStart) && fromMs <= Date.parse(r.lastTick ?? r.segmentStart)) ?? rd[0];
   const scaleOf: Record<ViewKey, number | null> = { rangeXV: seg?.rangeScale ?? null, "1m": run.contextScales?.["1m"] ?? null, "5m": run.contextScales?.["5m"] ?? null };
   const viewLabel = (v: ViewKey) => `${v === "rangeXV" ? "4RxV" : v}${scaleOf[v] != null ? ` · Scale ${scaleOf[v]}` : ""}`;
   const settledMs = seg?.rangeSettledAt ? Date.parse(seg.rangeSettledAt) : null;
@@ -148,8 +193,15 @@ export function MtfSetupReplay({ run, pick, onJournal }: { run: MtfRunResult; pi
     const l = levelsKnown[levelsKnown.length - 1];
     if (l) { lines.push({ price: l.low, label: `5m ${hm(l.start)} Tief ${n(l.low)} (Long-Level)`, color: "#e8b54a" }); lines.push({ price: l.high, label: `5m ${hm(l.start)} Hoch ${n(l.high)} (Short-Level)`, color: "#e8b54a" }); }
   }
+  if (pc && pa) {
+    for (const s of pa.steps) if (s.price != null && s.event != null)
+      marks.push({ event: s.event, kind: s.kind === "signal" ? "signal" : "step", price: s.price, side: pc.direction, label: PP_STEP_LABEL[s.kind] ?? s.kind, color: PP_STEP_COLOR[s.kind], focus: s.kind === "signal" });
+    if (pa.line != null && !pa.ended) lines.push({ price: pa.line, label: `Triggerlinie ${n(pa.line)} (höchstes ${pc.long ? "Hoch" : "Tief"} der Gegenkerzen)`, color: "#b48cf2", dashed: true });
+    if (pa.lastHigh != null && pa.lastHigh !== pa.line && !pa.ended) lines.push({ price: pa.lastHigh, label: `letzte Gegenkerze ${n(pa.lastHigh)}`, color: "#ff8c42", dashed: true });
+    if (pa.broke && pc.triggerLine != null) lines.push({ price: pc.triggerLine, label: `Triggerlinie ${n(pc.triggerLine)} · gebrochen ${hms(pc.breakTime)}`, color: "#b48cf2" });
+  }
   // Filter (nur Filtervariante) und Trade (nur Backtest) – gespeicherte Werte, jeweils erst ab dem Ereignis sichtbar, ab dem der Bot sie kannte.
-  const f = c?.filter ?? null, tr = c?.trade ?? null;
+  const f = c?.filter ?? null, tr = c?.trade ?? (showOutcome ? pc?.trade : null) ?? null;
   const X = (kind: string, event: number, time: string, text: string, extraProps: Partial<SetupStep> = {}): SetupStep =>
     ({ kind, event, time, text, level: null, rawPrice: null, displayedPrice: null, view: null, bar: null, ...extraProps });
   const extra: SetupStep[] = [];
@@ -160,7 +212,7 @@ export function MtfSetupReplay({ run, pick, onJournal }: { run: MtfRunResult; pi
   if (tr) {
     extra.push(X("Signal", tr.signalEvent, tr.signalTime, tr.status === "nicht eingestiegen" && tr.reason
       ? `Signal ${n(tr.signalRawPrice)} – kein Einstieg: ${tr.reason}` : `Signal: Triggertrade ${n(tr.signalRawPrice)} (noch kein Fill). Stop ${n(tr.stop)} = ${tr.stopBasis}.`));
-    if (tr.entryEvent != null) extra.push(X("Fill", tr.entryEvent, tr.entryTime!, `Einstieg gefüllt bei ${n(tr.entryPrice)} (Ereignis #${tr.entryEvent}, Slippage enthalten). Stop ${n(tr.stop)} · R ${n(tr.r)} · Ziel 2R ${n(tr.target)}.`));
+    if (tr.entryEvent != null) extra.push(X("Fill", tr.entryEvent, tr.entryTime!, `Einstieg gefüllt bei ${n(tr.entryPrice)} (Ereignis #${tr.entryEvent}, Slippage enthalten). Stop ${n(tr.stop)} · Stopweite ${n(tr.r)} Pkt · Ziel ${pc ? "50 Ticks" : "2R"} ${n(tr.target)}.`));
     if (tr.exitTriggerEvent != null) extra.push(X(`${tr.exitKind} erreicht`, tr.exitTriggerEvent, tr.exitTriggerTime!,
       `Rohtrade ${n(tr.exitTriggerRawPrice)} erreicht ${tr.exitKind} ${n(tr.exitKind === "Stop" ? tr.stop : tr.target)} – Marktorder, Fill frühestens beim nächsten Ereignis.`));
     if (tr.exitEvent != null && tr.exitTime) extra.push(X("Ausstieg", tr.exitEvent, tr.exitTime,
@@ -175,11 +227,27 @@ export function MtfSetupReplay({ run, pick, onJournal }: { run: MtfRunResult; pi
   if (haStep && f?.ha?.price != null && cursor >= haStep.event) marks.push({ event: haStep.event, view: "1m", bar: c!.confirmBar1, kind: "step", price: f.ha.price, side: c!.direction, label: `HA ${n(f.ha.value)}`, color: "#ff8c42" });
   // Signal (Rohpreis des Triggertrades) und Fill (inkl. Slippage) sind getrennte Marker; Stop/Ziel erst ab dem Fill, mit dem sie fixiert sind.
   if (tr?.entryEvent != null && cursor >= tr.entryEvent) {
-    if (tr.entryPrice != null) marks.push({ event: tr.entryEvent, kind: "entry", price: tr.entryPrice, side: c!.direction, label: `Fill ${n(tr.entryPrice)}` });
+    if (tr.entryPrice != null) marks.push({ event: tr.entryEvent, kind: "entry", price: tr.entryPrice, side: dirn, label: `Fill ${n(tr.entryPrice)}` });
     if (tr.stop != null) lines.push({ price: tr.stop, label: `Stop ${n(tr.stop)} (fixiert beim Fill)`, color: "#f0506e", dashed: true });
-    if (tr.target != null) lines.push({ price: tr.target, label: `Ziel 2R ${n(tr.target)}`, color: "#2fd08a", dashed: true });
+    if (tr.target != null) lines.push({ price: tr.target, label: `${pc ? "Ziel 50 Ticks" : "Ziel 2R"} ${n(tr.target)}`, color: "#2fd08a", dashed: true });
   }
-  if (tr?.exitEvent != null && tr.exitPrice != null && cursor >= tr.exitEvent) marks.push({ event: tr.exitEvent, kind: "exit", price: tr.exitPrice, side: c!.direction, label: `Ausstieg ${n(tr.exitPrice)}` });
+  if (tr?.exitEvent != null && tr.exitPrice != null && cursor >= tr.exitEvent) marks.push({ event: tr.exitEvent, kind: "exit", price: tr.exitPrice, side: dirn, label: `Ausstieg ${n(tr.exitPrice)}` });
+
+  // Heavy-Absorption-Marker des 1m-Nachbaus, die der Bot kannte – je erst ab ihrem Ereignis, nur im 1m-Chart (dort entstanden).
+  const haKnown = (w.pullbackMarkers ?? []).filter((m) => m.knownEvent != null && m.knownEvent <= cursor);
+  for (const m of haKnown) {
+    const b1 = (w.closedBars["1m"] ?? []).find((b) => Date.parse(b[1] as unknown as string) === Date.parse(m.barStart));
+    if (!b1) continue; // Kerze liegt vor dem Fenster – nicht an die laufende Kerze hängen
+    marks.push({ event: m.knownEvent!, only: "1m", view: "1m", bar: b1[0], kind: "step", price: (m.price + m.rowTop) / 2, side: m.side === "Sell" ? "Long" : "Short",
+      label: `HA ${m.side} ${n(m.volume)}`, color: m.side === "Sell" ? "#f0506e" : "#2fd08a" });
+  }
+  // Mein Blick: die bekannte POI-Zone (ab dem Kontakt) ohne Box, Richtung oder Bot-Linien.
+  if (rv && !pa && pc && pa0?.visible) {
+    lines.push({ price: pc.zoneUpper, label: `POI ${pc.zoneLabels.join(", ")} ${n(pc.zoneLower)}–${n(pc.zoneUpper)}`, color: "#e8b54a" });
+    if (pc.zoneLower !== pc.zoneUpper) lines.push({ price: pc.zoneLower, label: "", color: "#e8b54a" });
+  }
+  if (rv && d.review.trigger != null) lines.push({ price: d.review.trigger, label: `Mein Trigger ${n(d.review.trigger)}`, color: "#22b8f0", dashed: true });
+  if (rv && d.review.stop != null) lines.push({ price: d.review.stop, label: `Mein Stop ${n(d.review.stop)}`, color: "#22b8f0", dashed: true });
 
   // Ein Chart je Sicht – alle aus demselben Cursor.
   const chartFor = (v: ViewKey) => {
@@ -198,9 +266,24 @@ export function MtfSetupReplay({ run, pick, onJournal }: { run: MtfRunResult; pi
       return slotOfEvent(m.event);
     };
     const markers: ReplayMarker[] = [];
-    for (const m of marks) { const slot = slotOf(m); if (slot >= 0) markers.push({ kind: m.kind, slot, price: m.price, side: m.side, label: m.label, color: m.color, focus: m.focus }); }
+    for (const m of marks) { if (m.only && m.only !== v) continue; const slot = slotOf(m); if (slot >= 0) markers.push({ kind: m.kind, slot, price: m.price, side: m.side, label: m.label, color: m.color, focus: m.focus }); }
     const currentSlot = bars.length && bars[bars.length - 1].status === "offen" ? bars.length - 1 : null;
-    return { bars, slots, markers, currentSlot };
+    // Gelbe Box: ab der ersten Kerze der Kontaktminute bis zum Cursor bzw. Kandidatenende; Höhe nur aus bereits sichtbaren Kerzen.
+    const zones: ReplayZone[] = [];
+    let box: { from: number; to: number } | null = null;
+    if (pc && pa?.visible && bars.length) {
+      const firstEv = w.events.find((e) => Date.parse(e[1]) >= Date.parse(pc.contactBarStart))?.[0] ?? w.fromEvent;
+      let from = slotOfEvent(firstEv); if (from < 0) from = 0;
+      let to = pa.ended && pc.endEvent != null ? slotOfEvent(pc.endEvent) : bars.length - 1; if (to < from) to = bars.length - 1;
+      const inBox = bars.slice(from, to + 1);
+      if (inBox.length) {
+        const lo = Math.min(...inBox.map((b) => b.low), pc.zoneLower), hi = Math.max(...inBox.map((b) => b.high), pc.zoneUpper);
+        zones.push({ fromSlot: from, toSlot: to, low: lo, high: hi, color: showOutcome && pc.fullSignal && pa.broke ? "#2fd08a" : "#f0c419", label: `#${pc.id} ${pc.direction} ${pc.situation}`, opacity: 0.16 });
+        zones.push({ fromSlot: from, toSlot: to, low: pc.zoneLower, high: pc.zoneUpper, color: "#e8b54a", label: pc.zoneLabels.join(", "), opacity: 0.1 });
+        box = { from, to };
+      }
+    }
+    return { bars, slots, markers, currentSlot, zones, box };
   };
   const charts: Record<ViewKey, ReturnType<typeof chartFor>> = { rangeXV: chartFor("rangeXV"), "1m": chartFor("1m"), "5m": chartFor("5m") };
 
@@ -227,8 +310,10 @@ export function MtfSetupReplay({ run, pick, onJournal }: { run: MtfRunResult; pi
        f.ha?.firstSeenEvent != null && cursor >= f.ha.firstSeenEvent ? `Heavy-Absorption-Marker bei ${n(f.ha.price)} (Wert ${n(f.ha.value)}) seit ${hms(f.ha.firstSeenTime)} – Urteil beim 1m-Schluss.`
          : f.hvn && cursor >= f.hvn.event ? `Noch kein Heavy-Absorption-Marker ${imDocht(f.ha?.wick)}.` : null].filter(Boolean).join(" ") || null;
   const tSent = [...extraKnown].reverse().find((x) => TRADE_KINDS.includes(x.kind))?.text ?? null;
-  const timeline = c ? [...steps, ...extraKnown].sort((a, b) => a.event - b.event) : notes;
-  const stepJumps = (c ? [...c.steps, ...extra].sort((a, b) => a.event - b.event) : (w.setupNotes ?? [])).filter((s) => s.event >= w.fromEvent && s.event <= w.toEvent);
+  const ppSteps = (list: { kind: string; event: number | null; time: string; text: string }[]) =>
+    list.filter((s) => s.event != null).map((s) => X(PP_STEP_LABEL[s.kind] ?? s.kind, s.event!, s.time, s.text));
+  const timeline = pc && pa ? [...ppSteps(pa.steps), ...extraKnown].sort((a, b) => a.event - b.event) : c ? [...steps, ...extraKnown].sort((a, b) => a.event - b.event) : notes;
+  const stepJumps = (pc ? [...ppSteps(pc.steps), ...extra].sort((a, b) => a.event - b.event) : c ? [...c.steps, ...extra].sort((a, b) => a.event - b.event) : (w.setupNotes ?? [])).filter((s) => s.event >= w.fromEvent && s.event <= w.toEvent);
   const clockMs = player.clock;
   const rangeNote = settledMs == null ? "4RxV-Kette nicht eingeschwungen – Kerzen können von ATAS abweichen"
     : clockMs < settledMs ? `4RxV schwingt noch ein (ATAS-gleich ab ${hms(seg!.rangeSettledAt)} UTC)` : `ATAS-gleich seit ${hms(seg!.rangeSettledAt)} UTC (eingeschwungen)`;
@@ -242,26 +327,35 @@ export function MtfSetupReplay({ run, pick, onJournal }: { run: MtfRunResult; pi
           {v === "rangeXV" && <span className={settledMs != null && clockMs >= settledMs ? "text-[var(--fg-dim)]" : "text-[var(--gold)]"} data-testid="setup-range-settled">{rangeNote}</span>}
           {v !== "rangeXV" && ch.bars.length > 0 && <span className="text-[var(--fg-faint)]">Kontext · offene Kerze = bisherige Werte</span>}
         </div>
-        <TickReplayChart slots={ch.slots} currentSlot={ch.currentSlot} lastPrice={ev?.[2] ?? null} follow markers={ch.markers} levels={lines} height={height}
-          onSlotClick={onJournal ? (i) => { if (ch.markers.some((m) => m.slot === i && (m.kind === "entry" || m.kind === "exit"))) onJournal(); } : undefined} />
+        <TickReplayChart slots={ch.slots} currentSlot={ch.currentSlot} lastPrice={ev?.[2] ?? null} follow markers={ch.markers} levels={lines} height={height} zones={ch.zones}
+          onPriceClick={rv && d.mark ? (_s, p) => d.setLevel(Math.round(p / tick) * tick) : undefined}
+          onSlotClick={(i) => {
+            if (ch.box && pa && i >= ch.box.from && i <= ch.box.to) { setBoxMsg(pa.sentence); return; }
+            if (onJournal && ch.markers.some((m) => m.slot === i && (m.kind === "entry" || m.kind === "exit"))) onJournal();
+          }} />
       </div>
     );
   };
   const bar = (
     <ReplayBar unit="Trade" playing={player.playing} atEnd={player.atEnd} onPlay={player.play} onPause={player.pause} onStep={player.step}
       speeds={TICK_SPEEDS} speed={player.speed} onSpeed={player.setSpeed} pos={player.idx} max={w.events.length - 1} onSeek={player.seek}
-      time={marketTime(player.clock)} posLabel={`Trade ${player.idx + 1}/${w.events.length} · ${n(ev?.[2])} · Vol ${ev?.[3]} · ${ev?.[4] > 0 ? "Buy" : ev?.[4] < 0 ? "Sell" : "?"}`} />
+      time={marketTime(player.clock)} posLabel={`Trade ${player.idx + 1}/${w.events.length} · ${n(ev?.[2])} · Vol ${ev?.[3]} · ${ev?.[4] > 0 ? "Buy" : ev?.[4] < 0 ? "Sell" : "?"}`}
+      track={tickTrack(run)} eventMode={{ on: player.eventMode, set: player.setEventMode }} gap={gapJump(times, player, "Trade")} probe={{ clock: player.clock, idx: player.idx }} />
   );
   const sentence = (
     <section className="rounded-lg border border-[var(--gold)] bg-[var(--panel)] p-3 text-[13px] leading-snug text-[var(--fg)]" data-testid="setup-sentence">
-      {c ? candidateSentence(c, steps, cursor, st) : levelSentence(levelsKnown, notes, st)}
+      {rv && !pa ? <span data-testid="pp-sentence">Mein Blick: Bot ausgeblendet – Kurs, Footprint, Delta und Heavy-Absorption-Marker bis zum Cursor.</span>
+        : pa ? <span data-testid="pp-sentence">{pa.sentence}</span> : c ? candidateSentence(c, steps, cursor, st) : levelSentence(levelsKnown, notes, st)}
+      {pa && boxMsg && <div className="mt-1.5 rounded border border-[#f0c419] p-1.5 text-[12px]" data-testid="pp-box-sentence">Box: {boxMsg} <button className="ml-1 text-[var(--fg-dim)] underline" onClick={() => setBoxMsg(null)}>schließen</button></div>}
+      {pc && pa?.broke && showOutcome && <div className="mt-1.5 border-t border-[var(--line)] pt-1.5 font-mono text-[11px]" data-testid="pp-trigger-facts">
+        Bruch {hms(pc.breakTime)} (Ereignis #{pc.breakEvent}) bei {n(pc.breakPrice)} · Triggerlinie {n(pc.triggerLine)} = höchstes {pc.long ? "Hoch" : "Tief"} aller Gegenkerzen (letzte Gegenkerze {n(pc.lastCounterHigh)}) · letzte Gegenkerze Δ {n(pc.lastCounterDelta)} · Δ seit Schluss der letzten Gegenkerze bis einschließlich Bruchtrade (laufend, 4RxV) {n(pc.deltaAtBreak)} · Schwelle {n(pc.deltaRequired)} = 1,5 × Ø|Δ| {n(pc.deltaRef)} je 4RxV-Kerze (10 Kerzen bis zur letzten Gegenkerze) · Absorption {pc.absorptionResult}{pc.absorption ? ` (${pc.absorption.side} ${n(pc.absorption.volume)} bei ${n(pc.absorption.price)})` : ""} · Divergenz {pc.divergence == null ? "–" : pc.divergence ? "ja" : "nein"} (nur Protokoll)</div>}
       {fSent && <div className="mt-1.5 border-t border-[var(--line)] pt-1.5" data-testid="setup-filter-sentence">{fSent}</div>}
       {tSent && <div className="mt-1.5 border-t border-[var(--line)] pt-1.5" data-testid="setup-trade-sentence">{tSent}</div>}
     </section>
   );
-  const trail = (
+  const trail = rv && !pa ? null : (
     <section className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2 text-[11px]" data-testid="setup-steps">
-      <b className="text-[var(--fg)]">{c ? `Schritte #${c.id} ${c.direction}` : "Hinweise der Regel"} bis Trade {cursor}</b>
+      <b className="text-[var(--fg)]">{c ? `Schritte #${c.id} ${c.direction}` : pc ? `Schritte #${pc.id} ${pc.direction} (${pc.situation})` : "Hinweise der Regel"} bis Trade {cursor}</b>
       <span className="ml-1 text-[var(--fg-faint)]">· Klick springt zum Schritt; spätere Schritte sind bis dahin unbekannt</span>
       <ol className="mt-1 space-y-1">
         {timeline.map((s, i) => <li key={`${s.event}${s.kind}`} className="cursor-pointer border-l-2 pl-2 hover:bg-[var(--panel-3)]" style={{ borderColor: STEP_COLOR[s.kind] ?? "var(--line-2)" }}
@@ -275,12 +369,12 @@ export function MtfSetupReplay({ run, pick, onJournal }: { run: MtfRunResult; pi
 
   return (
     <div className="mtf-fade space-y-2" data-testid="setup-replay" data-cursor={cursor} data-clock={player.clock} data-layout={layout}
-      data-state={JSON.stringify({ cursor, steps: steps.map((s) => s.kind), extra: extraKnown.map((x) => x.kind), notes: notes.map((x) => x.kind), lines: lines.map((l) => l.price),
+      data-state={JSON.stringify({ cursor, review: rv, showBot, showOutcome, ha: haKnown.map((m) => `${m.side} ${m.price}`), pp: pa ? { visible: pa.visible, steps: pa.steps.map((s) => s.kind), ended: pa.ended, broke: pa.broke, line: pa.line, box: charts.rangeXV.box, zones: charts.rangeXV.zones.length } : null, steps: steps.map((s) => s.kind), extra: extraKnown.map((x) => x.kind), notes: notes.map((x) => x.kind), lines: lines.map((l) => l.price),
         markers: charts.rangeXV.markers.map((m) => m.label), bars: charts.rangeXV.bars.length, bars1m: charts["1m"].bars.length, bars5m: charts["5m"].bars.length,
         rangeOpen: st?.[3]?.[0] ?? null, rangeClose: st?.[3]?.[4] ?? null, reproduced: w.reproduced })}>
       <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
         <button className={btn} onClick={() => seekEvent(w.startEvent ?? w.fromEvent)} data-testid="setup-jump-start">⏮ Start</button>
-        {stepJumps.map((s) => <button key={`${s.event}${s.kind}`} className={btn} disabled={s.event > cursor} title={s.event > cursor ? "noch nicht erreicht" : undefined}
+        {showOutcome && stepJumps.map((s) => <button key={`${s.event}${s.kind}`} className={btn} disabled={s.event > cursor} title={s.event > cursor ? "noch nicht erreicht" : undefined}
           onClick={() => seekEvent(s.event)}>→ {s.event <= cursor ? s.kind : "…"}</button>)}
         <span className="ml-auto flex items-center gap-1.5">
           {views.map(([v, label]) => <button key={v} className={layout === v ? btnOn : btn} onClick={() => setLayout(v)} data-testid={`setup-view-${v}`}>{label}</button>)}
@@ -288,6 +382,8 @@ export function MtfSetupReplay({ run, pick, onJournal }: { run: MtfRunResult; pi
         </span>
       </div>
 
+      {rv && pc && <DecisionBar d={d} bot={{ direction: pc.direction, baseSignal: pc.baseSignal, fullSignal: pc.fullSignal, fullEvaluable: pc.fullEvaluable, triggerLine: pc.triggerLine,
+        lastCounterHigh: pc.lastCounterHigh, stop: pc.stop, extreme: pc.extreme, sentence: pc.sentence, status: pc.status } satisfies BotCase} tick={tick} testid="pp-decision" />}
       {layout === "alle" ? (
         <>
           <div className="grid gap-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,440px)]">
