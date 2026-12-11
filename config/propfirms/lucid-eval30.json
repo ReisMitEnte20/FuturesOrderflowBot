@@ -1,0 +1,31 @@
+{
+  "id": "lucid-eval30",
+  "frozenAt": "2026-12-10 (vor dem ersten Ergebnislauf)",
+  "note": "Eval30: 30 Kalendertage, sechs vorab festgelegte Kombinationen A/B × R0/R1/R2 (docs/LUCID_EVAL30_FREEZE.md). Nur Simulation – keine Live-Empfehlung, keine Optimierung.",
+  "feePerSideUsd": 0.50,
+  "feeSource": "config/propfirms/lucidflex-21d.json (MNQ 0,50 USD je Seite und Kontrakt, geprüft 2026-12-07)",
+  "oldFeePerSideUsd": 0.39,
+  "plannedSlipTicks": 1,
+  "slipTicks": [1, 2],
+  "horizon": 30,
+  "milestones": [7, 14, 21, 30],
+  "maxContracts": 30,
+  "fundedObsDays": 60,
+  "profiles": ["lucidflex-50k.json", "lucidpro-50k.json"],
+  "models": [
+    { "key": "A-R0", "signal": "A", "risk": "R0", "contracts": 3, "budget": 0 },
+    { "key": "A-R1", "signal": "A", "risk": "R1", "contracts": 0, "budget": 300 },
+    { "key": "A-R2", "signal": "A", "risk": "R2", "contracts": 0, "budget": 450 },
+    { "key": "B-R0", "signal": "B", "risk": "R0", "contracts": 3, "budget": 0 },
+    { "key": "B-R1", "signal": "B", "risk": "R1", "contracts": 0, "budget": 300 },
+    { "key": "B-R2", "signal": "B", "risk": "R2", "contracts": 0, "budget": 450 }
+  ],
+  "dataGaps": [
+    { "day": "2026-02-20", "session": "NewYork" },
+    { "day": "2026-03-19", "session": "NewYork" },
+    { "day": "2026-11-19", "session": "NewYork" },
+    { "day": "2026-11-20", "session": "NewYork" },
+    { "day": "2026-11-23", "session": "NewYork" },
+    { "day": "2026-11-24", "session": "NewYork" }
+  ]
+}

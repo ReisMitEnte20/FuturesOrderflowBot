@@ -1,0 +1,4 @@
+{"id":"lucid-na","frozenAt":"2026-12-11 (vor dem ersten PnL-Lauf)","note":"Rauschband nach Zarattini/Aziz/Barbon 2024, NY 09:30-12:00, ohne Gap-Anpassung, Close-out 11:55 (docs/LUCID_E60_REGISTER.md). Nur Simulation.",
+ "session":"NewYork","lookback":14,"minMinutes":143,"vm":1.0,"checkMinutes":[30,60,90,120],"slipTicks":[1,2],"testFrom":"2026-08-01","topDaysOut":3,
+ "accountModels":[{"key":"A-R0+NA","base":"A-R0","kinds":["V1","NA"]},{"key":"B-R0+NA","base":"B-R0","kinds":["V1","OIP-P","NA"]}],
+ "reference":"B-R0"}

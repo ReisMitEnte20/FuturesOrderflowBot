@@ -1,0 +1,14 @@
+{
+  "id": "lucid-e60",
+  "frozenAt": "2026-12-11 (vor dem ersten Lauf)",
+  "note": "Eval60 (docs/LUCID_E60_REGISTER.md): dieselben Konten des gespeicherten Laufs e30-20261210-192233 fortgeführt bis Tag 60 (kein neues Konto an Tag 31), LucidFlex 50K. Nur Simulation.",
+  "sourceRun": "e30-20261210-192233",
+  "product": "Flex",
+  "stichtage": [14, 30, 45, 60],
+  "horizon": 60,
+  "slipTicks": [1, 2],
+  "reference": "A-R0",
+  "fundedObsDays": 60,
+  "testFrom": "2026-08-01",
+  "control30": { "A-R0": [9, 156, 0, 0], "B-R0": [15, 150, 0, 0] }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "lucidpro-50k",
+  "name": "Lucid Trading – LucidPro 50K",
+  "source": "https://support.lucidtrading.com/en/collections/16780433-lucidpro (gelesen 2026-12-10, Artikel 12890029, 12890136, 12890122, 12890069, 12890109, 12890092, 16226068; siehe docs/LUCID_EVAL30_FREEZE.md)",
+  "note": "Nur Simulation, separater Vergleich – keine Kaufempfehlung. DLL 1.200 eingeschaltet (offiziell fester Betrag, Option An/Aus). Evaluation ohne Consistency, Bestehen ab 1 Handelstag. Funded: Puffer 52.100, Consistency 40 % je Auszahlungszyklus, Mindestgewinn 500 je Zyklus, Auszahlung 1 max. 2.000, ab 2. max. 2.500, LucidScale-DLL 60 % des höchsten Tagesschluss-Gewinns ab 52.100. Anzahl Auszahlungen bis Live nicht dokumentiert.",
+  "startBalance": 50000,
+  "profitTarget": 3000,
+  "maxLossLimit": 2000,
+  "lockedMllOffset": 100,
+  "dailyLossLimit": 1200,
+  "dailyLossInFunded": true,
+  "consistencyPct": 0.40,
+  "minTradingDays": 1,
+  "maxMicrosEval": 40,
+  "profitSplit": 0.90,
+  "qualifyingDays": 0,
+  "minDayProfit": 0,
+  "minPayout": 500,
+  "maxPayoutPct": 1.0,
+  "maxPayout": 2000,
+  "maxPayouts": 99,
+  "scaling": [
+    { "fromProfit": -1000000, "maxMicros": 40 }
+  ],
+  "product": "Pro",
+  "evalConsistency": false,
+  "scaleDllPct": 0.60,
+  "payoutBufferBalance": 52100,
+  "minCycleProfit": 500,
+  "payoutCaps": [2000, 2500]
+}

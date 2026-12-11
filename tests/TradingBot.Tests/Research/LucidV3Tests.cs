@@ -80,7 +80,8 @@ public class LucidV3Tests
         var cfg = new LtConfig(LtOpenLoss.OpenSure, new LtRisk("R0", 1, CostPerContract: 2.5m), "C0", StopWhenPassed: true, PointValue: 2m, KeepDetail: true, Control: rules);
         var r = LucidTraderEngine.Run(P, days, by, 0, cfg);
         r.Taken.Select(t => t.Id).Should().Equal(1, 3);
-        r.Skips.Should().ContainSingle().Which.Should().Be(new LtSkip("d0", "Evaluation", 2, "PROFIT_STOP"));
+        r.Skips.Should().ContainSingle().Which.Should().Be(new LtSkip("d0", "Evaluation", 2, "PROFIT_STOP") with { Reason = r.Skips[0].Reason });
+        r.Skips[0].Reason.Should().StartWith("Gewinnstopp");
         r.Blocks["PROFIT_STOP"].Should().Be(1);
     }
 

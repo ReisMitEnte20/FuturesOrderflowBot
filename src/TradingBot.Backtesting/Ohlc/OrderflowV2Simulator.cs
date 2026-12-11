@@ -24,6 +24,9 @@ public sealed record V2SimTrade(int EntryId, string Strategy, bool Long, int Qty
 // OpenLossMaxPoints = höchstens möglicher offener Verlust (zusätzlich das Extrem der Ausstiegskerze, wenn die Reihenfolge Ziel/Extrem in der Kerze unbekannt ist).
 public sealed record V2SimSkip(int EntryId, string Reason);
 
+/// <summary>Ergebnis eines Limit-Einstiegs: gefüllt (Kerze, Preis, im Kerzeninneren = Reihenfolge zum Ziel unbekannt) oder verfallen (bis wann der Platz belegt war).</summary>
+public sealed record V2LimitFill(bool Filled, int FillIndex, decimal FillPrice, bool Intrabar, DateTimeOffset BusyUntil, string? Reason);
+
 /// <summary>
 /// Risikomodell (Simulation). Standard = 1 MNQ ohne Grenzen (Hauptvergleich). Alle Werte in USD. Größe hängt nur von Budget und Stopabstand ab,
 /// optional reduziert im Drawdown – nie größer nach Verlusten. AtrStop: Stop = Signalkurs ∓ AtrMult × ATR14(1m) statt Strukturstop.
@@ -130,8 +133,51 @@ public sealed class OrderflowV2Simulator
         if (k0 < 0) { skip = "Einstiegskerze fehlt (Lücke oder Sessionende)"; return null; }
         var b0 = bars[k0];
         if (b0.OpenTime >= closeOut) { skip = "Close-Out – keine Einstiege"; return null; }
+        return Core(bars, k0, closeOut, e, exit, qty, e.Long ? b0.Open + _slip : b0.Open - _slip, 0, out skip);
+    }
+
+    /// <summary>
+    /// Limit-Einstieg (docs/LUCID_LIMIT_REGISTER.md): aktiv ab Kerze k0 (erste Kerze nach dem Signal) für <paramref name="validBars"/> Kerzen, nie ab Close-Out.
+    /// Fill nur bei Durchhandel um <paramref name="throughTicks"/> Ticks (Long: Tief ≤ Limit − n Ticks), zum Limit ohne Slippage; öffnet die Kerze bereits
+    /// so weit jenseits, zum Open. Fill im Kerzeninneren: Stop in derselben Kerze sicher danach, Ziel unbekannt → <paramref name="targetInFillBar"/> false = Ziel
+    /// in der Fill-Kerze nicht werten (Hauptregel), true = werten (Gegenprobe). Danach Ausstieg wie <see cref="Simulate"/>.
+    /// </summary>
+    public V2SimTrade? SimulateLimit(IReadOnlyList<Candle> bars, int k0, DateTimeOffset closeOut, V2SimEntry e, decimal limit, int validBars, int throughTicks,
+        bool targetInFillBar, V2Exit exit, int qty, out V2LimitFill fill, out string? skip)
+    {
+        skip = null;
+        fill = new V2LimitFill(false, -1, 0m, false, e.DecidedAt, null);
+        if (k0 < 0) { skip = "Einstiegskerze fehlt (Lücke oder Sessionende)"; fill = fill with { Reason = skip }; return null; }
+        if (bars[k0].OpenTime >= closeOut) { skip = "Close-Out – keine Einstiege"; fill = fill with { Reason = skip }; return null; }
+        decimal lim = Rt(limit), thr = throughTicks * _tick;
+        DateTimeOffset busy = e.DecidedAt;
+        for (int k = k0; k < bars.Count && k < k0 + validBars; k++)
+        {
+            var b = bars[k];
+            if (b.OpenTime >= closeOut) break;
+            busy = b.CloseTime;
+            bool hit = e.Long ? b.Low <= lim - thr : b.High >= lim + thr;
+            if (!hit) continue;
+            bool atOpen = e.Long ? b.Open <= lim - thr : b.Open >= lim + thr;
+            decimal px = atOpen ? b.Open : lim;
+            fill = new V2LimitFill(true, k, px, !atOpen, b.CloseTime, null);
+            var t = Core(bars, k, closeOut, e, exit, qty, px, atOpen ? 0 : targetInFillBar ? 2 : 1, out skip);
+            if (t is null) fill = fill with { Reason = skip };
+            else fill = fill with { BusyUntil = t.ExitUtc };
+            return t;
+        }
+        skip = "Limit nicht gefüllt";
+        fill = fill with { BusyUntil = busy, Reason = skip };
+        return null;
+    }
+
+    /// <param name="firstBar">0 = Fill zum Open (ganze Kerze in der Position), 1 = Fill im Kerzeninneren, Ziel in der Fill-Kerze nicht werten,
+    /// 2 = Fill im Kerzeninneren, Ziel werten (zum Zielpreis, nie zum Open – der Open lag vor dem Fill).</param>
+    private V2SimTrade? Core(IReadOnlyList<Candle> bars, int k0, DateTimeOffset closeOut, V2SimEntry e, V2Exit exit, int qty, decimal fill, int firstBar, out string? skip)
+    {
+        skip = null;
+        var b0 = bars[k0];
         var side = e.Long ? PositionSide.Long : PositionSide.Short;
-        decimal fill = e.Long ? b0.Open + _slip : b0.Open - _slip;
         decimal stop = Rt(e.Stop);
         if (e.Long ? stop >= fill : stop <= fill) { skip = "Stop nach Gap nicht auf der Verlustseite des Fills"; return null; }
         decimal r = Math.Abs(fill - stop);
@@ -158,7 +204,8 @@ public sealed class OrderflowV2Simulator
         {
             var b = bars[k];
             if (next is { } ns) { stop = ns; next = null; }
-            var x = OhlcFillRules.CheckStopTarget(b, side, stop, target, _slip);
+            var x = OhlcFillRules.CheckStopTarget(b, side, stop, firstBar == 1 && k == k0 ? null : target, _slip);
+            if (firstBar == 2 && k == k0 && x.Hit && x.AtOpen && x.Reason == OhlcExitReason.TakeProfit) x = x with { Price = target!.Value, AtOpen = false };
             int held = k - k0 + 1;
             mfe = Math.Max(mfe, e.Long ? b.High - fill : fill - b.Low);
             mae = Math.Max(mae, e.Long ? fill - b.Low : b.High - fill);

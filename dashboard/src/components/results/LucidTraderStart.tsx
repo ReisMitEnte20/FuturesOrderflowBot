@@ -3,14 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import { traderApi, type TrRunSummary } from "@/lib/traderApi";
 import { l21Api, type L21RunSummary } from "@/lib/l21Api";
+import { e30Api, type E30RunSummary } from "@/lib/e30Api";
 import { lv3Api, type V3RunSummary } from "@/lib/lv3Api";
+import { cs1Api, type CsRunSummary } from "@/lib/cs1Api";
 
 export const TRADER_STRATEGY = { id: "lucidflex-trader", label: "LucidFlex Intelligent Trader V1 – Evaluation/Funded (NY POC V1)" };
 const lbl = "mb-0.5 block text-[11px] text-[var(--fg-faint)]";
 const box = "flex h-8 items-center rounded-md border border-[var(--line)] bg-[var(--bg-2)] px-2";
 
-export function LucidTraderStart({ strategySelect, onOpen, onOpen21, onOpenV3 }: { strategySelect: React.ReactNode; onOpen: (runId: string) => void; onOpen21?: (runId: string) => void;
-  onOpenV3?: (runId: string) => void }) {
+export function LucidTraderStart({ strategySelect, onOpen, onOpen21, onOpenE30, onOpenV3, onOpenCs }: { strategySelect: React.ReactNode; onOpen: (runId: string) => void; onOpen21?: (runId: string) => void;
+  onOpenE30?: (runId: string) => void;
+  onOpenV3?: (runId: string) => void; onOpenCs?: (runId: string) => void }) {
   const [runs, setRuns] = useState<TrRunSummary[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -18,8 +21,22 @@ export function LucidTraderStart({ strategySelect, onOpen, onOpen21, onOpenV3 }:
   useEffect(() => { const ac = new AbortController(); traderApi.runs(ac.signal).then(setRuns).catch(() => setRuns([])); return () => ac.abort(); }, []);
   const [runs21, setRuns21] = useState<L21RunSummary[] | null>(null);
   useEffect(() => { const ac = new AbortController(); l21Api.runs(ac.signal).then(setRuns21).catch(() => setRuns21([])); return () => ac.abort(); }, []);
+  const [runsE30, setRunsE30] = useState<E30RunSummary[] | null>(null);
+  useEffect(() => { const ac = new AbortController(); e30Api.runs(ac.signal).then(setRunsE30).catch(() => setRunsE30([])); return () => ac.abort(); }, []);
+  const startE30 = async () => {
+    if (lock.current || !onOpenE30) return;
+    lock.current = true; setBusy(true); setErr(null);
+    try { onOpenE30((await e30Api.start()).runId); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); lock.current = false; }
+  };
   const [runsV3, setRunsV3] = useState<V3RunSummary[] | null>(null);
   useEffect(() => { const ac = new AbortController(); lv3Api.runs(ac.signal).then(setRunsV3).catch(() => setRunsV3([])); return () => ac.abort(); }, []);
+  const [runsCs, setRunsCs] = useState<CsRunSummary[] | null>(null);
+  useEffect(() => { const ac = new AbortController(); cs1Api.runs(ac.signal).then(setRunsCs).catch(() => setRunsCs([])); return () => ac.abort(); }, []);
+  const startCs = async () => {
+    if (lock.current || !onOpenCs) return;
+    lock.current = true; setBusy(true); setErr(null);
+    try { onOpenCs((await cs1Api.start()).runId); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); lock.current = false; }
+  };
   const startV3 = async () => {
     if (lock.current || !onOpenV3) return;
     lock.current = true; setBusy(true); setErr(null);
@@ -55,6 +72,17 @@ export function LucidTraderStart({ strategySelect, onOpen, onOpen21, onOpenV3 }:
           {last && <button onClick={() => onOpen(last.runId)} data-testid="lt-open-last" className="h-9 w-full rounded-md border border-[var(--cyan)] text-[13px] text-[var(--cyan)]">
             Letztes Ergebnis öffnen · {last.scenarios} Szenarien · {last.simulations.toLocaleString("de-DE")} Konten</button>}
         </div>
+        {onOpenE30 && (
+          <div className="space-y-2 border-t border-[var(--line)] pt-2.5" data-testid="e30-start-box">
+            <p className="text-[12px] text-[var(--fg)]"><b>Eval30</b> · 30 Kalendertage, LucidFlex 50K (Pro separat): V1 / V1 + OIP-P × 3 MNQ / 300 / 450 USD Risiko je Trade,
+              identische Startfenster, Regeln vorab in docs/LUCID_EVAL30_FREEZE.md.</p>
+            <div className="flex gap-2">
+              <button onClick={startE30} disabled={busy} data-testid="e30-run" className="h-9 flex-1 rounded-md border border-[var(--line-2)] text-[13px] text-[var(--fg)] disabled:opacity-50">Eval30-Lauf starten</button>
+              {runsE30?.[0] && <button onClick={() => onOpenE30(runsE30[0].runId)} data-testid="e30-open-last" className="h-9 flex-1 rounded-md border border-[var(--cyan)] text-[13px] text-[var(--cyan)]">
+                Eval30 öffnen · {runsE30[0].headline}</button>}
+            </div>
+          </div>
+        )}
         {onOpen21 && (
           <div className="space-y-2 border-t border-[var(--line)] pt-2.5" data-testid="l21-start-box">
             <p className="text-[12px] text-[var(--fg)]"><b>21 Kalendertage</b> · V1 gegen V1 + Ergänzung „Erster Pullback nach Eröffnungsimpuls“ (mit/ohne Delta), feste Startfenster,
@@ -63,6 +91,17 @@ export function LucidTraderStart({ strategySelect, onOpen, onOpen21, onOpenV3 }:
               <button onClick={start21} disabled={busy} data-testid="l21-run" className="h-9 flex-1 rounded-md border border-[var(--line-2)] text-[13px] text-[var(--fg)] disabled:opacity-50">21-Tage-Lauf starten</button>
               {runs21?.[0] && <button onClick={() => onOpen21(runs21[0].runId)} data-testid="l21-open-last" className="h-9 flex-1 rounded-md border border-[var(--cyan)] text-[13px] text-[var(--cyan)]">
                 21-Tage-Ergebnis öffnen · {runs21[0].verdict}</button>}
+            </div>
+          </div>
+        )}
+        {onOpenCs && (
+          <div className="space-y-2 border-t border-[var(--line)] pt-2.5" data-testid="cs1-start-box">
+            <p className="text-[12px] text-[var(--fg)]"><b>Orderflow Confluence Scalper V1</b> · ein Einstieg nach 2 bzw. 3 unabhängigen Bestätigungen (A Absorption, B Divergenz,
+              C 4RxV, D ohne Fortschritt), Stop 40 / Ziel 40–60 Ticks, Konten 10–30 MNQ (nur Evaluation). Regeln vorab in docs/CONFLUENCE_SCALPER_V1_FREEZE.md.</p>
+            <div className="flex flex-wrap gap-2">
+              <button onClick={startCs} disabled={busy} data-testid="cs1-run" className="h-9 flex-1 rounded-md border border-[var(--line-2)] text-[13px] text-[var(--fg)] disabled:opacity-50">Scalper-Lauf starten</button>
+              {runsCs?.[0] && <button onClick={() => onOpenCs(runsCs[0].runId)} data-testid="cs1-open-last" className="h-9 flex-1 rounded-md border border-[var(--cyan)] text-[13px] text-[var(--cyan)]">
+                Scalper-Ergebnis öffnen · v{runsCs[0].version} · H2 E2 {runsCs[0].netH2E2.toLocaleString("de-DE")} USD (1 MNQ)</button>}
             </div>
           </div>
         )}

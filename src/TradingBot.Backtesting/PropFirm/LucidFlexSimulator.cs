@@ -21,6 +21,22 @@ public sealed record PropFirmProfile(string Id, string Name, string Source, deci
     public decimal InitialTrailBalance => LockedMll + MaxLossLimit;
     public decimal TargetBalance => StartBalance + ProfitTarget;
     public int FundedMaxMicros(decimal profit) => Scaling.Where(s => profit >= s.FromProfit).Select(s => s.MaxMicros).DefaultIfEmpty(Scaling.Min(s => s.MaxMicros)).Max();
+
+    // ---- LucidPro (docs/LUCID_EVAL30_FREEZE.md, Abschnitt 3). Ohne Angabe gelten die Flex-Regeln unverändert.
+    /// <summary>"Flex" (Standard) oder "Pro" (andere Auszahlungsregeln im Funded).</summary>
+    public string Product { get; init; } = "Flex";
+    /// <summary>Consistency in der Evaluation (Flex ja, Pro nein).</summary>
+    public bool EvalConsistency { get; init; } = true;
+    /// <summary>Pro Funded: ab Tagesschluss-Hoch ≥ InitialTrailBalance DLL = max(DLL; Anteil × höchster Tagesschluss-Gewinn).</summary>
+    public decimal? ScaleDllPct { get; init; }
+    /// <summary>Pro Funded: Kontostand, der nach einer Auszahlung mindestens bleiben muss.</summary>
+    public decimal? PayoutBufferBalance { get; init; }
+    /// <summary>Pro Funded: Mindestgewinn je Auszahlungszyklus.</summary>
+    public decimal MinCycleProfit { get; init; }
+    /// <summary>Pro Funded: Höchstbetrag je Auszahlung (letzter Wert gilt für alle weiteren).</summary>
+    public decimal[]? PayoutCaps { get; init; }
+    /// <summary>Consistency-Anteil für die Evaluation; ohne Consistency so groß, dass nur das Ziel zählt.</summary>
+    public decimal EvalConsistencyPct => EvalConsistency ? ConsistencyPct : 1_000_000m;
 }
 
 /// <summary>Ein Trade für 1 Kontrakt (Netto nach Gebühren/Slippage), MAE in Punkten bis zum Ausstieg.</summary>

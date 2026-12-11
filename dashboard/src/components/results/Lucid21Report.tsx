@@ -10,6 +10,9 @@ import { l21Api, aggOf21, modeRange, calendar21, dayInfo, replayAt, MODEL_COLOR,
   type L21Run, type L21Account, type L21Outcome, type L21Replay } from "@/lib/l21Api";
 import { Card, Chip, Seg, Table, Tile } from "./LucidFlexReport";
 import { Chart, C, equityOption } from "./LucidTraderCharts";
+import { useMinuteReplay } from "@/components/chartreplay/useMinuteReplay";
+import { ReplayBar } from "@/components/chartreplay/ReplayBar";
+import type { Ohlc } from "@/lib/candleAnim";
 
 export type L21Tab = "konto" | "vergleich" | "fortlaufend" | "uebergaenge" | "replay" | "pruefung";
 export const L21_TABS: { key: L21Tab; label: string }[] = [
@@ -237,11 +240,11 @@ function ReplayTab({ run, st, onState }: { run: L21Run; st: L21State; onState: O
   const key = st.replay ?? (run.examples[0] ? `${run.examples[0].day}|${run.examples[0].session}` : sigs[0] ? `${sigs[0].day}|${sigs[0].session}` : null);
   const [day, session] = key ? key.split("|") : [null, null];
   const [rp, setRp] = useState<L21Replay | null>(null);
-  const [play, setPlay] = useState(false);
   useEffect(() => { if (!day || !session) return; const ac = new AbortController(); setRp(null); l21Api.replay(run.runId, day, session, ac.signal).then(setRp).catch(() => undefined); return () => ac.abort(); }, [run.runId, day, session]);
   const last = rp ? rp.bars.length - 1 : 0;
-  const step = st.step == null ? last : Math.min(st.step, last);
-  useEffect(() => { if (!play || !rp) return; const t = setInterval(() => { onState({ step: Math.min(last, step + 1) }); if (step + 1 >= last) setPlay(false); }, 350); return () => clearInterval(t); }, [play, step, last, rp]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Gemeinsame Uhr + Leiste (useMinuteReplay): kein eigener Timer mehr, offene Minute nur als Darstellung.
+  const mr = useMinuteReplay(rp?.bars ?? [], st.step, last, (s) => onState({ step: s }));
+  const step = mr.step;
   const v = rp ? replayAt(rp, step, !st.nodelta) : null;
   return (
     <div className="space-y-3">
@@ -256,11 +259,7 @@ function ReplayTab({ run, st, onState }: { run: L21Run; st: L21State; onState: O
       {run.examples.find((e) => `${e.day}|${e.session}` === key) && <p className="text-[12px] text-[var(--fg-dim)]">{run.examples.find((e) => `${e.day}|${e.session}` === key)!.text}</p>}
       {!rp || !v ? <p className="text-[12px] text-[var(--fg-dim)]">Lade Replay …</p> : <>
         <div className="flex flex-wrap items-center gap-2" data-testid="l21-replay-controls">
-          <button onClick={() => onState({ step: Math.max(0, step - 1) })} className="h-7 rounded border border-[var(--line-2)] px-2 text-[12px]" aria-label="Eine Kerze zurück">◀</button>
-          <button onClick={() => setPlay(!play)} className="h-7 rounded border border-[var(--cyan)] px-3 text-[12px] text-[var(--cyan)]">{play ? "Pause" : "Abspielen"}</button>
-          <button onClick={() => onState({ step: Math.min(last, step + 1) })} className="h-7 rounded border border-[var(--line-2)] px-2 text-[12px]" aria-label="Eine Kerze vor">▶</button>
-          <input type="range" min={0} max={last} value={step} onChange={(e) => onState({ step: Number(e.target.value) })} className="w-64" data-testid="l21-replay-step" aria-label="Kerze" />
-          <span className="mono text-[12px] text-[var(--fg)]">{v.now?.slice(11, 16)} UTC · Kerze {step + 1}/{last + 1}</span>
+          <span className="mono text-[12px] text-[var(--fg-dim)]">{v.now?.slice(11, 16)} UTC · Kerze {step + 1}/{last + 1} geschlossen</span>
         </div>
         <div className="grid gap-1 text-[12px] md:grid-cols-5" data-testid="l21-replay-state">
           <State k="Eröffnungsrange" v={v.range ? `${rp.rangeLow} – ${rp.rangeHigh}` : "noch nicht bekannt"} />
@@ -269,7 +268,8 @@ function ReplayTab({ run, st, onState }: { run: L21Run; st: L21State; onState: O
           <State k="Bestätigung" v={v.confirm ? v.confirm.slice(11, 16) : "–"} />
           <State k="Signal" v={v.signal ? `${v.signal.long ? "Long" : "Short"} @ ${v.signal.refPrice} · Stop ${v.signal.stop}` : (step >= last ? (st.nodelta ? rp.priceBlock : rp.deltaBlock) ?? "–" : "–")} />
         </div>
-        <Chart option={oneMinOption(rp, step, !st.nodelta)} height={380} label="1-Minuten-Kerzen mit VWAP, Range, Signal" testid="l21-replay-1m" />
+        <Chart option={oneMinOption(rp, step, !st.nodelta, mr.live)} height={380} label="1-Minuten-Kerzen mit VWAP, Range, Signal" testid="l21-replay-1m" />
+        <ReplayBar {...mr.barProps} />
         <Chart option={fiveMinOption(rp, step)} height={200} label="5-Minuten-Kerzen" testid="l21-replay-5m" />
       </>}
     </div>
@@ -285,7 +285,7 @@ const HIDDEN = ["-", "-", "-", "-"];
 const tip = { backgroundColor: C.panel, borderColor: C.line2, textStyle: { color: C.fg, fontSize: 11 } };
 const ax = { color: C.axis, fontSize: 10, hideOverlap: true };
 /** 1m-Kerzen, VWAP, Delta (eigenes Raster), Range/Signal/Fill/Stop/Ziel – nur bis zum Schluss der aktuellen Kerze. */
-export function oneMinOption(r: L21Replay, step: number, withDelta: boolean): echarts.EChartsOption {
+export function oneMinOption(r: L21Replay, step: number, withDelta: boolean, live?: { i: number; ohlc: Ohlc } | null): echarts.EChartsOption {
   const v = replayAt(r, step, withDelta);
   const n = v.bars.length;
   const x = r.bars.map((b) => hm(b.t));
@@ -315,7 +315,8 @@ export function oneMinOption(r: L21Replay, step: number, withDelta: boolean): ec
     xAxis: [{ type: "category", data: x, axisLabel: ax, gridIndex: 0 }, { type: "category", data: x, axisLabel: ax, gridIndex: 1 }],
     yAxis: [{ scale: true, axisLabel: ax, splitLine: { lineStyle: { color: C.grid } }, gridIndex: 0 }, { scale: true, axisLabel: ax, splitLine: { show: false }, gridIndex: 1 }],
     series: [
-      { name: "1m", type: "candlestick", data: r.bars.map((b, i) => (i < n ? [b.open, b.close, b.low, b.high] : HIDDEN)) as never,
+      { name: "1m", type: "candlestick", data: r.bars.map((b, i) => (i < n ? [b.open, b.close, b.low, b.high]
+          : live?.i === i ? { value: [live.ohlc.open, live.ohlc.close, live.ohlc.low, live.ohlc.high], itemStyle: { borderColor: C.gold, borderColor0: C.gold, borderWidth: 2 } } : HIDDEN)) as never,
         itemStyle: { color: C.green, color0: C.red, borderColor: C.green, borderColor0: C.red },
         markLine: { symbol: "none", silent: true, label: { color: C.dim, fontSize: 9, formatter: "{b}", position: "insideEndTop" }, data: lines as never },
         markPoint: { symbol: "pin", symbolSize: 30, label: { fontSize: 9, color: "#08111d", formatter: "{c}" }, data: pts as never } },

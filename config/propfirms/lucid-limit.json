@@ -1,0 +1,15 @@
+{
+  "id": "lucid-limit",
+  "frozenAt": "2026-12-11 (vor dem ersten Lauf)",
+  "note": "V1 Limit- gegen Market-Einstieg, docs/LUCID_LIMIT_REGISTER.md. Genau eine Änderung (Einstieg). Gebühr aus lucid-eval30.json. Nur Simulation.",
+  "limitAt": "Triggerlinie",
+  "validityMinutes": 5,
+  "throughTicks": 1,
+  "slipTicks": [1, 2],
+  "horizons": [14, 30],
+  "contracts": 3,
+  "referenceTrades": 142,
+  "referenceNet": 3849.50,
+  "referenceOldNet": 3880.74,
+  "fundedObsDays": 60
+}

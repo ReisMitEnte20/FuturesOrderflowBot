@@ -1,0 +1,19 @@
+{
+  "id": "lucid-h14",
+  "frozenAt": "2026-12-10",
+  "note": "Forschungsregister docs/LUCID_H14_REGISTER.md – vor dem ersten Lauf eingefroren. Nur Simulation.",
+  "feeFromConfig": "lucid-eval30.json",
+  "slipTicks": [1, 2, 3],
+  "horizons": [7, 14, 21, 30],
+  "evalStart": "2026-04-01",
+  "priorSessions": 20,
+  "minPriorSessions": 10,
+  "minBarIndex": 15,
+  "lastEntryBeforeCloseOutMin": 20,
+  "maxEntriesPerSession": 3,
+  "gate": { "minPriorTrades": 30, "minPf": 1.10, "minTrades": 40, "minDays": 15, "dropBestDays": 3 },
+  "select": { "minDecisiveDays": 3, "maxDayShare": 0.5 },
+  "sizes": [ { "key": "S1", "risk": "R1", "budget": 300 }, { "key": "S2", "risk": "R0", "contracts": 5 } ],
+  "maxContracts": 30,
+  "fundedObsDays": 60
+}

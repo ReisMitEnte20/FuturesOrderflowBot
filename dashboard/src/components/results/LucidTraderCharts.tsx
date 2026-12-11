@@ -13,16 +13,26 @@ const axisLabel = { color: C.axis, fontSize: 10, hideOverlap: true };
 const tooltipBase = { backgroundColor: C.panel, borderColor: C.line2, textStyle: { color: C.fg, fontSize: 11 } };
 
 /** Generischer ECharts-Container (Größenänderung, Klick auf Datenpunkt). */
-export function Chart({ option, height = 280, testid, label, onClick }: { option: echarts.EChartsOption; height?: number; testid?: string; label: string; onClick?: (i: number) => void }) {
+export function Chart({ option, height = 280, testid, label, onClick, onPrice }: { option: echarts.EChartsOption; height?: number; testid?: string; label: string; onClick?: (i: number) => void;
+  /** Optional: Klick irgendwo im ersten Raster → (Kategorie-Index, Preis der Klickhöhe). */ onPrice?: (i: number, price: number) => void }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<echarts.ECharts | null>(null);
   const clickRef = useRef(onClick);
   clickRef.current = onClick;
+  const priceRef = useRef(onPrice);
+  priceRef.current = onPrice;
   useEffect(() => {
     if (!ref.current) return;
     const chart = echarts.init(ref.current);
     chartRef.current = chart;
-    chart.on("click", (p: { dataIndex?: number }) => { if (p.dataIndex != null) clickRef.current?.(p.dataIndex); });
+    chart.on("click", (p: { dataIndex?: number }) => { if (p.dataIndex != null && !priceRef.current) clickRef.current?.(p.dataIndex); });
+    chart.getZr().on("click", (e: { offsetX: number; offsetY: number }) => {
+      if (!priceRef.current) return;
+      const pt = [e.offsetX, e.offsetY];
+      if (!chart.containPixel({ gridIndex: 0 }, pt)) return;
+      const v = chart.convertFromPixel({ gridIndex: 0 }, pt) as number[];
+      if (Array.isArray(v) && Number.isFinite(v[1])) priceRef.current(Math.round(v[0]), v[1]);
+    });
     const ro = new ResizeObserver(() => chart.resize());
     ro.observe(ref.current);
     return () => { ro.disconnect(); chart.dispose(); chartRef.current = null; };

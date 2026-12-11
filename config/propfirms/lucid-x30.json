@@ -1,0 +1,25 @@
+{
+  "id": "lucid-x30",
+  "frozenAt": "2026-12-10",
+  "note": "Variantenstudie docs/LUCID_X30_REGISTER.md – vor dem ersten Lauf eingefroren. Nur Simulation.",
+  "signals": ["A", "B"],
+  "exits": ["E0", "E1", "E2"],
+  "sizes": [
+    { "key": "F3", "risk": "R0", "contracts": 3 },
+    { "key": "F5", "risk": "R0", "contracts": 5 },
+    { "key": "R300", "risk": "R1", "budget": 300 },
+    { "key": "R450", "risk": "R1", "budget": 450 },
+    { "key": "R600", "risk": "R1", "budget": 600 }
+  ],
+  "dayStops": [0, 450, 600, 900],
+  "slipTicks": [1, 2],
+  "stressSlip": 3,
+  "horizons": [14, 21, 30],
+  "devEndsBy": "2026-07-31",
+  "testStartsFrom": "2026-08-01",
+  "scoreHorizon": 30,
+  "lostWeight": 3,
+  "blockedWeight": 1,
+  "maxContracts": 30,
+  "fundedObsDays": 60
+}

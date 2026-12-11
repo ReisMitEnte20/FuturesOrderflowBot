@@ -11,6 +11,8 @@ import { lv3Api, headV3, ruleRows, reasonRows, aggV3, contV3, cfgKey, BASE_CFG, 
 import { Card, Chip, Seg, Table, Tile } from "./LucidFlexReport";
 import { Chart, C } from "./LucidTraderCharts";
 import { AccountPanel, State, oneMinOption, fiveMinOption } from "./Lucid21Report";
+import { useMinuteReplay } from "@/components/chartreplay/useMinuteReplay";
+import { ReplayBar } from "@/components/chartreplay/ReplayBar";
 
 export type V3Tab = "konto" | "regeln" | "trades" | "kombi" | "fenster" | "robust" | "replay" | "pruefung";
 export const V3_TABS: { key: V3Tab; label: string }[] = [
@@ -305,11 +307,11 @@ function ReplayTab({ run, cfg, st, onState }: { run: V3Run; cfg: string; st: V3S
   const key = st.replay ?? opts[0]?.key ?? null;
   const [day, session] = key ? key.split("|") : [null, null];
   const [rp, setRp] = useState<L21Replay | null>(null);
-  const [play, setPlay] = useState(false);
   useEffect(() => { if (!day || !session) return; const ac = new AbortController(); setRp(null); lv3Api.replay(run.runId, day, session, ac.signal).then(setRp).catch(() => undefined); return () => ac.abort(); }, [run.runId, day, session]);
   const last = rp ? rp.bars.length - 1 : 0;
-  const step = st.step == null ? last : Math.min(st.step, last);
-  useEffect(() => { if (!play || !rp) return; const t = setInterval(() => { onState({ step: Math.min(last, step + 1) }); if (step + 1 >= last) setPlay(false); }, 350); return () => clearInterval(t); }, [play, step, last, rp]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Gemeinsame Uhr + Leiste (useMinuteReplay): kein eigener Timer mehr, offene Minute nur als Darstellung.
+  const mr = useMinuteReplay(rp?.bars ?? [], st.step, last, (s) => onState({ step: s }));
+  const step = mr.step;
   const v = rp ? replayAt(rp, step, !st.nodelta) : null;
   return (
     <div className="space-y-3">
@@ -323,11 +325,7 @@ function ReplayTab({ run, cfg, st, onState }: { run: V3Run; cfg: string; st: V3S
       </div>
       {!rp || !v ? <p className="text-[12px] text-[var(--fg-dim)]">Lade Replay …</p> : <>
         <div className="flex flex-wrap items-center gap-2" data-testid="v3-replay-controls">
-          <button onClick={() => onState({ step: Math.max(0, step - 1) })} className="h-7 rounded border border-[var(--line-2)] px-2 text-[12px]" aria-label="Eine Kerze zurück">◀</button>
-          <button onClick={() => setPlay(!play)} className="h-7 rounded border border-[var(--cyan)] px-3 text-[12px] text-[var(--cyan)]">{play ? "Pause" : "Abspielen"}</button>
-          <button onClick={() => onState({ step: Math.min(last, step + 1) })} className="h-7 rounded border border-[var(--line-2)] px-2 text-[12px]" aria-label="Eine Kerze vor">▶</button>
-          <input type="range" min={0} max={last} value={step} onChange={(e) => onState({ step: Number(e.target.value) })} className="w-64" data-testid="v3-replay-step" aria-label="Kerze" />
-          <span className="mono text-[12px] text-[var(--fg)]">{v.now?.slice(11, 16)} UTC · Kerze {step + 1}/{last + 1}</span>
+          <span className="mono text-[12px] text-[var(--fg-dim)]">{v.now?.slice(11, 16)} UTC · Kerze {step + 1}/{last + 1} geschlossen</span>
         </div>
         <div className="grid gap-1 text-[12px] md:grid-cols-4" data-testid="v3-replay-state">
           <State k="Session" v={`${rp.day} ${rp.session}`} />
@@ -335,7 +333,8 @@ function ReplayTab({ run, cfg, st, onState }: { run: V3Run; cfg: string; st: V3S
           <State k="Eröffnungsrange" v={v.range ? `${rp.rangeLow} – ${rp.rangeHigh}` : "noch nicht bekannt"} />
           <State k="OIP-Signal" v={v.signal ? `${v.signal.long ? "Long" : "Short"} @ ${v.signal.refPrice}` : "–"} />
         </div>
-        <Chart option={oneMinOption(rp, step, !st.nodelta)} height={380} label="1-Minuten-Kerzen mit VWAP, Delta, Trades" testid="v3-replay-1m" />
+        <Chart option={oneMinOption(rp, step, !st.nodelta, mr.live)} height={380} label="1-Minuten-Kerzen mit VWAP, Delta, Trades" testid="v3-replay-1m" />
+        <ReplayBar {...mr.barProps} />
         <Chart option={fiveMinOption(rp, step)} height={200} label="5-Minuten-Kerzen" testid="v3-replay-5m" />
       </>}
     </div>
