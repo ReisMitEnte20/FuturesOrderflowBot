@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Reiner Kern für eine lokale Nasdaq-Tickdatenbank: Teil-Dateien schreiben, Tage zusammenführen (Duplikate, Lücken,
+       Abdeckung je Session), Speicherübersicht, Nachlade-Plan. KEINE ATAS-, Broker- oder Netzwerk-Referenz.
+       Der ATAS-Indikator (research/atas-tick-recorder) kompiliert diese Quellen direkt mit ein. Daten liegen nie im Repo. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+  </PropertyGroup>
+
+</Project>

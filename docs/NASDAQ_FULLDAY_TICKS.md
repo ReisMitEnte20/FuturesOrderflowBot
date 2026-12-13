@@ -1,4 +1,4 @@
-# Volle Nasdaq-Ticktage – Inventur und Importplan (Stand 11.12.2026)
+# Volle Nasdaq-Ticktage – Inventur, Importplan und Recorder (Stand 13.12.2026)
 
 Nur gelesen und gezählt. Nichts gekauft, kein kostenpflichtiger Abruf, keine Anbietergrenze umgangen.
 Es liegen keine Marktdaten im Repo (`.gitignore`, `git ls-files` geprüft).
@@ -45,3 +45,34 @@ Es liegen keine Marktdaten im Repo (`.gitignore`, `git ls-files` geprüft).
 - Abgebrochene Tage bekommen den Status `partial` und werden ab dem letzten Zeitstempel fortgesetzt. Überlappungen werden per Schlüssel verworfen.
 - Ein Tag gilt nur als `complete`, wenn Session-Anfang und -Ende abgedeckt sind und keine Lücke ungeklärt ist.
 - Speicher: lokal außerhalb des Repos (gleiche Regel wie heute für Recordings).
+
+## 3. Stand 13.12.2026: offizielle Wege geprüft, Recorder gebaut
+
+**Geprüft**: öffentliche ATAS-Indikator-API in ATAS 8.0.16, per Reflexion der installierten Bibliotheken. Es wurde nichts dekompiliert und kein Cache gelesen.
+
+| Frage | Ergebnis |
+|---|---|
+| Kann ein eigener Indikator historische Einzeltrades holen? | **Ja, über die API vorgesehen.** `RequestForCumulativeTrades(new CumulativeTradesRequest(von, bis, …))` liefert `CumulativeTrade`. Jeder enthält `Ticks` (Liste von `MarketDataArg`: `Time`, `Price`, `Volume`, `Direction` = Buy/Sell/Between). |
+| Wie weit zurück? | Das bestimmt der Datenfeed. Die API meldet es selbst: `GetCumulativeTradesMaxDepth(mode)` und `GetCumulativeTradesSessionLimit(mode)`. Der Recorder schreibt beide Werte in seinen Status. **Noch nicht gemessen**, weil ATAS geschlossen war. |
+| Live-Ticks? | `OnNewTrade(MarketDataArg)` mit `DataType = Trade`. Der vorhandene Recorder und die Bridge nutzen das schon. |
+| Gibt es weitere Wege in der API? | `GetTradesCache(TimeSpan)`: ein rollender Live-Puffer, keine Historie. Im Kern gibt es `GetTradesAsync` / `GetTradesRangeAsync` (OFT.Core), aber nicht als Indikator-API. Deshalb **nicht benutzt**. |
+| Die 14 Cache-Tage mit `trades.dat` | Offiziell erreichbar sind sie nur so: (1) über `RequestForCumulativeTrades`, falls die Tage innerhalb der Feed-Tiefe liegen (für März bis Oktober eher unwahrscheinlich, noch nicht gemessen), oder (2) über die **ATAS-Wiedergabe** dieser Tage mit laufendem Recorder. Wiedergabe-Ticks landen getrennt in `<Instrument>_replay`. Ob die Wiedergabe echte Ticks liefert oder nur erzeugte (siehe Forschungsdaten „CandlesAndGeneratedBestPrices“), muss man je Tag prüfen. `trades.dat` direkt lesen: **nein**, das Format ist geschützt. |
+| Dein Datenfeed | In ATAS sind mehrere Verbindungen eingerichtet (Rithmic über die Prop-Konten, dazu ein weiterer Broker-Feed). Welcher Feed wie viel Tick-Historie liefert, zeigt nur der Lauf (`feed` im Status). Herstellerangaben wurden nicht übernommen. |
+
+**Gebaut** (`src/TradingBot.TickStore` und `research/atas-tick-recorder`, Details im README dort):
+- Live-Aufnahme und Nachladen der letzten Handelstage. Standard sind 3 Tage. Die Grenze ist die vom Feed gemeldete Tiefe.
+- Wiederaufnahme ab dem letzten gespeicherten Trade. Lücken werden nachgeholt.
+- Duplikaterkennung über Quellen hinweg, ohne echte gleiche Trades zu verlieren.
+- Lückenerkennung (über 60 s, Anfang und Ende des Tages).
+- Status je Tag `complete` / `partial` / `laufend`.
+- Abdeckung je Abschnitt: Asien 18–03, London 03–09:30, New York 09:30–16, Spät 16–17 ET.
+- Speicherübersicht: Bytes, freier Platz, offene Teile.
+- Tagesdatei `<Instrument>/<tag>.jsonl.gz` mit `.meta.json` (SHA-256).
+- Abfrage im Dashboard: `GET /api/demo/ticks`.
+
+**Ziel „Nasdaq-DB über Overnight, Asien, London und NY“**: Dafür muss ATAS über die volle Globex-Session laufen, mit dem Recorder auf einem MNQ-Chart. Es gibt keinen Weg ohne laufendes ATAS und ohne Kauf.
+
+**Offen**:
+- Erster echter Lauf: Feed-Tiefe, ob `Ticks` gefüllt ist, ob die Zeitstempel von Live und Historie übereinstimmen.
+- Wiedergabe der 14 Cache-Tage.
+- CME-Feiertagskalender.

@@ -1,0 +1,284 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using ATAS.Indicators;
+using TradingBot.TickStore;
+using TradeDirection = ATAS.Indicators.TradeDirection;
+using MarketDataType = ATAS.Indicators.MarketDataType;
+
+namespace FobTicks
+{
+    /// <summary>
+    /// „FOB Tick-Recorder (nur lesend)“ – baut lokal eine Nasdaq-Tickdatenbank (Zeit, Preis, Menge, Aggressor).
+    ///
+    /// NUR LESEND: ein <see cref="Indicator"/>, keine Order-/Konto-API, kein Netzwerk. Nutzt ausschließlich öffentliche ATAS-Indikator-API:
+    ///  - live: <c>OnNewTrade</c> (nur echte Trades, DataType = Trade);
+    ///  - Historie: <c>RequestForCumulativeTrades</c> / <c>OnCumulativeTradesResponse</c>; gespeichert werden die Einzelticks
+    ///    (<c>CumulativeTrade.Ticks</c>). Liefert der Feed keine Einzelticks, wird nichts erfunden – nur gezählt.
+    ///  - Feed-Tiefe: <c>DataProvider.OnlineDataProvider.GetCumulativeTradesMaxDepth/SessionLimit</c> (im Status sichtbar).
+    /// Der ATAS-Cache wird NICHT gelesen. Daten bleiben lokal (Standard %USERPROFILE%\FOB-Ticks), nie im Repo.
+    /// Wiederaufnahme, Lücken, Duplikate, Speicher: Kern <c>TradingBot.TickStore</c> (eingebaut, getestet).
+    /// </summary>
+    [DisplayName("FOB Tick-Recorder (nur lesend)")]
+    public class FobTickRecorder : Indicator
+    {
+        public const string RecorderVersion = "1.0.0";
+
+        [Display(Name = "Speicherordner (leer = %USERPROFILE%\\FOB-Ticks)")]
+        public string Root { get; set; } = "";
+
+        [Display(Name = "Historie nachladen: Handelstage (inkl. heute, 0 = aus)")]
+        public int BackfillDays { get; set; } = 3;
+
+        [Display(Name = "Historie: Stückgröße in Minuten")]
+        public int ChunkMinutes { get; set; } = 60;
+
+        [Display(Name = "Live mitschreiben")]
+        public bool RecordLive { get; set; } = true;
+
+        private readonly object _gate = new();
+        private readonly CmeCalendar _cal = new();
+        private readonly Queue<BackfillRange> _plan = new();
+        private readonly Dictionary<int, BackfillRange> _pending = new();
+        private readonly List<object> _requests = new();
+        private readonly List<object> _merges = new();
+        private Dictionary<string, object>? _feed;
+        private TickPartWriter? _live;
+        private FileStream? _lock;
+        private Timer? _timer;
+        private string _root = "", _contract = "";
+        private bool _started, _secondInstance, _merging;
+        private bool? _replay;
+        private long _histTicks, _histNoTicks, _histEmpty, _histOlder;
+        private string? _lastError;
+        private DateOnly? _liveDay;
+        private DateTime _earliest = DateTime.MinValue;
+
+        public FobTickRecorder() : base(true) { DenyToChangePanel = true; }
+
+        protected override void OnCalculate(int bar, decimal value)
+        {
+            if (_started || bar < CurrentBar - 1) return;   // erst nach dem historischen Rechenlauf (letzte Kerze)
+            _started = true;
+            try { Start(); } catch (Exception ex) { _lastError = "Start: " + ex.Message; }
+        }
+
+        private void Start()
+        {
+            _root = string.IsNullOrWhiteSpace(Root) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "FOB-Ticks") : Root;
+            _contract = InstrumentInfo?.Instrument ?? "unbekannt";
+            Directory.CreateDirectory(_root);
+            try
+            {
+                _lock = new FileStream(Path.Combine(_root, $"recorder-{TickPaths.Safe(_contract)}.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException) { _secondInstance = true; }   // zweite Instanz auf demselben Instrument schreibt nicht
+            _replay = ReplayState();
+            if (_replay != false)
+            {
+                // Wiedergabe oder unbekannt: nie mit echten Live-Daten mischen – eigener Ordner „<Instrument>_replay“, kein Nachladen.
+                _contract += "_replay";
+            }
+            if (!_secondInstance)
+            {
+                _live = new TickPartWriter(_root, _contract, _replay == false ? "live" : "replay", _cal);
+                ReadFeed();
+                if (BackfillDays > 0 && _replay == false)
+                {
+                    var plan = TickStorage.PlanBackfill(_root, _contract, _cal, DateTime.UtcNow, BackfillDays, _earliest, TimeSpan.FromMinutes(Math.Max(5, ChunkMinutes)));
+                    lock (_gate) foreach (var r in plan) _plan.Enqueue(r);
+                }
+                MergeOldDays();
+                RequestNext();
+            }
+            _timer = new Timer(_ => OnTimer(), null, 5000, 5000);
+        }
+
+        /// <summary>true = ATAS-Wiedergabe, false = echter Datenfeed, null = nicht feststellbar (wird wie Wiedergabe behandelt).</summary>
+        private bool? ReplayState()
+        {
+            try
+            {
+                var m = DataProvider?.OnlineDataProvider as IMarketDataModeProvider ?? DataProvider?.GetService<IMarketDataModeProvider>();
+                return m?.IsReplay;
+            }
+            catch (Exception) { return null; }
+        }
+
+        /// <summary>Historientiefe des aktiven Datenfeeds je Modus (offizielle API). Der Modus der eigenen Anfrage begrenzt den Nachlade-Plan.</summary>
+        private void ReadFeed()
+        {
+            var feed = new Dictionary<string, object>();
+            try
+            {
+                var p = DataProvider?.OnlineDataProvider;
+                if (p is null) { feed["fehler"] = "kein OnlineDataProvider"; _feed = feed; return; }
+                foreach (CumulativeTradesMode m in Enum.GetValues(typeof(CumulativeTradesMode)))
+                    feed[m.ToString()] = new { maxDepthHours = Math.Round(p.GetCumulativeTradesMaxDepth(m).TotalHours, 1), sessionLimit = p.GetCumulativeTradesSessionLimit(m) };
+                var probe = NewRequest(DateTime.UtcNow.AddHours(-1), DateTime.UtcNow);
+                var depth = p.GetCumulativeTradesMaxDepth(probe.Mode);
+                feed["anfrageModus"] = probe.Mode.ToString();
+                if (depth > TimeSpan.Zero && depth < TimeSpan.FromDays(3650)) _earliest = DateTime.UtcNow - depth;
+            }
+            catch (Exception ex) { feed["fehler"] = ex.Message; }
+            _feed = feed;
+        }
+
+        // Anfrage ohne Volumenfilter (min/max 0) – wie die ATAS-Beispielindikatoren für große Trades.
+        private static CumulativeTradesRequest NewRequest(DateTime from, DateTime to) => new(from, to, 0, 0);
+
+        private void RequestNext()
+        {
+            BackfillRange r;
+            lock (_gate)
+            {
+                if (_pending.Count > 0 || _plan.Count == 0) return;
+                r = _plan.Dequeue();
+            }
+            try
+            {
+                var req = NewRequest(r.FromUtc, r.ToUtc);
+                lock (_gate) _pending[req.RequestId] = r;
+                RequestForCumulativeTrades(req);
+            }
+            catch (Exception ex) { _lastError = "Anfrage: " + ex.Message; }
+        }
+
+        protected override void OnCumulativeTradesResponse(CumulativeTradesRequest request, IEnumerable<CumulativeTrade> cumulativeTrades)
+        {
+            BackfillRange? r;
+            lock (_gate) { if (_pending.Remove(request.RequestId, out var x)) r = x; else r = null; }
+            if (r is null) return;   // fremde Anfrage (z. B. anderer Indikator) – ignorieren
+            long ticks = 0, noTicks = 0, older = 0;
+            try
+            {
+                var list = new List<Tick>();
+                foreach (var ct in cumulativeTrades ?? Enumerable.Empty<CumulativeTrade>())
+                {
+                    if (ct.Ticks is null || ct.Ticks.Count == 0) { noTicks++; continue; }
+                    foreach (var t in ct.Ticks)
+                    {
+                        if (t.DataType != MarketDataType.Trade && t.Volume <= 0) continue;
+                        // Seite je Einzeltick; fehlt sie, gilt die Seite des kumulierten Trades (eine aggressive Order). Sonst Unknown.
+                        var side = Side(t.Direction);
+                        if (side == Aggressor.Unknown) side = Side(ct.Direction);
+                        list.Add(Tick.Utc(t.Time, t.Price, t.Volume, side));
+                    }
+                }
+                list = list.OrderBy(t => t.TimeUtc).ToList();   // stabil: gleiche Zeitstempel behalten die Feed-Reihenfolge
+                if (list.Count > 0)
+                    using (var w = new TickPartWriter(_root, _contract, "hist", _cal))
+                    {
+                        foreach (var t in list) if (w.Add(t) == AddResult.Written) ticks++; else older++;
+                    }
+            }
+            catch (Exception ex) { _lastError = "Antwort: " + ex.Message; }
+            lock (_gate)
+            {
+                _histTicks += ticks; _histNoTicks += noTicks; _histOlder += older;
+                if (ticks == 0) _histEmpty++;
+                _requests.Add(new { day = TickPaths.Key(r.Day), from = r.FromUtc, to = r.ToUtc, why = r.Reason, ticks, ohneEinzelticks = noTicks });
+                if (_requests.Count > 200) _requests.RemoveAt(0);
+            }
+            RequestNext();
+            bool done;
+            lock (_gate) done = _plan.Count == 0 && _pending.Count == 0;
+            if (done) MergeOldDays(includeToday: true);
+        }
+
+        private static Aggressor Side(TradeDirection d) => d == TradeDirection.Buy ? Aggressor.Buy : d == TradeDirection.Sell ? Aggressor.Sell : Aggressor.Unknown;
+
+        protected override void OnNewTrade(MarketDataArg trade)
+        {
+            if (!RecordLive || _live is null || trade.DataType != MarketDataType.Trade) return;
+            try
+            {
+                var t = Tick.Utc(trade.Time, trade.Price, trade.Volume, Side(trade.Direction));
+                _live.Add(t);
+                var day = _cal.TradingDay(t.TimeUtc);
+                if (_liveDay is { } d && d != day) { _live.CloseFile(); MergeOldDays(); }   // Tageswechsel: Vortag abschließen
+                _liveDay = day;
+            }
+            catch (Exception ex) { _lastError = "Live: " + ex.Message; }
+        }
+
+        /// <summary>Alle Tage mit offenen Teil-Dateien zusammenführen (im Hintergrund, einer nach dem anderen). Der laufende Tag nur auf Wunsch.</summary>
+        private void MergeOldDays(bool includeToday = false)
+        {
+            lock (_gate) { if (_merging) return; _merging = true; }
+            Task.Run(() =>
+            {
+                try
+                {
+                    var today = _cal.TradingDay(DateTime.UtcNow);
+                    var partsRoot = Path.Combine(TickPaths.ContractDir(_root, _contract), "parts");
+                    if (!Directory.Exists(partsRoot)) return;
+                    foreach (var dir in Directory.GetDirectories(partsRoot).OrderBy(d => d, StringComparer.Ordinal))
+                    {
+                        if (!DateOnly.TryParseExact(Path.GetFileName(dir), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)) continue;
+                        if (day == today && !includeToday) continue;
+                        _live?.Flush();
+                        var m = TickDayMerger.Merge(_root, _contract, day, _cal, DateTime.UtcNow);
+                        lock (_gate)
+                        {
+                            _merges.Add(new { day = m.Day, m.Status, m.Count, gaps = m.Gaps.Count, m.Duplicates, m.Conflicts, m.CoveragePct });
+                            if (_merges.Count > 50) _merges.RemoveAt(0);
+                        }
+                    }
+                }
+                catch (Exception ex) { _lastError = "Zusammenführen: " + ex.Message; }
+                finally { lock (_gate) _merging = false; }
+            });
+        }
+
+        private void OnTimer()
+        {
+            try
+            {
+                _live?.Flush();
+                RequestNext();   // nur wenn keine Anfrage offen ist
+                WriteStatus();
+            }
+            catch (Exception ex) { _lastError = "Status: " + ex.Message; }
+        }
+
+        private void WriteStatus()
+        {
+            if (string.IsNullOrEmpty(_root)) return;
+            object status;
+            lock (_gate)
+                status = new
+                {
+                    recorder = "FOB Tick-Recorder", version = RecorderVersion, updatedUtc = DateTime.UtcNow, instrument = _contract,
+                    secondInstance = _secondInstance, root = _root, mode = _replay == false ? "live" : _replay == true ? "wiedergabe" : "unbekannt (wie Wiedergabe behandelt)",
+                    live = new { enabled = RecordLive, written = _live?.Written ?? 0, older = _live?.Older ?? 0, lastUtc = _live?.LastUtc, file = _live?.CurrentFile is { } f ? Path.GetFileName(f) : null },
+                    hist = new { planned = _plan.Count, pending = _pending.Count, ticks = _histTicks, emptyResponses = _histEmpty, withoutTicks = _histNoTicks, older = _histOlder, earliestUtc = _earliest == DateTime.MinValue ? (DateTime?)null : _earliest, recent = _requests.TakeLast(20).ToList() },
+                    feed = _feed, merges = _merges.TakeLast(20).ToList(), lastError = _lastError,
+                };
+            var path = Path.Combine(_root, "recorder-status.json");
+            var tmp = path + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(status, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(tmp, path, true);
+        }
+
+        protected override void OnDispose()
+        {
+            try
+            {
+                _timer?.Dispose(); _timer = null;
+                _live?.Dispose(); _live = null;
+                WriteStatus();
+                _lock?.Dispose(); _lock = null;
+            }
+            catch (Exception) { }
+            base.OnDispose();
+        }
+    }
+}

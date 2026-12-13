@@ -60,6 +60,7 @@ __pycache__/
 research/atas-recorder/out/
 research/atas-live-bridge/out/
 research/atas-demo-strategy/out/
+research/atas-tick-recorder/out/
 *.dll
 
 # Demo-Vorschau: reines Build-Artefakt (aus dashboard/ mit VITE_QUANT_API=/api/quant VITE_BACKTEST_API=/api/backtest neu baubar)
