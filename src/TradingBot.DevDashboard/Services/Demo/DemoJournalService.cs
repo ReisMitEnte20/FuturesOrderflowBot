@@ -8,7 +8,15 @@ namespace TradingBot.DevDashboard.Services.Demo;
 
 public sealed record DemoNow(string State, string Headline, string Why, bool AdapterReporting, string? StatusAgeText, string Feed, string FeedText,
     bool? Armed, bool? OrdersAllowed, IReadOnlyList<string> Blockers, string? Account, string? Mode, string? Contract, string? Strategy, string? StrategyVersion,
-    string? AdapterVersion, string? RunId, JsonElement? Position, string? HaltReason, string JournalRoot, DemoInstall Install, string? LastTradeMarketUtc, string? UpdatedUtc);
+    string? AdapterVersion, string? RunId, JsonElement? Position, string? HaltReason, string JournalRoot, DemoInstall Install, string? LastTradeMarketUtc, string? UpdatedUtc,
+    DemoChart? Chart = null, DemoToday? Today = null);
+
+/// <summary>Chart-Prüfung des Adapters (Instrument, Zeitrahmen, Scale). Scale = Chart-Tick / Kontrakt-Tick (MNQ: 0,25 → 1; 1,00 → 4).</summary>
+public sealed record DemoChart(bool Ok, IReadOnlyList<string> Blockers, string? Instrument, decimal? PhysicalTick, decimal? ChartTick, decimal? Scale,
+    string? ChartType, string? TimeFrame, string? ExpectedInstrument, decimal? ExpectedTick);
+
+/// <summary>Tagesergebnis aus dem Journal (nur ATAS-Demo-Fills; UTC-Kalendertag).</summary>
+public sealed record DemoToday(string Day, int Signals, int Sent, int Blocked, int ClosedTrades, decimal NetUsd);
 
 public sealed record DemoInstall(bool Installed, string StrategiesDir, string? Version, string? Git, string? BuiltUtc, string Note);
 
@@ -81,7 +89,7 @@ public sealed class DemoJournalService
         string p = Path.Combine(_root, "status.json");
         if (!File.Exists(p))
             return new DemoNow("aus", "Bot ist nicht aktiv", inst.Installed ? "In ATAS ist die Strategie noch nicht auf einem Chart gestartet (kein Status vom Adapter)." : "Adapter ist nicht installiert.",
-                false, null, "unbekannt", "Kein Feed-Status (Adapter meldet nicht)", null, null, Array.Empty<string>(), null, null, null, Br0NameOrNull(), null, null, null, null, null, _root, inst, null, null);
+                false, null, "unbekannt", "Kein Feed-Status (Adapter meldet nicht)", null, null, Array.Empty<string>(), null, null, null, Br0NameOrNull(), null, null, null, null, null, _root, inst, null, null, null, TodayOf(now));
         JsonElement st;
         using (var fs = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         using (var d = JsonDocument.Parse(fs)) st = d.RootElement.Clone();
@@ -107,6 +115,14 @@ public sealed class DemoJournalService
         else if (tradeAge <= 300) { feedState = "ruhig"; feedText = $"Verbunden, aber seit {Age(tradeAge)} kein Trade (ruhiger Markt oder Feed stockt)"; }
         else { feedState = "unterbrochen"; feedText = tradeAge == double.MaxValue ? "Verbunden, aber noch kein Trade empfangen" : $"Feed unterbrochen: seit {Age(tradeAge)} kein Trade"; }
 
+        DemoChart? chart = null;
+        if (st.TryGetProperty("chart", out var ch) && ch.ValueKind == JsonValueKind.Object)
+        {
+            string? CS(string k) => ch.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            decimal? CD(string k) => ch.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDecimal() : null;
+            var cb = ch.TryGetProperty("blockers", out var cbl) && cbl.ValueKind == JsonValueKind.Array ? cbl.EnumerateArray().Select(e => e.GetString() ?? "").ToList() : new List<string>();
+            chart = new DemoChart(cb.Count == 0, cb, CS("instrument"), CD("physicalTick"), CD("chartTick"), CD("scale"), CS("chartType"), CS("timeFrame"), CS("expectedInstrument"), CD("expectedTick"));
+        }
         string state = !reporting ? "aus" : S("state") ?? "unbekannt";
         string head = state switch
         {
@@ -119,7 +135,8 @@ public sealed class DemoJournalService
             "aus" => "Bot meldet nicht",
             _ => state,
         };
-        string why = state switch
+        if (reporting && chart is { Ok: false }) head = "Chart passt nicht – Bot rechnet nicht und handelt nicht";
+        string why = reporting && chart is { Ok: false } ? chart.Blockers[0] : state switch
         {
             "gesperrt" => S("haltReason") ?? "Sperre",
             "nicht scharf" => blockers.FirstOrDefault() ?? "nicht scharf",
@@ -130,7 +147,16 @@ public sealed class DemoJournalService
         string? kind = S("accountKind");
         string mode = kind == "Simulator" ? (B("ordersAllowed") == true ? "ATAS-Simulator · Orders erlaubt" : "ATAS-Simulator · keine Orders") : kind is null ? "Kontoart unbekannt · keine Orders" : $"Kontoart {kind} · keine Orders (nur Simulator erlaubt)";
         return new DemoNow(state, head, why, reporting, upd is null ? null : $"vor {Age(age)}", feedState, feedText, B("armed"), B("ordersAllowed"), blockers,
-            S("simulatorId"), mode, S("contract"), S("strategy"), S("strategyVersion"), S("adapterVersion"), S("runId"), pos, S("haltReason"), _root, inst, lastTradeMarket, S("updatedUtc"));
+            S("simulatorId"), mode, S("contract"), S("strategy"), S("strategyVersion"), S("adapterVersion"), S("runId"), pos, S("haltReason"), _root, inst, lastTradeMarket, S("updatedUtc"), chart, TodayOf(now));
+    }
+
+    /// <summary>Heute (UTC-Tag): Signale, gesendete und gesperrte Einstiege, abgeschlossene Demo-Trades und deren Netto nach Gebühren.</summary>
+    public DemoToday TodayOf(DateTimeOffset now)
+    {
+        string day = now.UtcDateTime.ToString("yyyy-MM-dd", Inv);
+        var rows = Trades(false).Where(r => !r.TechnicalTest && r.DecidedAt.StartsWith(day, StringComparison.Ordinal)).ToList();
+        var closed = rows.Where(r => r.DemoNetUsd is not null).ToList();
+        return new DemoToday(day, rows.Count, rows.Count(r => r.Decision == "gesendet"), rows.Count(r => r.Decision.Contains("gesperrt")), closed.Count, closed.Sum(r => r.DemoNetUsd!.Value));
     }
 
     private static string? Br0NameOrNull() => TradingBot.Application.Strategies.Research.Br0Core.Name;
@@ -167,7 +193,8 @@ public sealed class DemoJournalService
         var blockers = ev.Where(e => e.Type == "signal-blocked").SelectMany(e => e.Blockers ?? Array.Empty<string>()).Distinct().ToList();
         var fills = ev.Where(e => e.Type == "fill" && e.FillKind == FillKinds.AtasDemo).ToList();
         var entryF = fills.Where(f => f.Tag?.EndsWith(":E", StringComparison.Ordinal) == true).ToList();
-        var exitF = fills.Except(entryF).ToList();
+        var fixF = fills.Where(f => f.Tag?.EndsWith(":R", StringComparison.Ordinal) == true).ToList();   // Überfüllungs-Korrektur (Einstiegsrichtung)
+        var exitF = fills.Except(entryF).Except(fixF).ToList();
         decimal? Avg(List<DemoEvent> fs) => fs.Sum(f => f.Qty ?? 0) is var q and > 0 ? fs.Sum(f => (f.Qty ?? 0) * (f.Px ?? 0)) / q : null;
         int qty = entryF.Sum(f => f.Qty ?? 0);
         decimal? de = Avg(entryF), dx = Avg(exitF);
@@ -175,7 +202,11 @@ public sealed class DemoJournalService
         decimal? dPts = de is { } a && dx is { } b ? (b - a) * sign : null;
         bool feeReported = fills.Any(f => f.Fee is not null);
         decimal fees = feeReported ? fills.Sum(f => f.Fee ?? 0) : 2 * costs.Fee * qty;
-        decimal? dNet = dPts is { } p ? p * costs.Pv * qty - fees : null;
+        // Netto über tatsächliche Geldflüsse aller eigenen Fills (auch Überfüllung + Korrektur), nur wenn die eigene Position wieder 0 ist.
+        int netQty = entryF.Sum(f => f.Qty ?? 0) + fixF.Sum(f => f.Qty ?? 0) - exitF.Sum(f => f.Qty ?? 0);
+        decimal gross = entryF.Concat(fixF).Sum(f => -sign * (f.Qty ?? 0) * (f.Px ?? 0)) + exitF.Sum(f => sign * (f.Qty ?? 0) * (f.Px ?? 0));
+        if (!feeReported) fees = costs.Fee * fills.Sum(f => f.Qty ?? 0);
+        decimal? dNet = qty > 0 && exitF.Count > 0 && netQty == 0 ? gross * costs.Pv - fees : null;
         var mf = ev.FirstOrDefault(e => e.Type == "model-fill");
         var mx = ev.FirstOrDefault(e => e.Type == "model-exit");
         var ms = ev.FirstOrDefault(e => e.Type == "model-skip");

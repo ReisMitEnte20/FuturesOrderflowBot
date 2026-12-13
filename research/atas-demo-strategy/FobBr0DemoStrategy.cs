@@ -49,7 +49,7 @@ namespace FOB.AtasDemo
     [Description("B/R0: NY-POC V1 + OIP-P, 3 MNQ, Market-Einstieg, Stop + Ziel 2R (OCO), Close-out. Orders nur an ATAS-Simulator + freigegebenes Sim-Portfolio. Standard: AUS.")]
     public class FobBr0DemoStrategy : ChartStrategy
     {
-        public const string AdapterVersion = "1.0.0";
+        public const string AdapterVersion = "1.1.0";
         private const string Cat = "FOB Demo";
         private const string ActCat = "Aktionen (Häkchen setzen = einmal ausführen)";
 
@@ -88,8 +88,11 @@ namespace FOB.AtasDemo
         private Br0ShadowModel? _shadow;
         private DemoOrderController? _ctl;
         private DemoJournal? _journal;
-        private Mutex? _orderMutex;
-        private bool _ownsMutex;
+        private DemoOrderLock? _lock;
+        private DemoConfig? _cfg;
+        private string? _cfgError;
+        private List<string> _chartBlockers = new();
+        private ChartFacts? _chartFacts;
         private int _lastClosed = -1;
         private bool _chartOk = true;
         private string? _chartProblem;
@@ -105,6 +108,9 @@ namespace FOB.AtasDemo
         public FobBr0DemoStrategy()
         {
             _timer = new Timer(_ => Tick(), null, 5000, 5000);
+            string? dir = Path.GetDirectoryName(typeof(FobBr0DemoStrategy).Assembly.Location);
+            _cfg = dir is null ? null : DemoConfig.TryLoad(Path.Combine(dir, "FOB-Demo-lib", "config"), out _cfgError);
+            if (_cfg is null) _cfgError ??= "Adapter-Ordner nicht ermittelbar";
         }
 
         private void Request(Action a)
@@ -117,28 +123,46 @@ namespace FOB.AtasDemo
         // ---------- Initialisierung ----------
         private void EnsureCore()
         {
-            if (_engine is not null) return;
-            _plan = new TradingSessionSchedule(new[]
+            if (_journal is null)
             {
-                new SessionDefinition("London", "London", "Europe/London", new TimeOnly(8, 0), new TimeOnly(11, 0)),
-                new SessionDefinition("NewYork", "New York", "America/New_York", new TimeOnly(9, 30), new TimeOnly(12, 0)),
-            }, TimeSpan.FromMinutes(5));   // = config/sessions/london-newyork.example.json (closeOutMinutesBeforeEnd 5)
-            decimal tick = InstrumentInfo?.TickSize > 0 ? InstrumentInfo.TickSize : 0.25m;
+                string simId0 = DemoGate.SimulatorId(Portfolio?.AccountID);
+                _journal = new DemoJournal(string.IsNullOrWhiteSpace(JournalDir) ? DemoJournal.DefaultRoot : JournalDir, new DemoRunInfo
+                {
+                    RunId = DemoJournal.NewRunId(Now), StrategyId = Br0Core.StrategyId, StrategyVersion = Br0Core.Version, AdapterVersion = AdapterVersion,
+                    Contract = Security?.Code ?? InstrumentInfo?.Instrument ?? "?", TickSize = _cfg?.Instrument.TickSize ?? 0m,
+                    DataSource = "ATAS-Chart 1 Minute, Scale 1 (Kerzen + Footprint je Preis) und Echtzeit-Trades dieses Charts",
+                    SimulatorId = simId0, SessionPlan = _cfg?.PlanText ?? ("Konfiguration fehlt: " + _cfgError),
+                    StartedUtc = DemoJson.Iso(Now),
+                });
+                Log("run-start", $"Adapter {AdapterVersion}, {Br0Core.Name} {Br0Core.Version}. Standard: NICHT scharf." + (_cfg is null ? " Konfiguration fehlt: " + _cfgError : ""));
+            }
+            if (_engine is not null || _cfg is null) return;
+            // Physische Kontrakt-Tickgröße aus config/instruments – NIE InstrumentInfo.TickSize (das ist die gruppierte Chart-Tickgröße, Scale 4 = 1,00).
+            decimal tick = _cfg.Instrument.TickSize;
+            _plan = _cfg.Plan;
             _engine = new Br0LiveEngine(_plan, tick);
-            string runId = DemoJournal.NewRunId(Now);
-            string simId = DemoGate.SimulatorId(Portfolio?.AccountID);
-            _journal = new DemoJournal(string.IsNullOrWhiteSpace(JournalDir) ? DemoJournal.DefaultRoot : JournalDir, new DemoRunInfo
+            _shadow ??= new Br0ShadowModel(tick, 1m /* nur Preise, USD rechnet das Backend aus config */, ModelSlippageTicks, Br0Core.Contracts, e => _journal!.Write(e));
+            _ctl ??= NewController();
+        }
+
+        private DemoOrderController NewController() =>
+            new(_cfg!.Instrument.TickSize, Br0Core.Contracts, DemoGate.SimulatorId(Portfolio?.AccountID), Security?.Code ?? "?", _journal!.RunId,
+                (id, text) => _journal!.TryClaim(id, text), e => _journal!.Write(e), r => _journal!.SaveOpenPosition(r));
+
+        /// <summary>Chart und Kontrakt prüfen (Instrument, Zeitrahmen, Scale). Liest nur – fail-closed bei Ausnahme.</summary>
+        private List<string> CheckChart()
+        {
+            ChartFacts f;
+            try
             {
-                RunId = runId, StrategyId = Br0Core.StrategyId, StrategyVersion = Br0Core.Version, AdapterVersion = AdapterVersion,
-                Contract = Security?.Code ?? InstrumentInfo?.Instrument ?? "?", TickSize = tick,
-                DataSource = "ATAS-Chart 1 Minute (Kerzen + Footprint je Preis) und Echtzeit-Trades dieses Charts",
-                SimulatorId = simId, SessionPlan = "London 08:00–11:00 Europe/London, New York 09:30–12:00 America/New_York, Close-out 5 min vor Ende",
-                StartedUtc = DemoJson.Iso(Now),
-            });
-            _shadow = new Br0ShadowModel(tick, 1m, ModelSlippageTicks, Br0Core.Contracts, e => _journal.Write(e));
-            _ctl = new DemoOrderController(tick, Br0Core.Contracts, simId, Security?.Code ?? "?", runId,
-                (id, text) => _journal.TryClaim(id, text), e => _journal.Write(e), r => _journal.SaveOpenPosition(r));
-            Log("run-start", $"Adapter {AdapterVersion}, {Br0Core.Name} {Br0Core.Version}. Standard: NICHT scharf.");
+                f = new ChartFacts(InstrumentInfo?.Instrument, Security?.Code, Security?.TickSize ?? 0m, Security?.TickCost ?? 0m,
+                    InstrumentInfo?.TickSize ?? 0m, ChartInfo?.ChartType, ChartInfo?.TimeFrame);
+            }
+            catch (Exception ex) { f = new ChartFacts(null, null, 0m, 0m, 0m, null, null); _chartFacts = f; return new List<string> { "Chart nicht lesbar: " + ex.Message }; }
+            _chartFacts = f;
+            var b = ChartGate.Blockers(f, _cfg?.Instrument);
+            if (_cfg is null) b.Insert(0, "Konfiguration fehlt: " + _cfgError);
+            return b;
         }
 
         protected override void OnRecalculate()
@@ -148,11 +172,12 @@ namespace FOB.AtasDemo
                 // ATAS rechnet neu (Einstellungen, Neuladen): Engine neu aufbauen, Order-Zustand bleibt (gleiches Journal, gleiche Claims).
                 _engine = null; _lastClosed = -1;
                 if (_ctl is not null) { Log("recalculate", "Chart neu berechnet – Signale aus der Neuberechnung werden nie gesendet"); }
-                var ctl = _ctl; var j = _journal; var sh = _shadow;
+                var j = _journal;
                 _ctl = null; _journal = null; _shadow = null;
                 j?.Dispose();
                 _arming.Disarm("Chart neu berechnet – bitte erneut scharf schalten");
-                if (ctl is not null && ctl.Phase is DemoPhase.Open or DemoPhase.EntryPending or DemoPhase.Closing) _restored = false;
+                // Neuer Controller = neuer Abgleich aus open-position.json; Instanz gibt die Order-Sperre ab.
+                _restored = false; ReleaseLock();
             }
         }
 
@@ -162,6 +187,7 @@ namespace FOB.AtasDemo
             lock (_lk)
             {
                 EnsureCore();
+                if (_engine is null) { _chartBlockers = CheckChart(); return; }
                 for (int i = _lastClosed + 1; i <= CurrentBar - 2; i++) ProcessClosed(i);
                 if (CurrentBar - 2 > _lastClosed) _lastClosed = CurrentBar - 2;
             }
@@ -173,11 +199,15 @@ namespace FOB.AtasDemo
             try { c = GetCandle(i); } catch { return; }
             if (c is null) return;
             var open = Utc(c.Time);
+            _chartBlockers = CheckChart();
+            if (_chartBlockers.Count > 0) { _chartOk = false; _chartProblem = _chartBlockers[0]; return; }   // gruppierte/falsche Kerzen nie in Kern oder Journal
             if (open.Second != 0 || (c.LastTime - c.Time).TotalSeconds >= 60)
             {
                 _chartOk = false; _chartProblem = "Chart ist kein 1-Minuten-Zeitchart – B/R0 braucht 1-Minuten-Kerzen. Keine Signale.";
+                _chartBlockers = new List<string> { _chartProblem };
                 return;
             }
+            _chartOk = true; _chartProblem = null;
             var levels = new List<(decimal Price, decimal Bid, decimal Ask, int Trades)>();
             try { foreach (var p in c.GetAllPriceLevels()) levels.Add((p.Price, p.Bid, p.Ask, p.Ticks)); } catch { }
             var fp = levels.Count > 0 ? new MinuteFootprint(c.Ask, c.Bid, levels) : null;
@@ -236,7 +266,7 @@ namespace FOB.AtasDemo
             _arming.Observe(f.PortfolioId);
             int net = ReportedNet();
             bool clear = net != int.MinValue && _restored && _ctl is not null && net == _ctl.ExpectedNet;
-            var g = DemoGate.Evaluate(f, ApprovedPortfolio?.Trim(), _arming.Armed && _ownsMutex, Realtime && _chartOk, clear, ForeignActive());
+            var g = DemoGate.Evaluate(f, ApprovedPortfolio?.Trim(), _arming.Armed && _lock is not null, Realtime && _chartOk, clear, ForeignActive(), _chartBlockers);
             if (State != ATAS.Strategies.StrategyStates.Started)
                 g = g with { OrdersAllowed = false, Blockers = g.Blockers.Append("Strategie in ATAS nicht gestartet (Start-Schalter der Strategie)").ToArray() };
             return g;
@@ -246,18 +276,24 @@ namespace FOB.AtasDemo
         {
             EnsureCore();
             var f = Facts();
+            _chartBlockers = CheckChart();
+            if (_chartBlockers.Count > 0 || _ctl is null) { _arming.Disarm("Chart/Instrument gesperrt"); Log("arm-refused", string.Join("; ", _chartBlockers.DefaultIfEmpty("Kern nicht bereit"))); return; }
             if (!_arming.TryArm(f, ApprovedPortfolio?.Trim())) { Log("arm-refused", _arming.LastRefusal ?? "abgelehnt"); return; }
-            // Genau EINE orderfähige Instanz je Simulator-Portfolio (über alle Charts und ATAS-Fenster dieses PCs).
-            if (!_ownsMutex)
-            {
-                _orderMutex ??= new Mutex(false, "Local\\FOB-Br0-Demo-" + DemoGate.SimulatorId(f.PortfolioId));
-                try { _ownsMutex = _orderMutex.WaitOne(0); } catch (AbandonedMutexException) { _ownsMutex = true; }
-                if (!_ownsMutex) { _arming.Disarm("Eine andere FOB-Demo-Instanz ist bereits orderfähig – diese bleibt Shadow"); Log("arm-refused", "Zweite Instanz – nur Shadow"); return; }
-            }
+            // Genau EINE orderfähige Instanz je Simulator-Portfolio (über alle Charts, ATAS-Fenster und Prozesse dieses PCs).
+            if (!TryTakeLock(f.PortfolioId)) { _arming.Disarm("Eine andere FOB-Demo-Instanz ist bereits orderfähig – diese bleibt Shadow"); Log("arm-refused", "Zweite Instanz – nur Shadow"); return; }
             if (!_restored) Restore();
             Log("armed", $"Neue Einstiege erlaubt (Simulator positiv erkannt, Portfolio freigegeben). Connector: Stop-Orders {(f.SupportsStopOrders ? "ja" : "nein")}, " +
                 $"OCO serverseitig {(f.SupportsServerOco ? "ja" : "nein – Gegenseite storniert der Bot selbst nach einem Ausstieg")}");
         }
+
+        private bool TryTakeLock(string? portfolioId)
+        {
+            if (_lock is not null) return true;
+            _lock = DemoOrderLock.TryAcquire(_journal!.Root, DemoGate.SimulatorId(portfolioId), $"{Environment.ProcessId} {_journal.RunId} {DemoJson.Iso(Now)}");
+            return _lock is not null;
+        }
+
+        private void ReleaseLock() { _lock?.Dispose(); _lock = null; }
 
         private void Restore()
         {
@@ -272,6 +308,12 @@ namespace FOB.AtasDemo
         // ---------- Kommandos → ATAS ----------
         private void Exec(IReadOnlyList<DemoCmd> cmds)
         {
+            if (cmds.Count > 0 && _lock is null)
+            {
+                foreach (var c in cmds) Log("cmd-dropped", $"{c.GetType().Name} {c.Tag} verworfen – Instanz nicht orderfähig");
+                foreach (var c in cmds) if (c is PlaceMarket or PlaceStop or PlaceLimit) _ctl?.OnRejected(c.Tag, Now, "Instanz nicht orderfähig");
+                return;
+            }
             foreach (var c in cmds)
             {
                 try
@@ -299,6 +341,11 @@ namespace FOB.AtasDemo
 
         private void Send(AtasOrder o, string tag, string? oco)
         {
+            // Letzte, harte Prüfung direkt vor jeder neuen Order – unabhängig vom Controller.
+            if (_lock is null) throw new InvalidOperationException("diese Instanz ist nicht die orderfähige (keine Order-Sperre)");
+            var acct = DemoGate.AccountBlockers(Facts(), ApprovedPortfolio?.Trim());
+            if (acct.Count > 0) throw new InvalidOperationException("Konto nicht als freigegebener ATAS-Simulator bestätigt: " + acct[0]);
+            if (_chartBlockers.Count > 0) throw new InvalidOperationException("Chart gesperrt: " + _chartBlockers[0]);
             o.Portfolio = Portfolio; o.Security = Security; o.Comment = tag;
             if (oco is not null) o.OCOGroup = oco;
             _orders[tag] = o;
@@ -373,8 +420,11 @@ namespace FOB.AtasDemo
             {
                 try
                 {
-                    if (_ctl is null || _journal is null || _engine is null) return;
+                    if (_journal is null) return;
                     var now = Now;
+                    if (_ctl is null || _engine is null) { WriteBlockedStatus(now); return; }
+                    _chartBlockers = CheckChart();
+                    AutoRestore();
                     if (Portfolio?.AccountID != _lastPortfolioId) { _lastPortfolioId = Portfolio?.AccountID; _arming.Observe(_lastPortfolioId); }
                     Exec(_ctl.OnClock(now));
                     int n = ReportedNet();
@@ -396,7 +446,8 @@ namespace FOB.AtasDemo
                         updatedUtc = DemoJson.Iso(now), adapterVersion = AdapterVersion, strategy = Br0Core.Name, strategyVersion = Br0Core.Version, runId = _journal.RunId,
                         contract = Security?.Code, simulatorId = g.SimulatorId, accountKind = Portfolio?.AccountKind?.ToString(), atasStrategyState = State.ToString(),
                         state, phase = _ctl.Phase.ToString(), armed = _arming.Armed, ordersAllowed = g.OrdersAllowed, blockers = g.Blockers, haltReason = _ctl.HaltReason,
-                        waiting = _chartOk ? _engine.WaitingText(now) : _chartProblem,
+                        waiting = _chartBlockers.Count == 0 && _chartOk ? _engine.WaitingText(now) : (_chartBlockers.FirstOrDefault() ?? _chartProblem),
+                        chart = ChartStatus(), orderInstance = _lock is not null,
                         position = pos is { } p ? new { side = p.Long ? "Long" : "Short", qty = p.Qty, avg = p.Avg, stop = p.Stop, target = p.Target, signalId = _ctl.CurrentSignalId } : null,
                         reportedNet = n == int.MinValue ? (int?)null : n,
                         feed = new { lastTradeWallUtc = _lastTradeWall == DateTime.MinValue ? null : DemoJson.Iso(Utc(_lastTradeWall)), lastTradeMarketUtc = _lastTradeMarket == DateTime.MinValue ? null : DemoJson.Iso(Utc(_lastTradeMarket)), connected = Connector?.IsConnected ?? false },
@@ -405,6 +456,49 @@ namespace FOB.AtasDemo
                 }
                 catch (Exception ex) { try { Log("error", "Status: " + ex.Message); } catch { } }
             }
+        }
+
+        private object ChartStatus()
+        {
+            var f = _chartFacts;
+            return new
+            {
+                ok = _chartBlockers.Count == 0, blockers = _chartBlockers, instrument = f?.SecurityCode ?? f?.Instrument, physicalTick = f?.PhysicalTick, chartTick = f?.ChartTick,
+                scale = f is { PhysicalTick: > 0, ChartTick: > 0 } ? f.ChartTick / f.PhysicalTick : (decimal?)null, chartType = f?.ChartType, timeFrame = f?.TimeFrame,
+                expectedInstrument = _cfg?.Instrument.Symbol, expectedTick = _cfg?.Instrument.TickSize, configError = _cfgError,
+            };
+        }
+
+        /// <summary>Kern fehlt (Konfiguration): trotzdem Status mit Sperrgrund schreiben, damit das Dashboard ihn zeigt.</summary>
+        private void WriteBlockedStatus(DateTimeOffset now)
+        {
+            _chartBlockers = CheckChart();
+            _journal!.SaveStatus(new
+            {
+                updatedUtc = DemoJson.Iso(now), adapterVersion = AdapterVersion, strategy = Br0Core.Name, strategyVersion = Br0Core.Version, runId = _journal.RunId,
+                state = "gesperrt", phase = "Halted", armed = false, ordersAllowed = false, blockers = _chartBlockers, haltReason = _chartBlockers.FirstOrDefault(),
+                waiting = _chartBlockers.FirstOrDefault(), chart = ChartStatus(), orderInstance = false, atasStrategyState = State.ToString(),
+                feed = new { lastTradeWallUtc = _lastTradeWall == DateTime.MinValue ? null : DemoJson.Iso(Utc(_lastTradeWall)), connected = Connector?.IsConnected ?? false },
+            });
+        }
+
+        /// <summary>
+        /// Nach ATAS-/Strategie-Neustart: liegt eine eigene Position im Journal (open-position.json) oder eine Order mit Bot-Kennung vor, wird sie
+        /// abgeglichen und weiter geschützt (Close-out, Schutz) – auch ohne erneutes Scharfschalten. Nur bei bestätigtem Simulator + Freigabe + gestarteter Strategie.
+        /// Neue Einstiege bleiben aus, bis der Nutzer scharf schaltet.
+        /// </summary>
+        private void AutoRestore()
+        {
+            if (_restored || _ctl is null || State != ATAS.Strategies.StrategyStates.Started) return;
+            var f = Facts();
+            if (!f.Connected || _chartBlockers.Count > 0 || DemoGate.AccountBlockers(f, ApprovedPortfolio?.Trim()).Count > 0) return;
+            var rec = DemoJournal.LoadOpenPosition(_journal!.Root);
+            bool ownOrders = (TradingManager?.Orders ?? Enumerable.Empty<AtasOrder>()).Any(o => o.State == OrderStates.Active && SameBook(o) && _ctl.IsOwnTag(o.Comment));
+            bool mine = rec is not null && rec.SimulatorId == DemoGate.SimulatorId(f.PortfolioId);
+            if (!mine && !ownOrders) return;
+            if (!TryTakeLock(f.PortfolioId)) return;   // eine andere Instanz verwaltet bereits
+            Log("auto-restore", "Neustart erkannt: eigene Position/Orders werden abgeglichen (ohne neue Einstiege)");
+            Restore();
         }
 
         private void FlattenOwn()
@@ -418,7 +512,14 @@ namespace FOB.AtasDemo
 
         protected override void OnStopping()
         {
-            lock (_lk) { _arming.Disarm("ATAS-Strategie gestoppt"); Log("atas-stop", "Strategie in ATAS gestoppt – keine neuen Einstiege; eigene Schutzorders bleiben beim Simulator aktiv"); }
+            lock (_lk)
+            {
+                _arming.Disarm("ATAS-Strategie gestoppt");
+                Log("atas-stop", "Strategie in ATAS gestoppt – keine neuen Einstiege; eigene Schutzorders bleiben beim Simulator aktiv; Order-Sperre abgegeben");
+                ReleaseLock();
+                // Beim nächsten Start frisch aus open-position.json abgleichen (kein veralteter Zustand im Speicher).
+                if (_journal is not null && _cfg is not null) { _ctl = NewController(); _restored = false; }
+            }
             base.OnStopping();
         }
 
@@ -429,8 +530,7 @@ namespace FOB.AtasDemo
                 _timer?.Dispose(); _timer = null;
                 Log("run-end", "Instanz entfernt");
                 _journal?.Dispose(); _journal = null;
-                if (_ownsMutex) { try { _orderMutex?.ReleaseMutex(); } catch { } _ownsMutex = false; }
-                _orderMutex?.Dispose();
+                ReleaseLock();
             }
             base.OnDispose();
         }

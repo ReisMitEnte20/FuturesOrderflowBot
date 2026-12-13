@@ -64,4 +64,27 @@ public class DemoJournalServiceTests
         }
         finally { try { Directory.Delete(root, true); } catch { } }
     }
+
+    [Fact]
+    public void Chart_blocker_is_shown_as_headline_and_reason()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "fob-demo-chart-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            File.WriteAllText(Path.Combine(root, "status.json"), $$$"""
+            {"updatedUtc":"{{{DemoJson.Iso(now)}}}","state":"nicht scharf","blockers":["Chart-Scale 4 (Chart-Tick 1.00 statt 0.25) – bitte Scale 1 einstellen"],
+             "chart":{"ok":false,"blockers":["Chart-Scale 4 (Chart-Tick 1.00 statt 0.25) – bitte Scale 1 einstellen"],"instrument":"MNQZ6","physicalTick":0.25,"chartTick":1.00,"scale":4,"chartType":"TimeFrame","timeFrame":"M1"},
+             "feed":{"lastTradeWallUtc":"{{{DemoJson.Iso(now)}}}","connected":true}}
+            """);
+            var n = new DemoJournalService(root, root).Now(now);
+            n.Headline.Should().StartWith("Chart passt nicht");
+            n.Why.Should().Contain("Chart-Scale 4");
+            n.Chart!.Ok.Should().BeFalse();
+            n.Chart.Scale.Should().Be(4m);
+            n.Today!.Signals.Should().Be(0);
+        }
+        finally { Directory.Delete(root, true); }
+    }
 }

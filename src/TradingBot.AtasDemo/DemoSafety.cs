@@ -44,9 +44,11 @@ public static class DemoGate
         return b;
     }
 
-    public static DemoGateResult Evaluate(SimulatorFacts f, string? approvedPortfolioId, bool armed, bool realtime, bool positionClear, int foreignActiveOrders)
+    public static DemoGateResult Evaluate(SimulatorFacts f, string? approvedPortfolioId, bool armed, bool realtime, bool positionClear, int foreignActiveOrders,
+        IReadOnlyList<string>? chartBlockers = null)
     {
         var b = new List<string>();
+        if (chartBlockers is not null) b.AddRange(chartBlockers);
         if (!armed) b.Add("Nicht scharf geschaltet (Standard nach Installation, Neustart und Kontowechsel)");
         b.AddRange(AccountBlockers(f, approvedPortfolioId));
         if (!f.Connected) b.Add("Verbindung getrennt – keine neuen Einstiege bis zum Abgleich nach Wiederverbindung");
@@ -55,6 +57,47 @@ public static class DemoGate
         if (!positionClear) b.Add("Position oder eigene Orders unklar – erst Abgleich, keine neuen Einstiege");
         if (foreignActiveOrders > 0) b.Add($"{foreignActiveOrders} fremde aktive Order(s) auf diesem Instrument/Portfolio – Bot fasst sie nicht an und steigt nicht ein");
         return new DemoGateResult(b.Count == 0, b, SimulatorId(f.PortfolioId));
+    }
+}
+
+/// <summary>
+/// Was der Adapter über Chart und Kontrakt liest. PhysicalTick = Security.TickSize (Kontrakt), ChartTick = InstrumentInfo.TickSize
+/// (in ATAS die GRUPPIERTE Chart-Tickgröße: MNQ Scale 1 = 0,25, Scale 2 = 0,50, Scale 4 = 1,00). ChartType/TimeFrame = IChart.ChartType/TimeFrame
+/// (beobachtet: „TimeFrame“ / „M1“).
+/// </summary>
+public sealed record ChartFacts(string? Instrument, string? SecurityCode, decimal PhysicalTick, decimal PhysicalTickCost, decimal ChartTick, string? ChartType, string? TimeFrame);
+
+/// <summary>Erwarteter Kontrakt aus config/instruments (Symbol-Wurzel, Tickgröße, Tickwert).</summary>
+public sealed record InstrumentSpec(string Symbol, decimal TickSize, decimal TickValue);
+
+/// <summary>
+/// Chart-Sperre (fail-closed): B/R0 rechnet POC, Footprint, Stop und Ziel in der PHYSISCHEN Tickgröße (Forschung: Rohauflösung 0,25).
+/// Ein gruppierter Chart (Scale ≠ 1) liefert zusammengefasste Preiszeilen und abgerundete Kerzenpreise → anderes POC-Raster, andere Stops.
+/// Deshalb: nur das konfigurierte Instrument, nur 1-Minuten-Zeitchart, nur Chart-Tick = physischer Tick.
+/// </summary>
+public static class ChartGate
+{
+    public static List<string> Blockers(ChartFacts f, InstrumentSpec? spec)
+    {
+        var b = new List<string>();
+        if (spec is null) { b.Add("Instrument-Konfiguration fehlt (FOB-Demo-lib\\config\\instrument.json) – neu installieren"); return b; }
+        string code = f.SecurityCode ?? f.Instrument ?? "";
+        string inst = f.Instrument ?? f.SecurityCode ?? "";
+        bool rootOk = code.StartsWith(spec.Symbol, StringComparison.OrdinalIgnoreCase) || inst.StartsWith(spec.Symbol, StringComparison.OrdinalIgnoreCase);
+        if (!rootOk) b.Add($"Falsches Instrument: Chart zeigt „{(code.Length > 0 ? code : "unbekannt")}“, erlaubt ist nur {spec.Symbol}");
+        if (f.PhysicalTick <= 0) b.Add("Physische Tickgröße des Kontrakts nicht lesbar – keine Orders");
+        else if (f.PhysicalTick != spec.TickSize) b.Add($"Kontrakt-Tickgröße {f.PhysicalTick.ToString(System.Globalization.CultureInfo.InvariantCulture)} ≠ {spec.TickSize.ToString(System.Globalization.CultureInfo.InvariantCulture)} laut Konfiguration – falsches Instrument");
+        if (f.PhysicalTickCost > 0 && f.PhysicalTickCost != spec.TickValue)
+            b.Add($"Tickwert {f.PhysicalTickCost.ToString(System.Globalization.CultureInfo.InvariantCulture)} USD ≠ {spec.TickValue.ToString(System.Globalization.CultureInfo.InvariantCulture)} USD laut Konfiguration – falsches Instrument (z. B. NQ statt MNQ)");
+        if (f.ChartTick <= 0) b.Add("Chart-Tickgröße nicht lesbar – keine Signale");
+        else if (f.PhysicalTick > 0 && f.ChartTick != f.PhysicalTick)
+        {
+            decimal scale = f.ChartTick / f.PhysicalTick;
+            b.Add($"Chart-Scale {scale.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} (Chart-Tick {f.ChartTick.ToString(System.Globalization.CultureInfo.InvariantCulture)} statt {f.PhysicalTick.ToString(System.Globalization.CultureInfo.InvariantCulture)}) – bitte Scale 1 einstellen; gruppierte Preise verfälschen POC, Stop und Ziel");
+        }
+        if (!string.Equals(f.ChartType, "TimeFrame", StringComparison.OrdinalIgnoreCase) || !string.Equals(f.TimeFrame, "M1", StringComparison.OrdinalIgnoreCase))
+            b.Add($"Falscher Zeitrahmen: Chart „{(string.IsNullOrEmpty(f.ChartType) ? "?" : f.ChartType)} {(string.IsNullOrEmpty(f.TimeFrame) ? "?" : f.TimeFrame)}“ – B/R0 braucht einen 1-Minuten-Zeitchart (TimeFrame M1)");
+        return b;
     }
 }
 

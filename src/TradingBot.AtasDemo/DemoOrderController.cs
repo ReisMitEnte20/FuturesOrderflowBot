@@ -33,6 +33,9 @@ public sealed class DemoOrderController
         public string STag => StopTagOverride ?? TagPrefix + S.Id + ":S";
         public string TTag => TargetTagOverride ?? TagPrefix + S.Id + ":T";
         public string XTag => TagPrefix + S.Id + ":X";
+        /// <summary>Korrektur einer Überfüllung (Stop UND Ziel gefüllt, z. B. ohne serverseitiges OCO): Order in Einstiegsrichtung.</summary>
+        public string RTag => TagPrefix + S.Id + ":R";
+        public string? HaltAfter;
         public string Oco => "FOB-" + S.Id;
         public int Filled; public decimal Notional; public int Exited;
         public bool EntryDone; public bool ProtPlaced; public int ProtQty; public decimal Target;
@@ -170,12 +173,32 @@ public sealed class DemoOrderController
             Persist();
             return cmds;
         }
+        if (tag == t.RTag)
+        {
+            t.Exited -= qty; ExpectedNet += t.Sign * qty;
+            if (orderDone || t.Remaining >= 0) t.Active.Remove(tag);
+            _log(Ev("fill", now, t.S) with { Mt = Iso(at), Tag = tag, FillKind = FillKinds.AtasDemo, Qty = qty, Px = price, Fee = fee, FeeSource = feeSource, Text = $"Überfüllung korrigiert ({qty})" });
+            if (t.Remaining == 0 && t.Active.Count == 0) Finish(now, t.CloseReason ?? "geschlossen");
+            return cmds;
+        }
         if (tag != t.STag && tag != t.TTag && tag != t.XTag) return cmds;
         t.Exited += qty; ExpectedNet -= t.Sign * qty;
         if (orderDone) t.Active.Remove(tag);
         string what = tag == t.STag ? "Stop" : tag == t.TTag ? "Ziel" : t.CloseReason ?? "Glattstellung";
         _log(Ev("fill", now, t.S) with { Mt = Iso(at), Tag = tag, FillKind = FillKinds.AtasDemo, Qty = qty, Px = price, Fee = fee, FeeSource = feeSource, Text = $"Ausstieg ({what}) {t.Exited}/{t.Filled}" });
-        if (t.Remaining <= 0)
+        if (t.Remaining < 0)
+        {
+            // Mehr ausgestiegen als gefüllt (Stop UND Ziel gefüllt): eigene Gegenposition sofort schließen, danach sperren.
+            int excess = -t.Remaining;
+            t.CloseReason ??= what;
+            t.HaltAfter = $"Überfüllung: Stop und Ziel beide ausgeführt ({excess} Kontrakt(e) zu viel) – korrigiert, bitte OCO in ATAS prüfen";
+            Phase = DemoPhase.Closing;
+            foreach (var other in new[] { t.STag, t.TTag, t.XTag }) if (t.Active.Contains(other) && t.CancelRequested.Add(other)) cmds.Add(new CancelOrder(other, "Überfüllung"));
+            if (!t.Active.Contains(t.RTag)) { t.Active.Add(t.RTag); cmds.Add(new PlaceMarket(t.RTag, t.S.Long, excess, "Überfüllung korrigieren")); }
+            _log(Ev("overfill", now, t.S) with { Qty = excess, Reason = t.HaltAfter });
+            return cmds;
+        }
+        if (t.Remaining == 0)
         {
             t.CloseReason ??= what;
             foreach (var other in new[] { t.STag, t.TTag }) if (t.Active.Contains(other) && t.CancelRequested.Add(other)) cmds.Add(new CancelOrder(other, "Gegenseite nach Ausstieg"));
@@ -339,6 +362,7 @@ public sealed class DemoOrderController
         if (t.Filled > 0) _day.Flat();
         _t = null;
         _persist(null);
+        if (t.HaltAfter is not null) { Halt(now, t.HaltAfter); return; }
         if (Phase != DemoPhase.Halted) Phase = DemoPhase.Flat;
     }
 

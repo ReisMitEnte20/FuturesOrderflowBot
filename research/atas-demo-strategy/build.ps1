@@ -31,6 +31,19 @@ New-Item -ItemType Directory -Force -Path $lib | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Kern-Build fehlgeschlagen ($LASTEXITCODE)" }
 Get-ChildItem $lib -Include *.pdb, *.deps.json -Recurse | Remove-Item -Force
 
+# 1b) Konfiguration (keine Tickgrößen/Sessionzeiten im Code): lokale Datei vor Beispiel
+$cfgOut = Join-Path $lib 'config'
+New-Item -ItemType Directory -Force -Path $cfgOut | Out-Null
+function Pick([string]$dir, [string]$name) {
+    foreach ($n in @("$name.local.json", "$name.example.json", "$name.json")) { $p = Join-Path $dir $n; if (Test-Path $p) { return $p } }
+    throw "Konfiguration fehlt: $dir\$name(.local|.example).json"
+}
+$instSrc = Pick (Join-Path $repo 'config\instruments') 'mnq'
+$sessSrc = Pick (Join-Path $repo 'config\sessions') 'london-newyork'
+Copy-Item $instSrc (Join-Path $cfgOut 'instrument.json') -Force
+Copy-Item $sessSrc (Join-Path $cfgOut 'sessions.json') -Force
+Write-Host "Konfiguration: $(Split-Path $instSrc -Leaf), $(Split-Path $sessSrc -Leaf)"
+
 # 2) Version stempeln (Adapter-Version + Git-Stand)
 $sha = (& git -C $repo rev-parse --short HEAD 2>$null); if (-not $sha) { $sha = 'unbekannt' }
 $dirty = (& git -C $repo status --porcelain 2>$null); if ($dirty) { $sha = "$sha-geaendert" }

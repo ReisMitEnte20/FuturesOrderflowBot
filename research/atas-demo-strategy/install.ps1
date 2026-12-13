@@ -27,6 +27,8 @@ if ($WhatIf) { $targets | ForEach-Object { Write-Host "würde schreiben: $_" }; 
 New-Item -ItemType Directory -Force -Path $targetLib | Out-Null
 Copy-Item $dll $StrategiesDir -Force
 Get-ChildItem $lib -Filter *.dll | Copy-Item -Destination $targetLib -Force
+New-Item -ItemType Directory -Force -Path (Join-Path $targetLib 'config') | Out-Null
+Copy-Item (Join-Path $lib 'config\*.json') (Join-Path $targetLib 'config') -Force
 Copy-Item (Join-Path $OutDir 'manifest.json') (Join-Path $targetLib 'install-manifest.json') -Force
 $m = Get-Content (Join-Path $OutDir 'manifest.json') -Raw | ConvertFrom-Json
 Write-Host "Installiert: $($m.name) Version $($m.adapterVersion)+$($m.git)"

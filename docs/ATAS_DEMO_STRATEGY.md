@@ -1,4 +1,4 @@
-# ATAS-Demo-Strategie B/R0 – „FOB · NY-POC + Eröffnungs-Pullback · DEMO“ (Stand 11.12.2026)
+# ATAS-Demo-Strategie B/R0 – „FOB · NY-POC + Eröffnungs-Pullback · DEMO“ (Stand 13.12.2026, Adapter 1.1.0)
 
 Orders gehen **nur** an ein Portfolio, das ATAS selbst als **Simulator** meldet **und** das du ausdrücklich freigegeben hast.
 Keine Echtgeld-, Prop-Eval- oder Funded-Orders. Die „OF Live Bridge (read-only)“ bleibt unverändert lesend.
@@ -14,12 +14,12 @@ Keine Echtgeld-, Prop-Eval- oder Funded-Orders. Die „OF Live Bridge (read-only
    ```
    Das Skript schreibt in `%APPDATA%\ATAS\Strategies`. Es beendet nichts. Läuft ATAS mit einer alten Version, bricht es ab.
 2. **ATAS starten** (nicht während einer laufenden Aufnahme neu starten). Verbindung **ATAS Sim** herstellen.
-3. **Chart öffnen:** MNQ (Front-Monat), Zeitrahmen **1 Minute**. Mindestens die **letzten 3 Handelstage** laden, sonst fehlt das Vortagsprofil.
+3. **Chart öffnen:** MNQ (Front-Monat), Zeitrahmen **1 Minute** (Typ „Zeitrahmen“, M1, kein Range/Tick), **Chart-Scale 1** (Preis-Gruppierung aus). Mindestens die **letzten 3 Handelstage** laden, sonst fehlt das Vortagsprofil. Bei falschem Instrument, Zeitrahmen oder Scale rechnet der Bot nicht und steht im Dashboard auf „CHART GESPERRT“ mit Grund.
 4. **Strategie hinzufügen:** im Chart **Strategien** öffnen und **„FOB · NY-POC + Eröffnungs-Pullback · DEMO“** wählen.
 5. In der Strategie als **Portfolio** dein ATAS-Sim-Konto wählen. Dieselbe Kennung bei **„Freigegebenes Sim-Portfolio (exakte Kennung)“** eintragen.
 6. Strategie in ATAS **starten** (Start-Schalter der Strategie).
 7. Unter **„Aktionen“** das Häkchen **„Neue Einstiege erlauben (scharf schalten)“** setzen. Es springt danach wieder zurück; das ist eine Einmal-Aktion.
-8. Kontrolle: Dashboard **Demo-Bot → Jetzt**. Dort steht „WARTET · FEED LEBT“, oder es steht da, warum der Bot gesperrt ist.
+8. Kontrolle: Dashboard **Demo-Bot → Jetzt**. Dort steht „WARTET · FEED LEBT“, oder es steht da, warum der Bot gesperrt ist. Die Kachel **„Strategie / Chart“** muss „Chart passt“ zeigen (Chart-Tick 0,25 = Kontrakt-Tick 0,25, TimeFrame M1).
 
 | Aktion in ATAS (Gruppe „Aktionen“) | Wirkung |
 |---|---|
@@ -96,7 +96,7 @@ Konfiguration wie `e60-20261211-011303`:
 | Freigabe | exakt die eingetragene Portfolio-Kennung. Ein Portfolio-Wechsel schaltet sofort ab. |
 | Standard aus | nach Installation, ATAS-Neustart, Chart-Neuberechnung und Portfolio-Wechsel. Aktionen werden in den ersten 5 s nach dem Laden ignoriert, damit gespeicherte Vorlagen nichts scharf schalten. |
 | Nie aus Historie, Replay, Warm-up oder Reconnect | Signal höchstens 90 s nach Kerzenschluss. Trades zählen nur als Echtzeit, wenn ihre Zeit höchstens 120 s von der Uhr abweicht. Das Gate verlangt einen Echtzeit-Trade in den letzten 30 s. Historische Signale werden nur als `history-signal` protokolliert. |
-| Genau eine orderfähige Instanz | benannter Mutex je Simulator-Portfolio (über alle Charts). Eine zweite Instanz bleibt Shadow. |
+| Genau eine orderfähige Instanz | exklusive Sperrdatei `order-instance-<sim>.lock` je Simulator-Portfolio (über alle Charts, auch im selben UI-Thread; ein Mutex war dort wiedereintrittsfähig). Eine zweite Instanz bleibt Shadow. |
 | Keine Doppel-Sendung | Signal-Id (Art, Session, Minute) wird vor dem Senden atomar als Datei beansprucht (`claims\<id>.claim`). Das gilt über Charts und Neustarts hinweg. |
 | Keine fremden Orders | Bot-Orders tragen den Kommentar `FOB:<signal>:E/S/T/X`. Fremde aktive Orders auf Instrument und Portfolio blockieren neue Einstiege und werden nie angefasst. |
 | Position unklar | Weicht die gemeldete Netto-Position länger als 5 s von den eigenen Fills ab, wird gesperrt. Nichts wird angefasst. Bei netted Positionen also ein eigenes Sim-Portfolio verwenden. |
@@ -119,6 +119,54 @@ Konfiguration wie `e60-20261211-011303`:
 - Ob OCO serverseitig läuft, meldet ATAS zur Laufzeit (`IsSupportedServerOCO`); das steht im Journal beim Scharfschalten. Ohne Server-OCO storniert der Bot die Gegenseite selbst. Zwischen Fill und Storno kann kurz eine zweite Order aktiv sein.
 - Close-out braucht eine laufende ATAS-Instanz (Uhr alle 5 s plus Trades). Ist ATAS zu, gibt es keinen Close-out.
 - Nicht garantiert: Fill-Qualität des Simulators, Reihenfolge von ATAS-Ereignissen (Position vor/nach Fill; daher 5 s Karenz), Verhalten bei ATAS-Absturz mitten im Senden. In diesem Fall verhindert der Claim einen zweiten Versuch; der Abgleich danach sperrt bei Unklarheit.
+
+## 2b. Härtung 13.12.2026 (Adapter 1.1.0)
+
+### Tickgröße und Chart-Scale
+**Problem:** `InstrumentInfo.TickSize` liefert in ATAS die **gruppierte** Chart-Tickgröße. Bei MNQ ist das 0,25 bei Scale 1, 0,50 bei Scale 2 und 1,00 bei Scale 4. Die physische Kontrakt-Tickgröße steht in `Security.TickSize`.
+
+| Wo der Tick wirkt | Folge mit Scale 4, wenn man `InstrumentInfo.TickSize` nähme | Jetzt |
+|---|---|---|
+| POC-Raster (4 Ticks) | Raster 4,00 statt 1,00 Punkte. Der Vortags-POC liegt woanders, die V1-Signale ändern sich. | Raster = 4 × **Kontrakt-Tick aus `config/instruments`** |
+| Kerzenpreise/Footprint | Der Chart liefert gruppierte Preisstufen, das Profil wird gröber. | Bei Scale ≠ 1 wird **keine Kerze** in Kern und Journal gegeben |
+| Stop / Ziel / Slippage / Rundung | Würden auf 1,00 gerundet, Stop bis zu 3 Ticks falsch. | Rundung mit dem Kontrakt-Tick. Bei Scale ≠ 1 gibt es keine Orders. |
+| Shadow-Modell, Journal-PnL | falscher Tickwert | Tickwert aus der Konfiguration, gegen `Security.TickCost` geprüft |
+
+Der Kern und die Order-Steuerung nutzen die physische Tickgröße **nur** aus der Konfiguration. Bei Abweichung zu ATAS wird gesperrt, nicht ersetzt.
+
+### Neue Sperren (`ChartGate`, fail-closed; der Grund steht im Dashboard und im Journal)
+| Sperre | Prüfung |
+|---|---|
+| Konfiguration fehlt | `FOB-Demo-lib/config/instrument.json` und `sessions.json` werden von build/install kopiert |
+| Falsches Instrument | Wurzel von `Security.Code` / `InstrumentInfo.Instrument` ≠ `symbol` der Konfiguration |
+| Kontrakt-Tick | `Security.TickSize` ≠ Konfiguration oder nicht lesbar |
+| Tickwert | `Security.TickCost` ≠ Konfiguration (fängt z. B. NQ statt MNQ) |
+| Chart-Scale | Chart-Tick ≠ Kontrakt-Tick → „Chart-Scale 4 … bitte Scale 1 einstellen“ |
+| Zeitrahmen | `ChartInfo.ChartType` ≠ TimeFrame oder `TimeFrame` ≠ M1 (Range, Tick, 5 min, leer) |
+
+Wirkung: Mit einer Sperre lässt sich die Strategie nicht scharf schalten, sie sendet nichts und rechnet nicht weiter. Eine harte Prüfung direkt vor jedem Senden wiederholt das.
+
+### Geprüfte Fälle
+| Fall | Ergebnis | Beleg |
+|---|---|---|
+| Teilfill | Stop und Ziel sofort für die gefüllte Menge, beim Rest angepasst | Tests `DemoOrderController` |
+| OCO fehlt / beide Ausstiege gefüllt (Überfüllung) | **neu:** Die Gegenposition wird mit einer Market-Order (`:R`) korrigiert, dann ist der Bot gesperrt („Überfüllung“). Das Journal rechnet die Korrektur in den Netto-PnL ein. | Test `Overfill_*` |
+| Neustart mit offener Position | **neu:** automatische Wiederaufnahme. Bedingungen: ATAS-Zustand Started, verbunden, Chart passt, Konto geprüft, eigene `open-position.json` oder `FOB:`-Orders vorhanden. Dann Abgleich und Schutz übernehmen bzw. neu setzen, keine neuen Einstiege. Bei Unklarheit gilt die Sperre. | Code `AutoRestore`, Tests Abgleich |
+| Verbindungsabbruch | Keine Einstiege ohne Verbindung und Echtzeit-Trade. Nach Wiederverbindung erst wieder nach dem Abgleich. Ob ATAS Sim Stop/Ziel während einer Trennung ausführt, ist **nicht** geprüft. | Gate-Tests |
+| Doppelte Instanzen | Sperrdatei statt Mutex. Eine zweite Instanz im selben Prozess oder Thread bekommt keine Order-Rechte. Auch Commands ohne Sperre werden verworfen (`cmd-dropped`). | Test `Order_lock_is_exclusive_even_on_the_same_thread` |
+| Bridge parallel | Die „OF Live Bridge (read-only)“ ist ein eigener Indikator ohne gemeinsame Dateien oder Orders. Sie darf auf einem anderen Chart und einer anderen Scale laufen; nur der Strategie-Chart braucht Scale 1. | Code-Durchsicht |
+| Journal vollständig | Jede Zeile wird sofort geschrieben (AutoFlush). Die Claim-Datei entsteht vor dem Senden. `status.json` und `open-position.json` werden atomar ersetzt. Die Chart-Prüfung steht in jedem Status. | Tests Journal |
+
+**Noch nicht praktisch bestätigt:** Es gab noch keine einzige Order und keinen Fill in ATAS Sim. Mit 1.1.0 wurde nur der Ladetest in .NET 10 gemacht: Konfiguration geladen, ohne Chart vier Sperren, Scharfschalten verweigert.
+
+### Start am Montag (Kurzfassung)
+1. ATAS schließen. Danach `build.ps1` und `install.ps1` ausführen (Version 1.1.0, kopiert auch die Konfiguration).
+2. ATAS starten und mit **ATAS Sim** verbinden.
+3. MNQ-Chart öffnen: **1 Minute, Scale 1**, mindestens 3 Tage geladen.
+4. Strategie hinzufügen. Sim-Portfolio wählen und dieselbe Kennung als Freigabe eintragen. Strategie starten.
+5. Dashboard **Demo-Bot**: „Strategie / Chart“ muss „Chart passt“ zeigen. Erst dann „Neue Einstiege erlauben“ setzen.
+6. Handelsfenster: London 08:00–11:00 (09:00–12:00 deutscher Zeit), New York 09:30–12:00 ET (15:30–18:00 deutscher Zeit).
+7. Abends: Unter „Heute“ stehen Signale, Orders und Netto. Unter „Trades“ steht ATAS-Fill neben Modell-Fill.
 
 ## 3. Journal und Replay
 
