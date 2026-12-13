@@ -64,6 +64,7 @@ public static class Pair
         {
             if (spec.Direction == "long" && !s.Long || spec.Direction == "short" && s.Long) { rows.Add(Row(s, "skipped", "direction", null, null, null)); continue; }
             if (spec.ExcludeDays is { } ex && ex.Contains(s.Day)) { rows.Add(Row(s, "skipped", "other", null, null, "Stresstest: Tag ausgelassen")); continue; }
+            if (spec.ExcludeSignals is { } xs && xs.Contains(s.Id)) { rows.Add(Row(s, "skipped", "other", null, null, "Stresstest: Signal verpasst")); continue; }
             var t = sim.Simulate(run.Data.Sessions[s.SessionIndex], s, spec, out var why);
             if (t is null)
             {

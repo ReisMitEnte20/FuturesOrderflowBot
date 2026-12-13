@@ -64,6 +64,7 @@ public sealed class AlphaRunner
             if (spec.Sessions != "both" && s.Session != spec.Sessions) continue;
             if (spec.Direction == "long" && !s.Long || spec.Direction == "short" && s.Long) continue;
             if (spec.ExcludeDays is { } ex && ex.Contains(s.Day)) continue;
+            if (spec.ExcludeSignals is { } xs && xs.Contains(s.Id)) continue;
             n++;
             var t = sim.Simulate(_data.Sessions[s.SessionIndex], s, spec, out var why);
             if (t is null) { skips[why ?? "kein Trade"] = skips.GetValueOrDefault(why ?? "kein Trade") + 1; continue; }

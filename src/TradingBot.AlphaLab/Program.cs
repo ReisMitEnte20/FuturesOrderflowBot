@@ -108,6 +108,23 @@ switch (cmd)
         var outDir = opts.GetValueOrDefault("--out") ?? Path.Combine(home, "export-staging", "ALPHA2_PAIR_CLAUDE");
         return Cash.Run(runner, home, outDir, jsonOut);
     }
+    case "money":
+    {
+        // ALPHA3-MONEY-01: Geld-Audit (Ebenen, Nenner, Horizonte, Perzentile) – Ausgabe nur privat.
+        var outDir = opts.GetValueOrDefault("--out") ?? Path.Combine(home, "export-staging", "ALPHA3_MONEY");
+        var prices = new List<(string, decimal)>();
+        var pf = Path.Combine(repo, "config", "propfirms", "lucid-alpha3-money.json");
+        if (File.Exists(pf))
+            foreach (var e in System.Text.Json.JsonDocument.Parse(File.ReadAllText(pf)).RootElement.GetProperty("evalPrices").EnumerateArray())
+                prices.Add((e.GetProperty("key").GetString()!, e.GetProperty("usd").GetDecimal()));
+        return Money.Run(runner, home, outDir, jsonOut, prices);
+    }
+    case "robust":
+    {
+        // ALPHA3-ROBUST-01: Einzeltage, Leave-One-Month-Out, Ausführungsstress, Tagesreihen – Ausgabe nur privat.
+        var outDir = opts.GetValueOrDefault("--out") ?? Path.Combine(home, "export-staging", "ALPHA3_ROBUST");
+        return Robust.Run(runner, home, outDir, jsonOut);
+    }
     case "status":
     {
         using var reg = new AlphaRegistry(AlphaHome.Db(home));

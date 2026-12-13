@@ -50,6 +50,10 @@ public sealed record AlphaSpec
     public string? SupplementScope { get; init; }
     /// <summary>Stresstest: an diesen Tagen keine Einstiege (Kalendertage, Profile und Kontotage bleiben bestehen).</summary>
     public List<string>? ExcludeDays { get; init; }
+    /// <summary>ALPHA3-ROBUST-01, Stress „verpasste Fills“: diese Signal-IDs werden nicht ausgeführt (null = alle).</summary>
+    public List<int>? ExcludeSignals { get; init; }
+    /// <summary>ALPHA3-ROBUST-01, Stress „verzögerte Ausführung“: Einstieg n Kerzen nach der planmäßigen Einstiegskerze (null/0 = Referenz).</summary>
+    public int? EntryDelayBars { get; init; }
     public decimal? RiskBudget { get; init; }
     public decimal FeePerSide { get; init; } = 0.50m;
     public int SlipTicks { get; init; } = 1;
@@ -74,6 +78,8 @@ public sealed record AlphaSpec
             if (MaxTradesPerDay is { } m) p.Add($"max. {m} Trades/Tag");
             if (SupplementScope is { } sc) p.Add(sc switch { "none" => "ohne OIP-P-Tagesregel", "session" => "V1-Sperre nur gleiche Session", "side" => "V1-Sperre nur gleiche Richtung", _ => "V1-Sperre Tag" });
             if (ExcludeDays is { Count: > 0 } ex) p.Add($"ohne {string.Join(", ", ex)}");
+            if (ExcludeSignals is { Count: > 0 } xs) p.Add($"{xs.Count} Signale verpasst");
+            if (EntryDelayBars is > 0 and var dl) p.Add($"Einstieg +{dl} min");
             p.Add(Sizing == "R1" ? $"R1 {RiskBudget:0} USD Risiko je Trade" : $"{Contracts} MNQ");
             if (Lucid is { } lu) p.Add(lu switch { "Pro" => "LucidPro 50K", "FlexNoDll" => "LucidFlex 50K ohne DLL", _ => "LucidFlex 50K (DLL 1.200)" });
             return string.Join(" · ", p);
