@@ -3,7 +3,7 @@
 Packs the results produced by `AlphaLab pair` and `AlphaLab cash` (staging folder in the private research home) together with the analysis
 code and start instructions. No raw market data, no private paths, no account data. The archive must never be committed to the public repo.
 
-  python -I research/alpha/export/build_pair_package.py --stage F:/FOB-Alpha/export-staging/ALPHA2_PAIR_CLAUDE --out D:/ALPHA_RESEARCH_EXPORT/ALPHA2_PAIR_CLAUDE.zip
+  python -I research/alpha/export/build_pair_package.py --stage <FOB_ALPHA_HOME>/export-staging/ALPHA2_PAIR_CLAUDE --out <Exportordner>/ALPHA2_PAIR_CLAUDE.zip
 """
 from __future__ import annotations
 
