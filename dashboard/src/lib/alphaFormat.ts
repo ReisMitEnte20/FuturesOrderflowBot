@@ -6,7 +6,7 @@
 
 export type AlphaView =
   | "overview" | "research" | "papers" | "strategies" | "optimizer" | "leaderboard"
-  | "robustness" | "evaluation" | "funded" | "trades" | "data" | "forward";
+  | "robustness" | "evaluation" | "funded" | "compare" | "trades" | "data" | "forward";
 
 export const ALPHA_VIEWS: { key: AlphaView; label: string; hint: string }[] = [
   { key: "overview", label: "Übersicht", hint: "Status, Reproduktion, Hinweise" },
@@ -18,6 +18,7 @@ export const ALPHA_VIEWS: { key: AlphaView; label: string; hint: string }[] = [
   { key: "robustness", label: "Robustheit", hint: "ALPHA-002 / ALPHA-001" },
   { key: "evaluation", label: "Evaluation", hint: "ALPHA-003 Lucid-Größen" },
   { key: "funded", label: "Funded", hint: "ALPHA-006 Monte Carlo" },
+  { key: "compare", label: "Vergleich & Auszahlungen", hint: "ALPHA2 P0–P5, Geldkette" },
   { key: "trades", label: "Trade Explorer", hint: "Trades eines Versuchs" },
   { key: "data", label: "Datenqualität", hint: "Sessions, Lücken, Quelle" },
   { key: "forward", label: "Vorwärtstest", hint: "getrennt von Forschung" },
@@ -157,7 +158,7 @@ export function paperLink(p: { url?: string | null; doi?: string | null; arxivId
 /** Bestehendes Replay (Backtesting → Replay) für Tag + Session eines Trades. Der Alpha-Trade selbst wird dort nicht eingezeichnet. */
 export function replayLinkFor(day: string, session: string): string {
   const sess = session === "London" ? "london" : session === "NewYork" || session === "New York" ? "newyork" : "both";
-  const q = new URLSearchParams({ view: "replay", day, sess, chart: "1m" });
+  const q = new URLSearchParams({ view: "replay", day, sess, chart: "1m", speed: "1" });
   return `/backtesting?${q}`;
 }
 

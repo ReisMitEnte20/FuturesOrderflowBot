@@ -54,7 +54,7 @@ public sealed record AlphaSpecSchema(JsonNode Defaults, string Engine, string Si
     List<AlphaOption> StopKinds, List<AlphaOption> TargetKinds, List<AlphaOption> Sizing, List<AlphaOption> Lucid, List<string> Notes);
 public sealed record AlphaForward(string Cutoff, bool Exists, string? Folder, int Files, string Note, List<string> Rules);
 
-public sealed class AlphaLabService
+public sealed partial class AlphaLabService
 {
     /// <summary>Registrierte bzw. angekündigte Studien – fehlende werden als „noch kein Bericht“ gezeigt.</summary>
     public static readonly string[] ExpectedStudies = { "ALPHA-001", "ALPHA-002", "ALPHA-003", "ALPHA-004", "ALPHA-006", "ALPHA-007", "ALPHA-008" };

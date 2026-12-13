@@ -1047,6 +1047,11 @@ alpha.MapGet("/propfirms", (TradingBot.DevDashboard.Services.Alpha.AlphaLabServi
 alpha.MapGet("/spec-schema", (TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(s.SpecSchema));
 alpha.MapGet("/data-quality", (TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(s.DataQuality));
 alpha.MapGet("/forward", (TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(s.Forward));
+alpha.MapGet("/pair", (TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(s.Pair));
+alpha.MapGet("/pair/starts", (string? variant, int? slip, string? stress, int? horizon, string? status, TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) =>
+    AlphaSafe(() => s.PairStarts(variant, slip, stress, horizon, status)));
+alpha.MapGet("/pair/account", (string? variant, int? slip, string? start, TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) =>
+    AlphaSafe(() => s.PairAccount(variant, slip, start)));
 
 // Paper-Research-Einträge (Quelle, Hypothese, Regeln, dokumentierte Abweichungen).
 quant.MapGet("/papers", async (QuantApiService s, CancellationToken ct) => Results.Ok(await s.ListPapersAsync(ct)));

@@ -97,6 +97,13 @@ export interface SpecSchema {
 }
 export interface ForwardInfo { cutoff: string; exists: boolean; folder: string | null; files: number; note: string; rules: string[] }
 
+// ALPHA2-PAIR-01 / CLAUDE-CASH-01 – Ergebnisdateien unverändert (PascalCase aus .NET-Records bzw. camelCase aus anonymen Objekten).
+export interface PairOverview { exists: boolean; hint: string | null; result: any | null; cash: any | null; register: any | null }
+export interface PairStartRow { start: string; fair60: boolean; status: string; passDay: string | null; net: number | null; bestDay: number | null; buffer: number | null }
+export interface PairStarts { exists: boolean; hint: string | null; variant: string; slip: number; stress: string; horizon: number; rows: PairStartRow[] }
+export interface PairTrade { signalId: number; day: string; session: string; kind: string; side: string; entryUtc: string; exitUtc: string; entry: number | null; stop: number | null; target: number | null; exit: number | null; exitReason: string; net1: number | null }
+export interface PairAccount { exists: boolean; hint: string | null; variant: string; slip: number; start: string; detail: any | null; trades: PairTrade[]; chain: any | null }
+
 const BASE = apiUrl("/api/alpha");
 async function get<T>(path: string, what: string, signal?: AbortSignal): Promise<T> {
   const r = await fetch(`${BASE}${path}`, { signal });
@@ -121,4 +128,7 @@ export const alphaApi = {
   specSchema: (s?: AbortSignal) => get<SpecSchema>("/spec-schema", "Spec-Schema", s),
   dataQuality: (s?: AbortSignal) => get<DataInfo>("/data-quality", "Datenqualität", s),
   forward: (s?: AbortSignal) => get<ForwardInfo>("/forward", "Vorwärtstest", s),
+  pair: (s?: AbortSignal) => get<PairOverview>("/pair", "Vergleich", s),
+  pairStarts: (query: string, s?: AbortSignal) => get<PairStarts>(`/pair/starts?${query}`, "Starts", s),
+  pairAccount: (query: string, s?: AbortSignal) => get<PairAccount>(`/pair/account?${query}`, "Konto", s),
 };
