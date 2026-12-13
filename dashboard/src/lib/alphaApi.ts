@@ -104,6 +104,18 @@ export interface PairStarts { exists: boolean; hint: string | null; variant: str
 export interface PairTrade { signalId: number; day: string; session: string; kind: string; side: string; entryUtc: string; exitUtc: string; entry: number | null; stop: number | null; target: number | null; exit: number | null; exitReason: string; net1: number | null }
 export interface PairAccount { exists: boolean; hint: string | null; variant: string; slip: number; start: string; detail: any | null; trades: PairTrade[]; chain: any | null }
 
+// PROJECT ALPHA III – Ergebnisse (runs/ALPHA3-*), Entscheidungen P0–P5, 1m-Session mit Delta (nur Forschungshistorie).
+export interface Alpha3Overview {
+  exists: boolean; hint: string | null; xval: any | null; stats: any | null; mech: any | null; ml: any | null; adverse: any | null;
+  robustness: Record<string, any>[]; daily: Record<string, any>[]; money: any | null; inventory: Record<string, any>[];
+}
+export interface Alpha3Trade {
+  variant: string; slip: number; signalId: number; day: string; session: string; kind: string; side: string; decision: string; reason: string | null;
+  entryUtc: string | null; exitUtc: string | null; entry: number | null; stop: number | null; target: number | null; exit: number | null; exitReason: string | null; net1: number | null;
+}
+export interface Alpha3Bar { t: string; o: number; h: number; l: number; c: number; v: number; delta: number; lv: [number, number, number][] }
+export interface Alpha3Session { exists: boolean; hint: string | null; day: string; session: string; source: string; bars: Alpha3Bar[]; trades: Alpha3Trade[] }
+
 const BASE = apiUrl("/api/alpha");
 async function get<T>(path: string, what: string, signal?: AbortSignal): Promise<T> {
   const r = await fetch(`${BASE}${path}`, { signal });
@@ -129,6 +141,9 @@ export const alphaApi = {
   dataQuality: (s?: AbortSignal) => get<DataInfo>("/data-quality", "Datenqualität", s),
   forward: (s?: AbortSignal) => get<ForwardInfo>("/forward", "Vorwärtstest", s),
   pair: (s?: AbortSignal) => get<PairOverview>("/pair", "Vergleich", s),
+  alpha3: (s?: AbortSignal) => get<Alpha3Overview>("/alpha3", "ALPHA III", s),
+  alpha3Trades: (variant: string, slip: number, s?: AbortSignal) => get<Alpha3Trade[]>(`/alpha3/trades?variant=${variant}&slip=${slip}`, "Trades", s),
+  alpha3Session: (day: string, session: string, s?: AbortSignal) => get<Alpha3Session>(`/alpha3/session?day=${day}&session=${session}`, "Session", s),
   pairStarts: (query: string, s?: AbortSignal) => get<PairStarts>(`/pair/starts?${query}`, "Starts", s),
   pairAccount: (query: string, s?: AbortSignal) => get<PairAccount>(`/pair/account?${query}`, "Konto", s),
 };

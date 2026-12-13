@@ -7,12 +7,12 @@ import {
   buildSpec, specLabel, specWarnings, DEFAULT_FORM, leaderboardQuery, DEFAULT_LEADERBOARD, countRows, groupName, CAT, FAMILY_COLOR,
 } from "../src/lib/alphaFormat.ts";
 
-test("zwölf Ansichten, unbekannte → Übersicht", () => {
-  assert.equal(ALPHA_VIEWS.length, 13);
-  assert.equal(new Set(ALPHA_VIEWS.map((v) => v.key)).size, 13);
+test("zwanzig Ansichten, unbekannte → Command Center", () => {
+  assert.equal(ALPHA_VIEWS.length, 20);
+  assert.equal(new Set(ALPHA_VIEWS.map((v) => v.key)).size, 20);
   assert.equal(normalizeAlphaView("funded"), "funded");
-  assert.equal(normalizeAlphaView("quatsch"), "overview");
-  assert.equal(normalizeAlphaView(null), "overview");
+  assert.equal(normalizeAlphaView("quatsch"), "command");
+  assert.equal(normalizeAlphaView(null), "command");
 });
 
 test("deutsche Zahlen- und Datumsformate", () => {

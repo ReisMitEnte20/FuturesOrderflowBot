@@ -6,9 +6,17 @@
 
 export type AlphaView =
   | "overview" | "research" | "papers" | "strategies" | "optimizer" | "leaderboard"
-  | "robustness" | "evaluation" | "funded" | "compare" | "trades" | "data" | "forward";
+  | "robustness" | "evaluation" | "funded" | "compare" | "trades" | "data" | "forward"
+  | "command" | "p0p1" | "money" | "shadow" | "explorer" | "lab3" | "data3";
 
 export const ALPHA_VIEWS: { key: AlphaView; label: string; hint: string }[] = [
+  { key: "command", label: "Command Center", hint: "P0 | P1, Abstand, Zahlungen" },
+  { key: "p0p1", label: "P0 gegen P1", hint: "Equity, Drawdown, Kalender" },
+  { key: "money", label: "Geld (ALPHA3)", hint: "sieben Ebenen, ab Eval/Funded" },
+  { key: "shadow", label: "Forward P0 | P1", hint: "virtuell, ab Freeze" },
+  { key: "explorer", label: "P0/P1 Trades", hint: "jeder Trade, Replay" },
+  { key: "lab3", label: "ALPHA III Prüfungen", hint: "Kreuzprüfung, Robustheit, ML" },
+  { key: "data3", label: "Tickdaten", hint: "echt/generiert, Lücken" },
   { key: "overview", label: "Übersicht", hint: "Status, Reproduktion, Hinweise" },
   { key: "research", label: "Forschung", hint: "Studien, Registrierung, Urteil" },
   { key: "papers", label: "Paper Library", hint: "Literatur, Bewertungen, Mechanismen" },
@@ -25,7 +33,7 @@ export const ALPHA_VIEWS: { key: AlphaView; label: string; hint: string }[] = [
 ];
 
 export function normalizeAlphaView(raw: string | null | undefined): AlphaView {
-  return (ALPHA_VIEWS.find((v) => v.key === raw)?.key ?? "overview");
+  return (ALPHA_VIEWS.find((v) => v.key === raw)?.key ?? "command");
 }
 
 // ---------------------------------------------------------------- Zahlen / Daten (de-DE)

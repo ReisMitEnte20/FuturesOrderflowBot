@@ -1054,6 +1054,10 @@ alpha.MapGet("/pair/starts", (string? variant, int? slip, string? stress, int? h
     AlphaSafe(() => s.PairStarts(variant, slip, stress, horizon, status)));
 alpha.MapGet("/pair/account", (string? variant, int? slip, string? start, TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) =>
     AlphaSafe(() => s.PairAccount(variant, slip, start)));
+// PROJECT ALPHA III (nur lesen): Ergebnisse, Entscheidungen je Variante, 1m-Session mit Delta für das Trade-Replay.
+alpha.MapGet("/alpha3", (TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(s.Alpha3));
+alpha.MapGet("/alpha3/trades", (string? variant, int? slip, TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(() => s.Alpha3Trades(variant, slip)));
+alpha.MapGet("/alpha3/session", (string? day, string? session, TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(() => s.Alpha3Session(day, session)));
 
 // Paper-Research-Einträge (Quelle, Hypothese, Regeln, dokumentierte Abweichungen).
 quant.MapGet("/papers", async (QuantApiService s, CancellationToken ct) => Results.Ok(await s.ListPapersAsync(ct)));
