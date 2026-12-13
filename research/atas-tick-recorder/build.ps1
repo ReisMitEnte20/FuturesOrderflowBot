@@ -36,7 +36,10 @@ Set-Content -Path $gen -Encoding UTF8 -Value @"
 $src = @((Join-Path $PSScriptRoot 'FobTickRecorder.cs'), (Join-Path $PSScriptRoot 'GlobalUsings.cs'), $gen) + (Get-ChildItem (Join-Path $repo 'src\TradingBot.TickStore') -Filter *.cs).FullName
 $out = Join-Path $OutDir 'FobTickRecorder.dll'
 $rsp = Join-Path $OutDir 'build.rsp'
-$lines = @('-nologo', '-target:library', '-deterministic', '-optimize+', '-nullable:enable', '-langversion:latest', '-nowarn:CS1701,CS1702,CS8632', "-out:`"$out`"") +
+# CME-Rollkalender eingebettet: exakt die Datei, die Adapter, Backend und Startskript lesen.
+$rolls = Join-Path $repo 'config\calendars\cme-equity-rolls.json'
+if (-not (Test-Path $rolls)) { throw "Rollkalender fehlt: $rolls" }
+$lines = @('-nologo', '-target:library', '-deterministic', '-optimize+', '-nullable:enable', '-langversion:latest', '-nowarn:CS1701,CS1702,CS8632', "-out:`"$out`"", "-resource:`"$rolls`",cme-equity-rolls.json") +
          ($refs | ForEach-Object { "-r:`"$_`"" }) + ($src | ForEach-Object { "`"$_`"" })
 Set-Content -Path $rsp -Value $lines -Encoding ASCII
 & (Join-Path $DotnetRoot 'dotnet.exe') $csc "@$rsp"

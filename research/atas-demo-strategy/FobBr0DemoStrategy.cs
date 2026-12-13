@@ -49,9 +49,9 @@ namespace FOB.AtasDemo
     [Description("B/R0: NY-POC V1 + OIP-P, 3 MNQ, Market-Einstieg, Stop + Ziel 2R (OCO), Close-out. Orders nur an ATAS-Simulator + freigegebenes Sim-Portfolio. Standard: AUS.")]
     public class FobBr0DemoStrategy : ChartStrategy
     {
-        public const string AdapterVersion = "1.3.0";
+        public const string AdapterVersion = "1.3.1";
         /// <summary>Kennung technischer Simulator-Tests: eigene Signal-Art, im Dashboard getrennt, nie in der B/R0-Statistik.</summary>
-        public const string TechKind = "TECH-TEST";
+        public const string TechKind = DemoTechGuard.Kind;
         private const string Cat = "FOB Demo";
         private const string ActCat = "Aktionen (Häkchen setzen = einmal ausführen)";
 
@@ -494,7 +494,8 @@ namespace FOB.AtasDemo
                 scale = f is { PhysicalTick: > 0, ChartTick: > 0 } ? f.ChartTick / f.PhysicalTick : (decimal?)null, chartType = f?.ChartType, timeFrame = f?.TimeFrame,
                 expectedInstrument = _cfg?.Instrument.Symbol, expectedTick = _cfg?.Instrument.TickSize, configError = _cfgError,
                 contract = TradedContract(), engineContract = _engine?.Contract,
-                expectedContract = _cfg is null ? null : TradingBot.TickStore.FuturesContract.Front(_cfg.Instrument.Symbol, new TradingBot.TickStore.CmeCalendar().TradingDay(DateTime.UtcNow), _cfg.Instrument.RollDaysBeforeExpiry).Code,
+                expectedContract = ChartGate.FrontContract(_cfg?.Instrument, Now),
+                rollCalendarUntil = _cfg?.Instrument.Rolls?.ValidUntil.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             };
         }
 
@@ -556,51 +557,54 @@ namespace FOB.AtasDemo
         }
 
         /// <summary>
-        /// Technischer Simulator-Test (Signal → Order → Fill → Stop+Ziel → Ausstieg → Journal → Replay). Nur auf ausdrückliche Nutzeraktion,
-        /// nur wenn das volle Order-Gate frei ist (ATAS-Simulator positiv erkannt, Portfolio freigegeben, scharf, Echtzeit, Chart ok, keine fremden Orders).
-        /// Läuft durch denselben Order-Controller wie B/R0, trägt aber die Art „TECH-TEST“ und eine eigene Signal-Id – das Dashboard zeigt ihn getrennt
-        /// und zählt ihn nie in Ergebnis oder Statistik. Shadow-Modell und B/R0-Engine sehen ihn nicht.
+        /// Technischer Simulator-Test – Logik und ALLE Abbruchpfade im getesteten Kern (<see cref="DemoTechGuard.Run"/>): kein Kurs, Gate gesperrt,
+        /// Ablehnung, Ausnahme → sofort entschärft. Laufender Test: Ende (flach/gesperrt/Zeitgrenze) wird in Gate() und Tick() erkannt → entschärft.
+        /// Entschärfen storniert nichts; Schutzorders bleiben. Läuft durch denselben Order-Controller; Shadow-Modell und B/R0-Engine sehen ihn nicht.
         /// </summary>
         private void TechTest()
         {
             EnsureCore();
-            if (_ctl is null || _engine is null) { Log("tech-test-refused", "Kern nicht bereit"); return; }
-            if (_tech.Running) { Log("tech-test-refused", "Technischer Test läuft bereits"); return; }
-            if (_ctl.Phase != DemoPhase.Flat) { Log("tech-test-refused", "Position oder Order offen"); return; }
             _chartBlockers = CheckChart();
-            // Nur für diesen Test scharf (gleiche Konto-/Simulatorprüfung wie „scharf schalten“). Am Testende wird IMMER entschärft – auch wenn vorher scharf war.
-            if (!_arming.Armed) Arm();
-            if (!_arming.Armed) { Log("tech-test-refused", "Scharfschalten für den Test abgelehnt (siehe arm-refused)"); return; }
-            var g = Gate();
-            if (!g.OrdersAllowed) { Log("tech-test-refused", "Order-Gate gesperrt: " + string.Join("; ", g.Blockers)); DisarmAfterTech("Test nicht gestartet"); return; }
-            decimal? ask = Security?.BestAskPrice > 0 ? Security.BestAskPrice : null, bid = Security?.BestBidPrice > 0 ? Security.BestBidPrice : null;
-            if (ask is null) { Log("tech-test-refused", "Kein Briefkurs (Ask) vom Simulator"); return; }
-            var now = Now;
-            decimal tick = _cfg!.Instrument.TickSize;
-            // Tag wie die B/R0-Signale (Session-Tag), damit die Tagesregel von B/R0 (OIP-P nur vor V1) nie zurückgesetzt wird.
-            DateOnly? wd = _engine.WindowOf(now)?.Day;
-            if (wd is null && _engine.Facts(now).NextStartUtc is { } ns) wd = _engine.WindowOf(ns)?.Day;
-            var day = (wd ?? DateOnly.FromDateTime(now.UtcDateTime)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            var s = new Br0Signal("TECH-" + now.UtcDateTime.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture), TechKind, "Technischer Test", day, true, now,
-                ask.Value, Br0Core.RoundToTick(ask.Value - 40 * tick, tick), "Technischer Simulator-Test auf Nutzeraktion – kein B/R0-Signal, zählt nicht");
-            Log("tech-test", $"Technischer Test gestartet: {s.Id} (wird im Dashboard getrennt geführt, nie in der Statistik)");
-            Exec(_ctl.OnSignal(s, now, now.AddMinutes(10), g, bid, ask));
-            if (!_tech.Started(_ctl.Phase)) DisarmAfterTech("Test-Einstieg abgelehnt");   // sofort wieder entschärft; sonst Ende in Gate()/Tick()
+            _tech.Run(new DemoTechPorts
+            {
+                CoreReady = () => _ctl is not null && _engine is not null && _cfg is not null,
+                Phase = () => _ctl?.Phase ?? DemoPhase.Halted,
+                IsArmed = () => _arming.Armed,
+                Arm = Arm,
+                Gate = Gate,
+                Ask = () => Security?.BestAskPrice > 0 ? Security.BestAskPrice : null,
+                Bid = () => Security?.BestBidPrice > 0 ? Security.BestBidPrice : null,
+                Tick = () => _cfg!.Instrument.TickSize,
+                Day = TechDay,
+                Now = () => Now,
+                Signal = (sig, now, closeOut, g, bid, ask) => _ctl!.OnSignal(sig, now, closeOut, g, bid, ask),
+                Exec = Exec,
+                Disarm = DisarmAfterTech,
+                Log = Log,
+            });
         }
 
+        /// <summary>Tag wie die B/R0-Signale (Session-Tag), damit die B/R0-Tagesregel (OIP-P nur vor V1) nie zurückgesetzt wird.</summary>
+        private string TechDay()
+        {
+            var now = Now;
+            DateOnly? wd = _engine?.WindowOf(now)?.Day;
+            if (wd is null && _engine?.Facts(now).NextStartUtc is { } ns) wd = _engine.WindowOf(ns)?.Day;
+            return (wd ?? DateOnly.FromDateTime(now.UtcDateTime)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>Nur entschärfen – storniert keine Order, Schutz einer offenen Position bleibt.</summary>
         private void DisarmAfterTech(string why)
         {
-            _tech.Reset();
-            _arming.Disarm("Technischer Test: " + why + " – neue Einstiege AUS");
-            Log("tech-test-end", $"Technischer Test: {why}. Strategie NICHT scharf. Für B/R0 bewusst neu scharf schalten.");
+            _arming.Disarm(why + " – neue Einstiege AUS");
+            Log("tech-test-end", why + ". Strategie NICHT scharf. Für B/R0 bewusst neu scharf schalten.");
         }
 
-        /// <summary>Technischer Test beendet (flach oder gesperrt) → entschärfen. Wird vor JEDER Order-Entscheidung (Gate) und alle 5 s geprüft,
-        /// damit nach dem Test keine Handelsfreigabe für B/R0 stehen bleibt.</summary>
+        /// <summary>Vor JEDER Order-Entscheidung (Gate) und alle 5 s: laufender Test beendet (flach/gesperrt/Zeitgrenze) → entschärfen.</summary>
         private void TechEndCheck()
         {
-            if (_ctl is null || !_tech.EndNow(_ctl.Phase)) return;
-            DisarmAfterTech(_ctl.Phase == DemoPhase.Halted ? "beendet mit Sperre" : "beendet");
+            if (_ctl is null) return;
+            if (_tech.EndNow(_ctl.Phase, Now) is { } why) DisarmAfterTech("Technischer Test " + why);
         }
 
         private void FlattenOwn()

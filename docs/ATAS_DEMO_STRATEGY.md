@@ -29,14 +29,14 @@ Keine Echtgeld-, Prop-Eval- oder Funded-Orders. Die „OF Live Bridge (read-only
 4. **Scharf schalten nur bewusst** in ATAS: Aktion „Neue Einstiege erlauben (scharf schalten)“. Danach zeigt die Kontrollzentrale „Alles bereit – Strategie ist scharf (nur ATAS-Simulator)“.
 5. **Trades:** `/demo` → **Trades** (`/demo?a=trades`). Dort stehen Signal, ATAS-Demo-Fill, Modell-Fill, Ergebnis und **Abspielen**.
 
-### Kontraktwechsel MNQZ6 → MNQH7 (Adapter 1.3.0, Recorder 1.2.0)
+### Kontraktwechsel MNQZ6 → MNQH7 (Adapter 1.3.1, Recorder 1.3.0)
 
 **Montag, 14.12.2026: im Chart `MNQH7` wählen.** Den Endloskontrakt „MNQ“ und `MNQZ6` nicht wählen.
 
 | Prüfung | Verhalten (fail-closed) |
 |---|---|
 | Monatskontrakt erkannt? | Gehandelt wird `Security.Code`. Er muss ein Monatskontrakt sein (`FuturesContract`). Der Endloskontrakt „MNQ“ wird gesperrt („Kein Monatskontrakt“), denn sein Verlauf ist über den Roll verkettet. |
-| Front-Monat? | Rolltermin = Verfall (dritter Freitag) − `rollDaysBeforeExpiry` aus `config/instruments/mnq*.json` (CME-Regel 8). Danach gilt: Z6 verfällt am 18.12.2026, Rolltermin 10.12.2026. Ab dem CME-Handelstag Mo 14.12. (beginnt So 18:00 ET) ist nur `MNQH7` erlaubt, `MNQZ6` wird gesperrt. |
+| Front-Monat? | Rolltermine kommen nur aus dem **CME-Rollkalender** `config/calendars/cme-equity-rolls.json` (alle Quartale 2026/2027, Regel: Montag vor dem dritten Freitag). Startskript, Adapter (`rolls.json`), Recorder (eingebettet) und Dashboard lesen dieselbe Datei. Z6: Rolltermin **Mo 14.12.2026**, letzter Handelstag Fr 18.12.2026. Ab dem CME-Handelstag Mo 14.12. (beginnt So 18:00 ET) ist nur `MNQH7` erlaubt, `MNQZ6` wird gesperrt. Nach dem letzten Kalendereintrag (Z27, Rolltermin 13.12.2027) sperrt der Bot, bis der Kalender ergänzt ist. Weicht der Kalender des installierten Adapters oder Recorders vom Repo ab, zeigt die Kontrollzentrale „neu bauen und installieren“. |
 | NY-Vortagsprofil aus anderem Kontrakt? | Nein. Die Engine ist an genau einen Kontrakt gebunden (`Br0LiveEngine.Contract`). Alle Kerzen kommen aus dem Chart dieses Kontrakts. Wechselt der Kontrakt ohne Neuberechnung, sperrt der Adapter alle Signale und entschärft. Ein Profil wird nie übertragen. Das Dashboard zeigt das Profil nur grün, wenn Profil-Kontrakt = gehandelter Kontrakt. |
 | Gespeicherte Position eines anderen Kontrakts | Sie wird nie übernommen. Der Bot sperrt mit Klartext (z. B. „gehört zu MNQZ6, der Chart handelt MNQH7“). |
 | Tick-Recorder | Er legt einen Ordner je Monatskontrakt an (`MNQZ6`, `MNQH7`). Ein Endloskontrakt landet getrennt in `<Name>_endlos`. Die Kontrollzentrale warnt, wenn der Recorder einen anderen Kontrakt aufnimmt als die Strategie handelt. |
@@ -45,7 +45,7 @@ Keine Echtgeld-, Prop-Eval- oder Funded-Orders. Die „OF Live Bridge (read-only
 **Folge für Montag:**
 - Das Vortagsprofil ist die NY-Session vom Fr 11.12. aus **MNQH7-Daten**.
 - Liefert der Chart diese Session nicht, steht „NY-Session … fehlt“. Dann gibt es keinen V1-Trade und kein Ersatzlevel.
-- Nach CME-Regel war H7 am 11.12. schon Front, die Volumenbasis sollte also tragen. Geprüft wird das erst am Montag in ATAS.
+- Laut CME-Rollkalender ist H7 erst ab Mo 14.12. Front. Am Fr 11.12. war noch Z6 Front, das H7-Volumen kann dünner sein. Ob die H7-Session vom 11.12. trägt, zeigt erst ATAS am Montag.
 
 ### Technischer Simulator-Test (getrennt von B/R0)
 
@@ -53,7 +53,13 @@ Mit der Aktion **„Technischer Testtrade …“** prüfst du die Kette Signal �
 
 **Scharf schalten musst du dafür nicht von Hand.** Der Test schaltet sich mit derselben Simulatorprüfung selbst scharf.
 
-**Nach dem Test ist die Strategie IMMER wieder NICHT scharf.** Das gilt auch, wenn sie vorher scharf war, und auch bei Ablehnung oder Sperre (Journal: `tech-test-end`). Für B/R0 schaltest du danach bewusst neu scharf.
+**Nach dem Test ist die Strategie IMMER wieder NICHT scharf.** Das gilt auch, wenn sie vorher scharf war (Journal: `tech-test-refused` oder `tech-test-end`). Für B/R0 schaltest du danach bewusst neu scharf.
+
+Jeder Abbruchpfad entschärft (`DemoTechGuard`, per Regressionstest abgesichert):
+- nicht gestartet: Kern nicht bereit, Position offen, Scharfschalten abgelehnt, Order-Gate gesperrt, **kein Ask-Kurs**, Signal vom Order-Controller abgelehnt, Ausnahme beim Signal oder beim Senden, Test läuft bereits
+- beendet: Position flach, Order abgelehnt oder Bot gesperrt, **Zeitgrenze 15 Minuten**
+
+Entschärfen sperrt nur neue Einstiege. Es storniert **keine** Schutzorders. Stop, Ziel und Close-out bleiben beim Order-Controller.
 
 **Bedingung:** Das volle Order-Gate muss frei sein, das heißt:
 - Simulator positiv erkannt

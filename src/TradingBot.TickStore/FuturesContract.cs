@@ -5,8 +5,8 @@ namespace TradingBot.TickStore;
 
 /// <summary>
 /// Monatskontrakt eines CME-Aktienindex-Futures (z. B. MNQZ6, MNQH7). Erkennt Endloskontrakte („MNQ“) als NICHT-Monatskontrakt.
-/// Verfall = dritter Freitag des Kontraktmonats; Rolltermin = Verfall − <c>rollDaysBeforeExpiry</c> Kalendertage
-/// (Wert aus config/instruments, CME-Regel für Aktienindizes: 8 → Donnerstag der Vorwoche). Reine Kalenderrechnung, keine Marktdaten.
+/// Rolltermine kommen ausschließlich aus dem CME-Rollkalender (<see cref="RollCalendar"/>, config/calendars/cme-equity-rolls.json).
+/// <see cref="Expiry"/> (dritter Freitag) ist nur Information. Reine Kalenderrechnung, keine Marktdaten.
 /// </summary>
 public sealed record FuturesContract(string Root, char Month, int Year)
 {
@@ -28,7 +28,6 @@ public sealed record FuturesContract(string Root, char Month, int Year)
         }
     }
 
-    public DateOnly RollDate(int rollDaysBeforeExpiry) => Expiry.AddDays(-rollDaysBeforeExpiry);
 
     /// <summary>„MNQH7“, „mnqh7“, „MNQH7@CME“, „MNQH27“ → Monatskontrakt. „MNQ“, „MNQ@CME“, „MNQ CONT“ oder fremde Wurzel → false.</summary>
     public static bool TryParse(string? code, string root, DateOnly reference, out FuturesContract contract)
@@ -54,35 +53,23 @@ public sealed record FuturesContract(string Root, char Month, int Year)
         return true;
     }
 
-    /// <summary>Front-Kontrakt (Quartal) an einem Handelstag: der früheste Quartalskontrakt, dessen Rolltermin noch NICHT erreicht ist.
-    /// Ab dem Rolltermin gilt der nächste Quartalskontrakt.</summary>
-    public static FuturesContract Front(string root, DateOnly tradingDay, int rollDaysBeforeExpiry)
+    /// <summary>Kurzer deutscher Klartext für die Kontrakt-Prüfung, oder null wenn alles passt. Ohne Kalender oder hinter seinem Ende: Sperre.</summary>
+    public static string? Problem(string? code, string root, DateOnly tradingDay, RollCalendar? calendar)
     {
-        for (int i = 0; i < 6; i++)
-        {
-            var month = new DateOnly(tradingDay.Year, tradingDay.Month, 1).AddMonths(i);
-            if (month.Month % 3 != 0) continue;
-            var c = new FuturesContract(root.ToUpperInvariant(), Codes[month.Month - 1], month.Year);
-            if (tradingDay < c.RollDate(rollDaysBeforeExpiry)) return c;
-        }
-        throw new InvalidOperationException("kein Front-Kontrakt bestimmbar");
-    }
-
-    /// <summary>Kurzer deutscher Klartext für die Kontrakt-Prüfung, oder null wenn alles passt.</summary>
-    public static string? Problem(string? code, string root, DateOnly tradingDay, int rollDaysBeforeExpiry)
-    {
-        var front = Front(root, tradingDay, rollDaysBeforeExpiry);
-        string rollTxt = front.RollDate(rollDaysBeforeExpiry).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+        if (calendar is null) return "CME-Rollkalender fehlt (config/calendars/cme-equity-rolls.json) – neu installieren; ohne Kalender keine Signale.";
+        var front = calendar.Front(root, tradingDay);
+        if (front is null) return $"CME-Rollkalender endet am {calendar.ValidUntil:dd.MM.yyyy} – Kalender ergänzen und neu installieren; bis dahin keine Signale.";
+        string rollTxt = calendar.Of(front)!.RollDate.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
         if (!TryParse(code, root, tradingDay, out var c))
             return $"Kein Monatskontrakt: „{(string.IsNullOrWhiteSpace(code) ? "unbekannt" : code)}“ (Endloskontrakt oder unbekannter Name). " +
                    $"Ein verketteter Verlauf kann das NY-Vortagsprofil aus einem anderen Kontrakt übernehmen – Chart auf {front.Code} umstellen.";
         if (!c.IsQuarterly) return $"{c.Code} ist kein Quartalskontrakt – Chart auf {front.Code} umstellen.";
         if (c.Code != front.Code)
         {
-            var prevRoll = c.RollDate(rollDaysBeforeExpiry);
-            return tradingDay >= prevRoll
-                ? $"{c.Code} ist seit dem Rolltermin {prevRoll:dd.MM.yyyy} nicht mehr Front-Kontrakt – Chart auf {front.Code} umstellen."
-                : $"{c.Code} ist noch nicht Front-Kontrakt (Front bis {rollTxt}: {front.Code}) – Chart auf {front.Code} umstellen.";
+            var own = calendar.Of(c);
+            return own is not null && tradingDay >= own.RollDate
+                ? $"{c.Code} ist seit dem CME-Rolltermin {own.RollDate.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)} nicht mehr Front-Kontrakt – Chart auf {front.Code} umstellen."
+                : $"{c.Code} ist nicht Front-Kontrakt (Front bis zum CME-Rolltermin {rollTxt}: {front.Code}) – Chart auf {front.Code} umstellen.";
         }
         return null;
     }

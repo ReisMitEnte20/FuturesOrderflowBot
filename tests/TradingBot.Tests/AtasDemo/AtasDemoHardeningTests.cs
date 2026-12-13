@@ -8,7 +8,7 @@ namespace TradingBot.Tests.AtasDemo;
 /// <summary>Absicherung des ATAS-Demo-Adapters: Chart-Scale/Instrument/Zeitrahmen, Konfiguration aus config/, Order-Sperre, Überfüllung.</summary>
 public class AtasDemoHardeningTests
 {
-    private static readonly InstrumentSpec Mnq = new("MNQ", 0.25m, 0.50m, 8);
+    private static readonly InstrumentSpec Mnq = new("MNQ", 0.25m, 0.50m, TestRolls.Repo);
     private static readonly DateTimeOffset Now = new(2026, 12, 15, 15, 0, 0, TimeSpan.Zero);   // nach dem Rolltermin Z6 → H7
     private static ChartFacts Chart(decimal chartTick = 0.25m, string code = "MNQH7", decimal phys = 0.25m, decimal cost = 0.50m, string type = "TimeFrame", string tf = "M1") =>
         new("MNQ", code, phys, cost, chartTick, type, tf);
@@ -71,9 +71,13 @@ public class AtasDemoHardeningTests
         {
             File.Copy(Path.Combine(root, "config", "instruments", "mnq.example.json"), Path.Combine(dir, "instrument.json"));
             File.Copy(Path.Combine(root, "config", "sessions", "london-newyork.example.json"), Path.Combine(dir, "sessions.json"));
+            DemoConfig.TryLoad(dir, out var errNoRolls).Should().BeNull();                 // ohne Rollkalender: gesperrt
+            errNoRolls.Should().Contain("Rollkalender");
+            File.Copy(Path.Combine(root, "config", "calendars", "cme-equity-rolls.json"), Path.Combine(dir, "rolls.json"));
             var c = DemoConfig.TryLoad(dir, out var err);
             err.Should().BeNull();
-            c!.Instrument.Should().Be(new InstrumentSpec("MNQ", 0.25m, 0.50m, 8));
+            (c!.Instrument.Symbol, c.Instrument.TickSize, c.Instrument.TickValue).Should().Be(("MNQ", 0.25m, 0.50m));
+            c.Instrument.Rolls!.Front("MNQ", new DateOnly(2026, 12, 14))!.Code.Should().Be("MNQH7");
             c.CloseOutMinutes.Should().Be(5);
             c.Plan.Definitions.Select(d => d.Key).Should().Equal("London", "NewYork");
             DemoConfig.TryLoad(Path.Combine(dir, "fehlt"), out var err2).Should().BeNull();

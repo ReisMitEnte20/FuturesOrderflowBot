@@ -42,6 +42,8 @@ $instSrc = Pick (Join-Path $repo 'config\instruments') 'mnq'
 $sessSrc = Pick (Join-Path $repo 'config\sessions') 'london-newyork'
 Copy-Item $instSrc (Join-Path $cfgOut 'instrument.json') -Force
 Copy-Item $sessSrc (Join-Path $cfgOut 'sessions.json') -Force
+# CME-Rollkalender: dieselbe Datei nutzen Recorder (eingebettet), Backend und Startskript.
+Copy-Item (Join-Path $repo 'config\calendars\cme-equity-rolls.json') (Join-Path $cfgOut 'rolls.json') -Force
 Write-Host "Konfiguration: $(Split-Path $instSrc -Leaf), $(Split-Path $sessSrc -Leaf)"
 
 # 2) Version stempeln (Adapter-Version + Git-Stand)

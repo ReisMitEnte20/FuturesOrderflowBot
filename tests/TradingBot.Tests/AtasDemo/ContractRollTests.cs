@@ -13,7 +13,7 @@ namespace TradingBot.Tests.AtasDemo;
 /// Positions-Abgleich nur im selben Kontrakt, Anzeige. Technischer Test: Ende entschärft genau einmal.</summary>
 public sealed class ContractRollTests
 {
-    private static readonly InstrumentSpec Mnq = new("MNQ", 0.25m, 0.50m, 8);
+    private static readonly InstrumentSpec Mnq = new("MNQ", 0.25m, 0.50m, TestRolls.Repo);
     private static DateOnly D(int y, int m, int d) => new(y, m, d);
     private static ChartFacts Chart(string instrument, string? code) => new(instrument, code, 0.25m, 0.50m, 0.25m, "TimeFrame", "M1");
     private static readonly DateTimeOffset Mon = new(2026, 12, 14, 15, 0, 0, TimeSpan.Zero);   // Mo 14.12.2026, NY offen
@@ -34,16 +34,59 @@ public sealed class ContractRollTests
         FuturesContract.TryParse(null, "MNQ", r, out _).Should().BeFalse();
     }
 
-    [Fact]
-    public void Front_month_rolls_eight_days_before_the_third_friday()
+    private static readonly HashSet<DateOnly> UsHolidays2026_2027 = new()
     {
-        new FuturesContract("MNQ", 'Z', 2026).Expiry.Should().Be(D(2026, 12, 18));
-        new FuturesContract("MNQ", 'Z', 2026).RollDate(8).Should().Be(D(2026, 12, 10));
-        FuturesContract.Front("MNQ", D(2026, 12, 9), 8).Code.Should().Be("MNQZ6");
-        FuturesContract.Front("MNQ", D(2026, 12, 10), 8).Code.Should().Be("MNQH7");
-        FuturesContract.Front("MNQ", D(2026, 12, 14), 8).Code.Should().Be("MNQH7");
-        FuturesContract.Front("MNQ", D(2026, 12, 14), 3).Code.Should().Be("MNQZ6");    // andere Rollregel aus config → anderes Ergebnis, nichts fest verdrahtet
-        FuturesContract.Front("MNQ", D(2027, 3, 11), 8).Code.Should().Be("MNQM7");
+        // NYSE/CME-Börsenfeiertage (Aktienindex) 2026/2027 – nur zur Prüfung, dass kein Rolltermin auf einen Feiertag fällt
+        new(2026, 1, 1), new(2026, 1, 19), new(2026, 2, 16), new(2026, 4, 3), new(2026, 5, 25), new(2026, 6, 19), new(2026, 7, 3), new(2026, 9, 7), new(2026, 11, 26), new(2026, 12, 25),
+        new(2027, 1, 1), new(2027, 1, 18), new(2027, 2, 15), new(2027, 3, 26), new(2027, 5, 31), new(2027, 6, 18), new(2027, 7, 5), new(2027, 9, 6), new(2027, 11, 25), new(2027, 12, 24),
+    };
+
+    [Fact]
+    public void Repo_roll_calendar_covers_every_quarter_2026_2027_with_the_cme_monday_rule()
+    {
+        var cal = TestRolls.Repo;
+        cal.Entries.Select(e => $"{e.Month}{e.Year}").Should().Equal("H2026", "M2026", "U2026", "Z2026", "H2027", "M2027", "U2027", "Z2027");
+        // Nutzerprüfung der offiziellen CME-Tabelle: Dezember 2026 rollt am Montag, 14.12.2026 (nicht am 10.12.)
+        cal.Of(new FuturesContract("MNQ", 'Z', 2026))!.RollDate.Should().Be(D(2026, 12, 14));
+        foreach (var e in cal.Entries)
+        {
+            var third = new FuturesContract("MNQ", e.Month, e.Year).Expiry;                  // dritter Freitag
+            e.RollDate.Should().Be(third.AddDays(-4), $"{e.Month}{e.Year}: Montag vor dem dritten Freitag");
+            e.RollDate.DayOfWeek.Should().Be(DayOfWeek.Monday);
+            UsHolidays2026_2027.Should().NotContain(e.RollDate, $"{e.Month}{e.Year}: Rolltermin auf Feiertag");
+            // letzter Handelstag = dritter Freitag, bei Feiertag der vorherige Börsentag
+            var last = third; while (UsHolidays2026_2027.Contains(last)) last = last.AddDays(-1);
+            e.LastTradeDate.Should().Be(last, $"{e.Month}{e.Year}: letzter Handelstag");
+        }
+        cal.Of(new FuturesContract("MNQ", 'M', 2026))!.LastTradeDate.Should().Be(D(2026, 6, 18));   // Juneteenth 19.06.2026
+    }
+
+    [Fact]
+    public void Front_month_follows_the_calendar_and_fails_closed_after_its_end()
+    {
+        var cal = TestRolls.Repo;
+        cal.Front("MNQ", D(2026, 12, 11))!.Code.Should().Be("MNQZ6");    // Fr vor dem Roll: noch Z6
+        cal.Front("MNQ", D(2026, 12, 14))!.Code.Should().Be("MNQH7");    // Rolltermin selbst: H7
+        cal.Front("MNQ", D(2027, 3, 12))!.Code.Should().Be("MNQH7");
+        cal.Front("MNQ", D(2027, 3, 15))!.Code.Should().Be("MNQM7");
+        cal.Front("MNQ", D(2027, 12, 12))!.Code.Should().Be("MNQZ7");
+        cal.Front("MNQ", D(2027, 12, 13)).Should().BeNull();               // hinter dem Kalender: kein Front → Sperre
+        FuturesContract.Problem("MNQZ7", "MNQ", D(2027, 12, 13), cal).Should().Contain("Rollkalender endet");
+        FuturesContract.Problem("MNQH7", "MNQ", D(2026, 12, 14), null).Should().Contain("Rollkalender fehlt");
+        FuturesContract.Problem("MNQZ6", "MNQ", D(2026, 12, 11), cal).Should().BeNull();
+        FuturesContract.Problem("MNQZ6", "MNQ", D(2026, 12, 14), cal).Should().Contain("seit dem CME-Rolltermin 14.12.2026");
+    }
+
+    [Fact]
+    public void Adapter_recorder_backend_and_start_script_use_the_same_calendar_file()
+    {
+        var root = TestRolls.RepoRoot();
+        File.ReadAllText(Path.Combine(root, "research", "atas-demo-strategy", "build.ps1")).Should().Contain(@"config\calendars\cme-equity-rolls.json");
+        File.ReadAllText(Path.Combine(root, "research", "atas-tick-recorder", "build.ps1")).Should().Contain(@"config\calendars\cme-equity-rolls.json");
+        File.ReadAllText(Path.Combine(root, "scripts", "start-trading-demo.ps1")).Should().Contain(@"config\calendars\cme-equity-rolls.json");
+        DemoControlService.RollsPath(root).Should().Be(TestRolls.Path_);
+        File.ReadAllText(Path.Combine(root, "config", "instruments", "mnq.example.json")).Should().NotContain("rollDaysBeforeExpiry");
+        File.ReadAllText(Path.Combine(root, "src", "TradingBot.TickStore", "FuturesContract.cs")).Should().NotContain("rollDaysBeforeExpiry");
     }
 
     [Fact]
@@ -90,23 +133,6 @@ public sealed class ContractRollTests
     }
 
     [Fact]
-    public void Technical_test_end_is_reported_once_and_disarms()
-    {
-        var t = new DemoTechGuard();
-        var arming = new DemoArming();
-        var sim = new SimulatorFacts("Simulator", false, false, "SIM-1", true, true, true);
-        arming.TryArm(sim, "SIM-1").Should().BeTrue();
-        t.Started(DemoPhase.EntryPending).Should().BeTrue();
-        t.EndNow(DemoPhase.Open).Should().BeFalse();
-        t.EndNow(DemoPhase.Flat).Should().BeTrue();
-        arming.Disarm("Technischer Test beendet");
-        t.EndNow(DemoPhase.Flat).Should().BeFalse();   // genau einmal
-        arming.Armed.Should().BeFalse();
-        new DemoTechGuard().Started(DemoPhase.Flat).Should().BeFalse();   // abgelehnt → läuft nicht, sofort entschärfen
-        var h = new DemoTechGuard(); h.Started(DemoPhase.Open); h.EndNow(DemoPhase.Halted).Should().BeTrue();
-    }
-
-    [Fact]
     public void Control_center_flags_continuous_chart_foreign_profile_and_mixed_recorder()
     {
         var dir = Path.Combine(Path.GetTempPath(), "fob-roll-" + Guid.NewGuid().ToString("N"));
@@ -130,17 +156,21 @@ public sealed class ContractRollTests
 
             var cont = new DemoChart(false, new[] { "Kein Monatskontrakt: „MNQ“ (Endloskontrakt oder unbekannter Name). … Chart auf MNQH7 umstellen." }, "MNQ", 0.25m, 0.25m, 1m, "TimeFrame", "M1", "MNQ", 0.25m,
                 null, "MNQH7", null);
-            var a = DemoControlService.Build(V(cont), status, ticks, Array.Empty<DemoTradeRow>(), now, TimeZoneInfo.Utc);
+            var a = DemoControlService.Build(V(cont), status, ticks, Array.Empty<DemoTradeRow>(), now, TimeZoneInfo.Utc, TestRolls.Repo);
             a.Checks.Single(x => x.Key == "contract").State.Should().Be("bad");
             a.Checks.Single(x => x.Key == "contract").Hint.Should().Contain("MNQH7").And.Contain("Endloskontrakt");
             a.Checks.Single(x => x.Key == "scale").State.Should().Be("ok");   // Kontraktfehler wird nicht als Scale-Fehler gemeldet
             a.Checks.Single(x => x.Key == "profile").State.Should().Be("bad");
             a.Checks.Single(x => x.Key == "recorder").State.Should().Be("warn");
 
-            var front = new DemoChart(true, Array.Empty<string>(), "MNQH7", 0.25m, 0.25m, 1m, "TimeFrame", "M1", "MNQ", 0.25m, "MNQH7", "MNQH7", "MNQH7");
-            var b = DemoControlService.Build(V(front), status, ticks, Array.Empty<DemoTradeRow>(), now, TimeZoneInfo.Utc);
+            var fc = TestRolls.Repo.Front("MNQ", new CmeCalendar().TradingDay(now.UtcDateTime))!.Code;   // Front laut Repo-Kalender (heute: MNQH7)
+            var front = new DemoChart(true, Array.Empty<string>(), fc, 0.25m, 0.25m, 1m, "TimeFrame", "M1", "MNQ", 0.25m, fc, fc, fc);
+            var b = DemoControlService.Build(V(front), status, ticks, Array.Empty<DemoTradeRow>(), now, TimeZoneInfo.Utc, TestRolls.Repo);
             b.Checks.Single(x => x.Key == "contract").State.Should().Be("ok");
-            b.Checks.Single(x => x.Key == "profile").Value.Should().Contain("MNQZ6").And.Contain("MNQH7");   // Z6-Profil wird für H7 NICHT verwendet
+            b.Checks.Single(x => x.Key == "profile").Value.Should().Contain("MNQZ6").And.Contain(fc);   // Z6-Profil wird für H7 NICHT verwendet
+            var stale = front with { ExpectedContract = "MNQZ6" };                                       // Adapter mit altem Kalender installiert
+            DemoControlService.Build(V(stale), status, ticks, Array.Empty<DemoTradeRow>(), now, TimeZoneInfo.Utc, TestRolls.Repo)
+                .Checks.Single(x => x.Key == "contract").Hint.Should().Contain("neu bauen und installieren");
             b.Checks.Single(x => x.Key == "profile").State.Should().Be("bad");
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }

@@ -1,3 +1,4 @@
+using TradingBot.Application.Strategies.Research;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -67,8 +68,9 @@ public static class DemoGate
 /// </summary>
 public sealed record ChartFacts(string? Instrument, string? SecurityCode, decimal PhysicalTick, decimal PhysicalTickCost, decimal ChartTick, string? ChartType, string? TimeFrame);
 
-/// <summary>Erwarteter Kontrakt aus config/instruments (Symbol-Wurzel, Tickgröße, Tickwert, Rolltermin-Regel).</summary>
-public sealed record InstrumentSpec(string Symbol, decimal TickSize, decimal TickValue, int RollDaysBeforeExpiry = 8);
+/// <summary>Erwarteter Kontrakt aus config/instruments (Symbol-Wurzel, Tickgröße, Tickwert) und der CME-Rollkalender (cme-equity-rolls.json).
+/// Ohne Kalender: Sperre (fail-closed).</summary>
+public sealed record InstrumentSpec(string Symbol, decimal TickSize, decimal TickValue, TradingBot.TickStore.RollCalendar? Rolls = null);
 
 /// <summary>
 /// Chart-Sperre (fail-closed): B/R0 rechnet POC, Footprint, Stop und Ziel in der PHYSISCHEN Tickgröße (Forschung: Rohauflösung 0,25).
@@ -111,11 +113,15 @@ public static class ChartGate
     {
         var day = new TradingBot.TickStore.CmeCalendar().TradingDay(now.UtcDateTime);
         string? traded = !string.IsNullOrWhiteSpace(f.SecurityCode) ? f.SecurityCode : f.Instrument;
-        if (TradingBot.TickStore.FuturesContract.Problem(traded, spec.Symbol, day, spec.RollDaysBeforeExpiry) is { } p) return p;
+        if (TradingBot.TickStore.FuturesContract.Problem(traded, spec.Symbol, day, spec.Rolls) is { } p) return p;
         if (TradingBot.TickStore.FuturesContract.TryParse(f.Instrument, spec.Symbol, day, out var i) && TradingBot.TickStore.FuturesContract.TryParse(traded, spec.Symbol, day, out var t) && i.Code != t.Code)
             return $"Chart-Instrument {i.Code} ≠ Order-Kontrakt {t.Code} – Chart neu öffnen";
         return null;
     }
+
+    /// <summary>Front-Kontrakt laut CME-Rollkalender am aktuellen CME-Handelstag, oder null (kein Kalender / Kalender zu Ende).</summary>
+    public static string? FrontContract(InstrumentSpec? spec, DateTimeOffset now) =>
+        spec?.Rolls?.Front(spec.Symbol, new TradingBot.TickStore.CmeCalendar().TradingDay(now.UtcDateTime))?.Code;
 
     /// <summary>Gehandelter Monatskontrakt (z. B. „MNQH7“) oder null.</summary>
     public static string? TradedContract(ChartFacts? f, InstrumentSpec? spec, DateTimeOffset now)
@@ -153,21 +159,93 @@ public sealed class DemoArming
     }
 }
 
+/// <summary>Anschlüsse des technischen Tests an den Adapter (ATAS). Im Test durch Attrappen ersetzt.</summary>
+public sealed class DemoTechPorts
+{
+    public required Func<bool> CoreReady { get; init; }
+    public required Func<DemoPhase> Phase { get; init; }
+    public required Func<bool> IsArmed { get; init; }
+    public required Action Arm { get; init; }
+    public required Func<DemoGateResult> Gate { get; init; }
+    public required Func<decimal?> Ask { get; init; }
+    public required Func<decimal?> Bid { get; init; }
+    public required Func<decimal> Tick { get; init; }
+    public required Func<string> Day { get; init; }
+    public required Func<DateTimeOffset> Now { get; init; }
+    /// <summary>Controller.OnSignal(Signal, jetzt, Close-out, Gate, Bid, Ask).</summary>
+    public required Func<Br0Signal, DateTimeOffset, DateTimeOffset, DemoGateResult, decimal?, decimal?, IReadOnlyList<DemoCmd>> Signal { get; init; }
+    public required Action<IReadOnlyList<DemoCmd>> Exec { get; init; }
+    /// <summary>NUR entschärfen (keine neuen Einstiege). Storniert nichts – Schutzorders einer offenen Position bleiben.</summary>
+    public required Action<string> Disarm { get; init; }
+    public required Action<string, string> Log { get; init; }
+}
+
 /// <summary>
-/// Technischer Simulator-Test: merkt sich, dass ein Test läuft, und meldet GENAU EINMAL sein Ende (flach oder gesperrt).
-/// Der Adapter entschärft dann immer – nach einem Test bleibt keine Handelsfreigabe für B/R0 stehen, auch wenn vorher scharf war.
+/// Technischer Simulator-Test (Kette Signal → Order → Fill → Stop/Ziel → Ausstieg), Art „TECH-TEST“, zählt nie zu B/R0.
+/// Sicherheitsregel: Nach JEDEM beendeten oder abgelehnten Test ist die Strategie entschärft – auch wenn sie vorher scharf war.
+/// <list type="bullet">
+/// <item><see cref="Run"/>: jeder Abbruch (Kern nicht bereit, Position offen, Scharfschalten abgelehnt, Gate gesperrt, kein Kurs, Ablehnung,
+/// Ausnahme) entschärft zentral im finally.</item>
+/// <item><see cref="EndNow"/>: läuft der Test, meldet es GENAU EINMAL sein Ende – flach, gesperrt oder nach <see cref="MaxDuration"/> (Zeitgrenze).</item>
+/// </list>
+/// Entschärfen storniert nie Orders: eine offene Test-Position behält Stop und Ziel; Close-out und Schutz übernimmt weiter der Order-Controller.
 /// </summary>
 public sealed class DemoTechGuard
 {
+    public const string Kind = "TECH-TEST";
+    public static readonly TimeSpan CloseOutAfter = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan MaxDuration = TimeSpan.FromMinutes(15);   // Close-out 10 min + Reserve für Storno/Glattstellung
+    public const int StopTicks = 40;
+
     public bool Running { get; private set; }
-    /// <summary>Nach dem Senden: läuft nur, wenn der Controller wirklich eine Order offen hat.</summary>
-    public bool Started(DemoPhase phaseAfterSend) => Running = phaseAfterSend != DemoPhase.Flat;
-    /// <summary>true genau einmal, sobald der Test beendet ist → jetzt entschärfen.</summary>
-    public bool EndNow(DemoPhase phase)
+    public DateTimeOffset? StartedAt { get; private set; }
+
+    public string Run(DemoTechPorts p)
     {
-        if (!Running || phase is not (DemoPhase.Flat or DemoPhase.Halted)) return false;
-        Running = false;
-        return true;
+        string why = "abgebrochen";
+        bool started = false;
+        try
+        {
+            if (Running) return why = "läuft bereits – erneute Auslösung abgelehnt";
+            if (!p.CoreReady()) return why = "Kern nicht bereit";
+            if (p.Phase() != DemoPhase.Flat) return why = "Position oder Order offen";
+            if (!p.IsArmed()) p.Arm();   // gleiche Konto-/Simulatorprüfung wie „scharf schalten“
+            if (!p.IsArmed()) return why = "Scharfschalten für den Test abgelehnt (siehe arm-refused)";
+            var g = p.Gate();
+            if (!g.OrdersAllowed) return why = "Order-Gate gesperrt: " + string.Join("; ", g.Blockers);
+            decimal? ask = p.Ask(), bid = p.Bid();
+            if (ask is not > 0) return why = "kein Briefkurs (Ask) vom Simulator";
+            var now = p.Now();
+            decimal tick = p.Tick();
+            var s = new Br0Signal("TECH-" + now.UtcDateTime.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture), Kind, "Technischer Test", p.Day(), true, now,
+                ask.Value, Br0Core.RoundToTick(ask.Value - StopTicks * tick, tick), "Technischer Simulator-Test auf Nutzeraktion – kein B/R0-Signal, zählt nicht");
+            p.Log("tech-test", $"Technischer Test gestartet: {s.Id} (wird im Dashboard getrennt geführt, nie in der Statistik)");
+            p.Exec(p.Signal(s, now, now + CloseOutAfter, g, bid, ask));
+            started = p.Phase() != DemoPhase.Flat;
+            if (started) { Running = true; StartedAt = now; return why = "läuft"; }
+            return why = "Test-Einstieg abgelehnt";
+        }
+        catch (Exception ex) { why = "Ausnahme: " + ex.Message; return why; }
+        finally
+        {
+            if (!started)
+            {
+                if (why != "läuft bereits – erneute Auslösung abgelehnt") { Running = false; StartedAt = null; }
+                p.Log("tech-test-refused", why);
+                p.Disarm("Technischer Test nicht gestartet: " + why);
+            }
+        }
     }
-    public void Reset() => Running = false;
+
+    /// <summary>Grund, wenn der laufende Test JETZT endet (genau einmal), sonst null.</summary>
+    public string? EndNow(DemoPhase phase, DateTimeOffset now)
+    {
+        if (!Running) return null;
+        string? r = phase == DemoPhase.Flat ? "beendet" : phase == DemoPhase.Halted ? "beendet mit Sperre"
+            : StartedAt is { } t && now - t > MaxDuration ? $"Zeitgrenze {MaxDuration.TotalMinutes:0} min überschritten (Position/Schutz bleiben unverändert beim Order-Controller)" : null;
+        if (r is not null) { Running = false; StartedAt = null; }
+        return r;
+    }
+
+    public void Reset() { Running = false; StartedAt = null; }
 }

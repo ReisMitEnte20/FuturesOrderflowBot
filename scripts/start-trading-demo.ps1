@@ -108,24 +108,22 @@ try {
 $old = Join-Path $env:USERPROFILE 'FOB-Ticks'
 if ((Test-Path $old) -and ($old.TrimEnd('\') -ne $root.TrimEnd('\'))) { Info "Ältere Aufnahmen in $old bleiben unverändert dort (nichts wird verschoben oder gelöscht)." }
 
-# ---------------------------------------------------------------- 2b. Front-Kontrakt (gleiche Regel wie Strategie: config/instruments, Rolltermin = Verfall − rollDaysBeforeExpiry)
+# ---------------------------------------------------------------- 2b. Front-Kontrakt aus dem CME-Rollkalender (dieselbe Datei wie Adapter, Recorder, Dashboard)
 $front = $null
 try {
     $icfg = @('mnq.local.json', 'mnq.json', 'mnq.example.json') | ForEach-Object { Join-Path $repo "config\instruments\$_" } | Where-Object { Test-Path $_ } | Select-Object -First 1
-    $ij = Get-Content $icfg -Raw -Encoding UTF8 | ConvertFrom-Json
+    $sym = (Get-Content $icfg -Raw -Encoding UTF8 | ConvertFrom-Json).symbol
+    $cal = Get-Content (Join-Path $repo 'config\calendars\cme-equity-rolls.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     $et = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, 'Eastern Standard Time')
     $day = if ($et.Hour -ge 18) { $et.Date.AddDays(1) } else { $et.Date }      # CME-Handelstag beginnt 18:00 ET
     if ($day.DayOfWeek -eq 'Saturday') { $day = $day.AddDays(2) } elseif ($day.DayOfWeek -eq 'Sunday') { $day = $day.AddDays(1) }
-    $codes = 'FGHJKMNQUVXZ'
-    for ($i = 0; $i -lt 6 -and -not $front; $i++) {
-        $m = (Get-Date -Year $day.Year -Month $day.Month -Day 1).Date.AddMonths($i)
-        if ($m.Month % 3 -ne 0) { continue }
-        $exp = $m; while ($exp.DayOfWeek -ne 'Friday') { $exp = $exp.AddDays(1) }; $exp = $exp.AddDays(14)
-        $roll = $exp.AddDays(-[int]$ij.rollDaysBeforeExpiry)
-        if ($day -lt $roll) { $front = "$($ij.symbol)$($codes[$m.Month - 1])$($m.Year % 10)"; $frontRoll = $roll }
+    foreach ($r in $cal.rolls) {
+        $roll = [DateTime]::ParseExact($r.rollDate, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+        if ($day -lt $roll) { $front = $sym + $r.contract.Substring(0, 1) + $r.contract.Substring(2, 1); $frontRoll = $roll; break }
     }
-    Ok ("Handelstag {0:ddd dd.MM.yyyy}: Front-Kontrakt {1} (bleibt Front bis zu seinem Rolltermin {2:dd.MM.yyyy}). In ATAS GENAU diesen Monatskontrakt wählen, nicht den Endloskontrakt '{3}'." -f $day, $front, $frontRoll, $ij.symbol)
-} catch { Warn 'Front-Kontrakt nicht bestimmbar – in ATAS den aktuellen Monatskontrakt wählen (Kontrollzentrale prüft ihn).' }
+    if ($front) { Ok ("Handelstag {0:ddd dd.MM.yyyy}: Front-Kontrakt {1} laut CME-Rollkalender (Front bis zum Rolltermin {2:dd.MM.yyyy}). In ATAS GENAU diesen Monatskontrakt wählen, nicht den Endloskontrakt '{3}'." -f $day, $front, $frontRoll, $sym) }
+    else { Fail 'CME-Rollkalender (config\calendars\cme-equity-rolls.json) ist abgelaufen – Kalender ergänzen; bis dahin sperrt die Strategie.' }
+} catch { Warn 'CME-Rollkalender nicht lesbar – in ATAS den aktuellen Monatskontrakt wählen (die Strategie sperrt ohne Kalender).' }
 
 # ---------------------------------------------------------------- 3. Installierte ATAS-Bausteine
 $strat = Join-Path $env:APPDATA 'ATAS\Strategies'

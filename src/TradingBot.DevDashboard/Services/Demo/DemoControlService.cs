@@ -26,14 +26,21 @@ public sealed class DemoControlService
         var raw = _journal.RawStatus(now);
         var tdb = _ticks.Get(now);
         var trades = _journal.Trades(false);
-        return Build(view, raw?.Status, tdb, trades, now, TimeZoneInfo.Local);
+        var rolls = RollCalendar.TryLoad(RollsPath(_journal.RepoRoot), out _);
+        return Build(view, raw?.Status, tdb, trades, now, TimeZoneInfo.Local, rolls);
     }
+
+    /// <summary>Derselbe CME-Rollkalender wie Adapter, Recorder und Startskript.</summary>
+    public static string RollsPath(string repoRoot) => Path.Combine(repoRoot, "config", "calendars", "cme-equity-rolls.json");
 
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-    public static DemoControl Build(DemoNow v, JsonElement? st, TickDbService.TickDbView tdb, IReadOnlyList<DemoTradeRow> trades, DateTimeOffset now, TimeZoneInfo local)
+    public static DemoControl Build(DemoNow v, JsonElement? st, TickDbService.TickDbView tdb, IReadOnlyList<DemoTradeRow> trades, DateTimeOffset now, TimeZoneInfo local,
+        RollCalendar? rolls = null)
     {
+        var tradingDay = new CmeCalendar().TradingDay(now.UtcDateTime);
+        string? calFront = rolls?.Front(v.Chart?.ExpectedInstrument ?? "MNQ", tradingDay)?.Code;
         var c = new List<DemoCheck>();
         bool rep = v.AdapterReporting && st is not null;
         JsonElement S = st ?? default;
@@ -88,14 +95,19 @@ public sealed class DemoControlService
 
         // 6 MNQ-Kontrakt, 7 Scale + Tickgröße
         var ch = v.Chart;
-        if (ch is null) { c.Add(new("contract", "MNQ-Kontrakt", "bad", "unbekannt", rep ? "Chart-Status fehlt – Strategie neu hinzufügen." : addStrategy)); c.Add(new("scale", "Scale und Tickgröße", "bad", "unbekannt", "Chart: 1 Minute, Scale 1 (MNQ-Tick 0,25).")); }
+        if (ch is null) { c.Add(new("contract", "MNQ-Kontrakt", "bad", calFront is null ? "unbekannt" : $"erwartet {calFront} (CME-Rollkalender)", rep ? "Chart-Status fehlt – Strategie neu hinzufügen." : addStrategy + (calFront is null ? "" : $" Instrument: {calFront}."))); c.Add(new("scale", "Scale und Tickgröße", "bad", "unbekannt", "Chart: 1 Minute, Scale 1 (MNQ-Tick 0,25).")); }
         else
         {
             string inst = ch.Contract ?? v.Contract ?? ch.Instrument ?? "?";
-            string exp = ch.ExpectedContract ?? ch.ExpectedInstrument ?? "MNQ";
+            string exp = ch.ExpectedContract ?? calFront ?? ch.ExpectedInstrument ?? "MNQ";
             var cblock = ch.Blockers.FirstOrDefault(b => b.Contains("Monatskontrakt") || b.Contains("Front-Kontrakt") || b.Contains("Kontrakt gewechselt") || b.Contains("Quartalskontrakt") || b.Contains("Order-Kontrakt"));
             bool wrongRoot = ch.ExpectedInstrument is { } ei && !(v.Contract ?? ch.Instrument ?? "").StartsWith(ei, StringComparison.OrdinalIgnoreCase);
-            c.Add(cblock is null && !wrongRoot && ch.Contract is not null
+            if (calFront is not null && ch.ExpectedContract is not null && ch.ExpectedContract != calFront)
+                c.Add(new("contract", "MNQ-Kontrakt", "bad", $"Adapter erwartet {ch.ExpectedContract}, CME-Rollkalender im Repo sagt {calFront}",
+                    "Adapter mit dem aktuellen Rollkalender neu bauen und installieren (ATAS vorher schließen): research\\atas-demo-strategy\\build.ps1, dann install.ps1."));
+            else if (rolls is null)
+                c.Add(new("contract", "MNQ-Kontrakt", "bad", "CME-Rollkalender im Repo fehlt oder ist ungültig", "config/calendars/cme-equity-rolls.json wiederherstellen (git)."));
+            else c.Add(cblock is null && !wrongRoot && ch.Contract is not null
                 ? new("contract", "MNQ-Kontrakt", "ok", $"{inst} = Front-Kontrakt" + (ch.EngineContract is { } ec && ec != inst ? $" (Engine {ec})" : ""), null)
                 : new("contract", "MNQ-Kontrakt", "bad", cblock ?? $"{v.Contract ?? ch.Instrument ?? "?"} (erwartet {exp})",
                     $"Im Chart das Instrument {exp} (Monatskontrakt, nicht den Endloskontrakt „MNQ“) wählen; Strategie und Recorder bleiben auf dem Chart und rechnen neu."));
@@ -151,6 +163,7 @@ public sealed class DemoControlService
             string? traded = v.Chart?.Contract;
             string space = Str(rec.Value, "space", "level") ?? "Ok";
             c.Add(space == "Stopp" ? new("recorder", "Tick-Recorder aktiv", "bad", "pausiert – Laufwerk fast voll", "Platz auf dem Tick-Laufwerk schaffen oder anderes Laufwerk wählen (START-TRADING-DEMO.cmd). Vorhandene Aufnahmen bleiben unangetastet.")
+                : calFront is not null && Str(rec.Value, "frontContract") is { } rf && rf != calFront ? new("recorder", "Tick-Recorder aktiv", "warn", $"Recorder-Rollkalender sagt Front {rf}, Repo-Kalender {calFront}", "Recorder neu bauen und kopieren (ATAS vorher schließen): research\\atas-tick-recorder\\build.ps1.")
                 : recInst.EndsWith("_endlos", StringComparison.Ordinal) ? new("recorder", "Tick-Recorder aktiv", "warn", $"schreibt nach {recInst} – Endloskontrakt, Kontrakte gemischt", "Recorder auf den Chart mit dem Monatskontrakt legen (gleicher Chart wie die Strategie).")
                 : mode == "live" && traded is not null && !string.Equals(recInst, traded, StringComparison.OrdinalIgnoreCase) ? new("recorder", "Tick-Recorder aktiv", "warn", $"nimmt {recInst} auf, Strategie handelt {traded}", $"Recorder auf den {traded}-Chart legen; die {recInst}-Daten bleiben getrennt erhalten.")
                 : mode == "live" ? new("recorder", "Tick-Recorder aktiv", "ok", $"schreibt live {recInst} · Version {Str(rec.Value, "version")}" + Depth(rec.Value), null)

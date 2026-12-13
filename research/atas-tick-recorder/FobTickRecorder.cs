@@ -31,7 +31,7 @@ namespace FobTicks
     [DisplayName("FOB Tick-Recorder (nur lesend)")]
     public class FobTickRecorder : Indicator
     {
-        public const string RecorderVersion = "1.2.0";
+        public const string RecorderVersion = "1.3.0";
 
         [Display(Name = "Speicherordner (leer = gemeinsamer Ordner aus START-TRADING-DEMO / %APPDATA%\\FOB\\fob-local.json)")]
         public string Root { get; set; } = "";
@@ -59,6 +59,7 @@ namespace FobTicks
         private SpaceState _space = new(null, SpaceLevel.Unbekannt, "noch nicht geprüft");
         private long _droppedLive;
         private string _contractNote = "";
+        private string? _front, _rollsUntil, _rollsError;
         private DateTime? _pausedSinceUtc;
         private bool _started, _secondInstance, _merging;
         private bool? _replay;
@@ -85,7 +86,16 @@ namespace FobTicks
             var raw = InstrumentInfo?.Instrument ?? "unbekannt";
             var root3 = new string(raw.TakeWhile(char.IsLetter).ToArray());
             root3 = root3.Length > 1 && "FGHJKMNQUVXZ".Contains(char.ToUpperInvariant(root3[^1])) && raw.Length > root3.Length && char.IsDigit(raw[root3.Length]) ? root3[..^1] : root3;
-            if (FuturesContract.TryParse(raw, root3, _cal.TradingDay(DateTime.UtcNow), out var fc)) { _contract = fc.Code; _contractNote = "Monatskontrakt"; }
+            var rolls = LoadRolls();
+            _front = rolls?.Front(root3, _cal.TradingDay(DateTime.UtcNow))?.Code;
+            _rollsUntil = rolls?.ValidUntil.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            if (FuturesContract.TryParse(raw, root3, _cal.TradingDay(DateTime.UtcNow), out var fc))
+            {
+                _contract = fc.Code;
+                _contractNote = _front is null ? "Monatskontrakt (Front laut CME-Rollkalender nicht bestimmbar)"
+                    : fc.Code == _front ? "Monatskontrakt = Front laut CME-Rollkalender"
+                    : $"Monatskontrakt, aber NICHT Front laut CME-Rollkalender (Front: {_front}) – Daten bleiben getrennt im Ordner {fc.Code}";
+            }
             else { _contract = TickPaths.Safe(raw) + "_endlos"; _contractNote = $"KEIN Monatskontrakt („{raw}“) – eigener Ordner, Kontrakte über den Roll gemischt; für saubere Daten den Monatskontrakt-Chart verwenden"; }
             Directory.CreateDirectory(_root);
             CheckSpace();
@@ -113,6 +123,19 @@ namespace FobTicks
                 RequestNext();
             }
             _timer = new Timer(_ => OnTimer(), null, 5000, 5000);
+        }
+
+        /// <summary>Eingebetteter CME-Rollkalender (beim Build aus config/calendars/cme-equity-rolls.json).</summary>
+        private RollCalendar? LoadRolls()
+        {
+            try
+            {
+                using var s = typeof(FobTickRecorder).Assembly.GetManifestResourceStream("cme-equity-rolls.json");
+                if (s is null) { _rollsError = "Rollkalender nicht eingebettet"; return null; }
+                using var r = new StreamReader(s);
+                return RollCalendar.Parse(r.ReadToEnd(), "eingebettet");
+            }
+            catch (Exception ex) { _rollsError = "Rollkalender: " + ex.Message; return null; }
         }
 
         /// <summary>true = ATAS-Wiedergabe, false = echter Datenfeed, null = nicht feststellbar (wird wie Wiedergabe behandelt).</summary>
@@ -284,7 +307,7 @@ namespace FobTicks
             lock (_gate)
                 status = new
                 {
-                    recorder = "FOB Tick-Recorder", version = RecorderVersion, updatedUtc = DateTime.UtcNow, instrument = _contract, contractNote = _contractNote,
+                    recorder = "FOB Tick-Recorder", version = RecorderVersion, updatedUtc = DateTime.UtcNow, instrument = _contract, contractNote = _contractNote, frontContract = _front, rollCalendarUntil = _rollsUntil, rollCalendarError = _rollsError,
                     secondInstance = _secondInstance, root = _root, rootSource = _rootSource,
                     space = new { level = _space.Level.ToString(), freeBytes = _space.FreeBytes, text = _space.Text, pausedSinceUtc = _pausedSinceUtc, droppedLive = Interlocked.Read(ref _droppedLive) },
                     mode = _replay == false ? "live" : _replay == true ? "wiedergabe" : "unbekannt (wie Wiedergabe behandelt)",

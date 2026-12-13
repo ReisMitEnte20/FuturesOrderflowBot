@@ -36,7 +36,7 @@ Es liegen keine Marktdaten im Repo (`.gitignore`, `git ls-files` geprüft).
 - Ein Handelstag läuft von 18:00 ET am Vortag bis 17:00 ET.
 - Zeitzone America/New_York; Sommer- und Winterzeit über die Zeitzonen-Datenbank, nie als fester UTC-Versatz.
 - CME-Feiertage und verkürzte Tage (Halbtag 13:00 ET) laut CME-Kalender.
-- Kontraktroll: der Front-Monat wechselt 8 Kalendertage vor dem Verfall (Mar/Jun/Sep/Dec). Am Rolltag wird je Kontrakt getrennt gespeichert und nie zusammengeklebt.
+- Kontraktroll: der Front-Monat wechselt am CME-Rolltermin laut `config/calendars/cme-equity-rolls.json` (Montag vor dem dritten Freitag, Mar/Jun/Sep/Dec). Am Rolltag wird je Kontrakt getrennt gespeichert und nie zusammengeklebt.
 
 **Fortsetzbar und ohne Duplikate:**
 - Eine Datei pro Kontrakt und Handelstag: `<root>/MNQ<Monat><Jahr>/<yyyy-mm-dd>.jsonl.gz`.

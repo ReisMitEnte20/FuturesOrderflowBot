@@ -2,18 +2,33 @@
 
 > Stand: **2026-12-13** (oberster Abschnitt). Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
 
+## Korrektur nach externer Prüfung: CME-Rollkalender + Testtrade-Abbruchpfade (2026-12-13, nachts)
+
+- **CME-Rolltermin:** Die 8-Tage-Regel (Rolltermin Do 10.12.) war falsch. Laut CME-Tabelle ist der Rolltermin **Mo 14.12.2026**.
+  - Neu: `config/calendars/cme-equity-rolls.json` mit allen Quartalen 2026/2027 (Montag vor dem dritten Freitag, Feiertage geprüft). Das ist die einzige Quelle.
+  - Startskript, Adapter (`rolls.json` im FOB-Demo-lib), Recorder (eingebettete Ressource) und Dashboard lesen dieselbe Datei. `rollDaysBeforeExpiry` ist entfernt.
+  - Nach dem letzten Eintrag (Rolltermin Z27 am 13.12.2027) ist fail-closed: keine Signale, bis der Kalender ergänzt ist.
+  - Die Datei liegt nicht in `config/instruments`, weil der Instrument-Loader dort jede JSON als Profil liest.
+  - Geprüft: Dez 2026 laut Nutzerprüfung der CME-Tabelle. Die übrigen Zeilen sind berechnet und mit Sekundärquellen abgeglichen. Die CME-Seite selbst war automatisiert nicht lesbar (403). Die letzten Handelstage M26 (18.06.) und M27 (17.06., Juneteenth) sind nicht gegen die CME geprüft; für die Front-Bestimmung zählt nur der Rolltermin.
+- **Technischer Testtrade:** Alle Abbruchpfade liegen jetzt zentral in `DemoTechGuard.Run` (finally → entschärfen). Erfasst sind: kein Ask, Ausnahmen, Ablehnung durch den Controller, gesperrtes Gate, abgelehntes Scharfschalten, bereits laufender Test.
+  - Ein laufender Test endet bei Flat, Halted (Order-Ablehnung) oder nach 15 Minuten.
+  - Entschärfen storniert keine Schutzorders.
+  - Neue Regressionstests in `TechTestGuardTests`: echter Order-Controller, Stop und Ziel bleiben nach dem Timeout bestehen.
+- **Versionen:** Adapter 1.3.1, Recorder 1.3.0.
+- **Tests:** dotnet 1218/1218, öffentlicher Build 1213 (+4 übersprungen), npm 233/0, Vite-Build ok.
+
 ## Kontraktwechsel MNQZ6 → MNQH7 abgesichert, Testtrade entschärft sich (2026-12-13, spät)
 
 - **Befund vorher:** Die Chart-Prüfung ließ jedes Instrument zu, das mit „MNQ“ beginnt, also auch den Endloskontrakt. Laut ATAS-Cache wurde der Endloskontrakt zuletzt am 07./08.12. benutzt. Eine gespeicherte Bot-Position wurde nur nach Simulator zugeordnet, nicht nach Kontrakt. Der Recorder legte Ordner nach Instrumentname an.
 - **Jetzt (Adapter 1.3.0, Recorder 1.2.0):**
-  - `FuturesContract` (TickStore): Monatskontrakt, Verfall, Rolltermin aus `rollDaysBeforeExpiry` (config, CME-Regel 8), Front-Monat.
+  - `FuturesContract` (TickStore): Monatskontrakt, Verfall, Front-Monat. *(Die damalige Rollregel `rollDaysBeforeExpiry` ist ersetzt, siehe oben.)*
   - `ChartGate`: sperrt den Endloskontrakt, einen Nicht-Front-Kontrakt und Instrument ≠ Order-Kontrakt.
   - Engine an genau einen Kontrakt gebunden: kein Profil-Übertrag, bei Wechsel Sperre und Entschärfen.
   - `Restore` übernimmt keine Position eines anderen Kontrakts.
   - Recorder: Ordner je Monatskontrakt, Endloskontrakt nach `_endlos`.
   - Dashboard: Kontrakt-, Profil- und Recorder-Prüfung je Kontrakt. Trade-Zeile und Replay zeigen den Kontrakt.
   - Technischer Testtrade: schaltet sich für den Test selbst scharf. Danach ist die Strategie immer NICHT scharf (`DemoTechGuard`).
-- **Hinweis:** Nach CME-Regel (8 Tage vor Verfall 18.12.) war der Rolltermin Do 10.12.2026. Am 14.12. ist laut beiden Angaben MNQH7 Front.
+- **Hinweis (überholt):** Der hier genannte Rolltermin 10.12.2026 war falsch. Richtig ist Mo 14.12.2026, siehe oben.
 - **Tests:** dotnet 1205/1205 (+8).
 - **Nicht in ATAS bestätigt:** wie ATAS `Security.Code` und `InstrumentInfo.Instrument` für Monats- und Endloskontrakt tatsächlich meldet. Der Cache-Ordner `MNQZ6@CME` spricht für „MNQZ6“. Meldet ATAS etwas anderes, sperrt der Bot mit dem gemeldeten Namen in der Kontrollzentrale.
 

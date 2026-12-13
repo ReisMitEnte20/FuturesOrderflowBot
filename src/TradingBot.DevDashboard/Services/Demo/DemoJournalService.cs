@@ -45,6 +45,7 @@ public sealed class DemoJournalService
         _root = root ?? Environment.GetEnvironmentVariable("FOB_DEMO_JOURNAL") ?? DemoJournal.DefaultRoot;
     }
     public string Root => _root;
+    public string RepoRoot => _repo;
     /// <summary>Getrennter Ordner für HISTORISCHE Beispiele (nie mit Demo-Trades vermischt).</summary>
     public string HistoryRoot => Path.Combine(_root, "historisch");
     private string RootOf(bool history) => history ? HistoryRoot : _root;
