@@ -1,13 +1,14 @@
 import { Link, useLocation } from "react-router";
 import { cn } from "@/lib/utils";
 import { useTradingStore } from "@/stores/tradingStore";
-import { Activity, Bot, CandlestickChart, ChartColumn, FlaskConical, Settings, Workflow, Zap, type LucideIcon } from "lucide-react";
+import { Activity, Bot, CandlestickChart, ChartColumn, FlaskConical, FlaskRound, Settings, Workflow, Zap, type LucideIcon } from "lucide-react";
 
 // Hauptweg: Marktdaten (Live | Aufzeichnung). Backtesting separat. Paper-Desk und Rithmic-Kerzen bleiben erreichbar.
 const NAV: { to: string; icon: LucideIcon; label: string }[] = [
   { to: "/demo", icon: Bot, label: "Demo-Bot" },
   { to: "/", icon: CandlestickChart, label: "Marktdaten" },
   { to: "/backtesting", icon: FlaskConical, label: "Backtesting" },
+  { to: "/alpha", icon: FlaskRound, label: "Research Lab" },
   { to: "/signals", icon: Zap, label: "Signals" },
   { to: "/pipeline", icon: Workflow, label: "Pipeline" },
 ];

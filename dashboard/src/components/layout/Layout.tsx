@@ -14,6 +14,8 @@ export function Layout() {
     ? "backtest"
     : pathname.startsWith("/research")
     ? "research"
+    : pathname.startsWith("/alpha")
+    ? "alpha"
     : "default";
   const [chatPref, setChatPref] = useState<Record<string, boolean>>({});
   const chatOpen = chatPref[area] ?? area === "default";

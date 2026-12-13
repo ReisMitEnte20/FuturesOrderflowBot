@@ -67,6 +67,9 @@ builder.Services.AddSingleton(sp => new ResearchOrchestrator(
 // BACKTESTING (Ein-Knopf-Bericht + Vergleich gespeicherter Berichte) — nutzt Orchestrator/Quant-Bausteine, keine Orders.
 builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Quant.Report.BacktestingService(
     sp.GetRequiredService<QuantApiService>(), sp.GetRequiredService<ResearchOrchestrator>()));
+// PROJECT ALPHA – Research Lab (nur lesen): Forschungsordner (AlphaHome) + research/alpha + config/propfirms. Startet keine Prozesse.
+builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Alpha.AlphaLabService(
+    TradingBot.Alpha.AlphaHome.Resolve(), repoRoot ?? TradingBot.Alpha.AlphaHome.RepoRoot()));
 
 // JSON: Enums als Strings (z. B. ExitReason) für das React-Frontend.
 builder.Services.ConfigureHttpJsonOptions(o =>
@@ -75,7 +78,8 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 // CORS: das separate React-Dashboard (Vite) darf die API lokal aufrufen.
 const string ReactCors = "react-dashboard";
 builder.Services.AddCors(o => o.AddPolicy(ReactCors, p => p
-    .WithOrigins("http://127.0.0.1:5899", "http://localhost:5899", "http://127.0.0.1:4173", "http://localhost:4173")
+    // 5900 = zweite lokale Vite-Instanz (z. B. Prüfung eines Worktrees neben dem laufenden Dashboard auf 5899).
+    .WithOrigins("http://127.0.0.1:5899", "http://localhost:5899", "http://127.0.0.1:5900", "http://localhost:5900", "http://127.0.0.1:4173", "http://localhost:4173")
     .AllowAnyHeader().AllowAnyMethod()));
 
 // MARKTDATEN (nur lesend): ATAS → lokale Bridge (TCP 127.0.0.1) → AtasLiveFeed → /api/marketdata. Keine Orders, keine Broker-API.
@@ -1014,6 +1018,35 @@ bk.MapPost("/compare", async (CompareRequestDto body, TradingBot.DevDashboard.Se
     var res = await s.CompareAsync(body.RunIds ?? Array.Empty<string>(), ct);
     return res.Ok ? Results.Ok(res) : Results.BadRequest(res);
 });
+
+// PROJECT ALPHA – Research Lab: nur GET, nur lesen. Fehlender Forschungsordner → leere Antwort mit deutschem Hinweis (kein 500).
+var alpha = app.MapGroup("/api/alpha").RequireCors(ReactCors);
+static IResult AlphaSafe(Func<object> f)
+{
+    try { return Results.Ok(f()); }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or Microsoft.Data.Sqlite.SqliteException or InvalidOperationException)
+    { return Results.Json(new { error = $"Research Lab: Daten nicht lesbar ({ex.Message})." }, statusCode: StatusCodes.Status503ServiceUnavailable); }
+}
+alpha.MapGet("/overview", (TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(s.Overview));
+alpha.MapGet("/studies", (TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(s.Studies));
+alpha.MapGet("/studies/{id}", (string id, TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(() => s.Study(id)));
+alpha.MapGet("/control", (TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(s.Control));
+alpha.MapGet("/experiments", (string? study, string? family, string? direction, string? sessions, int? contracts, int? slip, string? lucid, int? minTrades,
+    string? q, string? sort, bool? desc, int? page, int? pageSize, TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) =>
+    AlphaSafe(() => s.Experiments(new(study, family, direction, sessions, contracts, slip, lucid, minTrades, q, sort, desc ?? true, page ?? 1, pageSize ?? 50))));
+alpha.MapGet("/experiments/{hash}", (string hash, TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) =>
+    s.Experiment(hash) is { } json ? Results.Text(json, "application/json; charset=utf-8")
+        : Results.NotFound(new { error = $"Versuch {hash} nicht gefunden oder ohne vollständiges Ergebnis (Trades) in der Registry." }));
+alpha.MapGet("/papers", (string? q, string? topic, string? status, string? category, bool? assessed, int? yearFrom, int? yearTo, string? sort, int? page, int? pageSize,
+    TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) =>
+    AlphaSafe(() => s.PaperSearch(new(q, topic, status, category, assessed, yearFrom, yearTo, sort, page ?? 1, pageSize ?? 50))));
+alpha.MapGet("/papers/assessment", (string id, TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(() => s.Assessment(id)));
+alpha.MapGet("/mechanisms", (TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(s.Mechanisms));
+alpha.MapGet("/strategies", (TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(s.Strategies));
+alpha.MapGet("/propfirms", (TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(s.PropFirms));
+alpha.MapGet("/spec-schema", (TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(s.SpecSchema));
+alpha.MapGet("/data-quality", (TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(s.DataQuality));
+alpha.MapGet("/forward", (TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(s.Forward));
 
 // Paper-Research-Einträge (Quelle, Hypothese, Regeln, dokumentierte Abweichungen).
 quant.MapGet("/papers", async (QuantApiService s, CancellationToken ct) => Results.Ok(await s.ListPapersAsync(ct)));
