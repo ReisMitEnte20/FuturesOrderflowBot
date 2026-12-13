@@ -119,3 +119,53 @@ public class Alpha2PairTests
         Assert.NotEqual(AlphaHash.Of(a, "d"), AlphaHash.Of(a with { ExcludeDays = new() { "2026-11-13" } }, "d"));
     }
 }
+
+/// <summary>CLAUDE-CASH-01: modellierte Eingänge, Stichtage, fehlende Zeit, Zahlung nach Datenende, nach Verlust.</summary>
+public class AlphaCashTests
+{
+    private static AlphaCash.Chain C(string start, string obs, string? fundedStart, IEnumerable<AlphaCash.Pay> pays, string? fundedLost = null, string? live = null) =>
+        new(start, true, obs, fundedStart is null ? null : "2026-07-31", 1, fundedStart, new(), pays.ToList(), null, fundedLost, live, "", "h", false, false, false, false, false, new());
+
+    private static AlphaCash.Pay P(int no, string req, decimal trader) =>
+        new(no, req, AlphaCash.AddBusinessDays(DateTime.Parse(req, System.Globalization.CultureInfo.InvariantCulture), 2).ToString("yyyy-MM-dd"), trader / 0.9m, trader, 10);
+
+    [Fact]
+    public void Receipt_IsTwoBusinessDays_OverWeekend()
+    {
+        Assert.Equal(new DateTime(2026, 8, 21), AlphaCash.AddBusinessDays(new DateTime(2026, 8, 19), 2));   // Mi → Fr
+        Assert.Equal(new DateTime(2026, 10, 20), AlphaCash.AddBusinessDays(new DateTime(2026, 10, 16), 2)); // Fr → Di
+    }
+
+    [Fact]
+    public void PayoutRequestedOnLastDataDay_ReceiptAfterDataEnd_IsNeverCountedAsKnownMoney()
+    {
+        // Datenende 24.11. (Di): Antrag 24.11. → Eingang 26.11., liegt hinter jeder bekannten Grenze
+        var c = C("2026-08-03", "2026-11-24", "2026-08-03", new[] { P(1, "2026-11-24", 500m) });
+        Assert.Equal("2026-11-26", c.Payouts[0].Receipt);
+        Assert.Null(AlphaCash.CumReceived(c, new DateTime(2026, 8, 3), 120));   // Stichtag 30.11. > Grenze → fehlend, nicht 0 und nicht 500
+        Assert.Equal(0m, AlphaCash.CumReceived(c, new DateTime(2026, 8, 3), 90)); // Stichtag 31.10. bekannt, noch nichts angekommen
+        Assert.DoesNotContain(AlphaCash.FullMonths(c, true), m => m.Month == "2026-11"); // November nicht voll beobachtet
+    }
+
+    [Fact]
+    public void Bins_CountReceiptsByReceiptDate_AndMissingBinsAreNull()
+    {
+        // Funded ab 01.07.: Antrag Mi 29.07. → Eingang Fr 31.07. (= Tag 31 → Abschnitt 2); Antrag Do 27.08. → Eingang Mo 31.08. (Tag 62 → Abschnitt 3)
+        var c = C("2026-06-01", "2026-09-15", "2026-07-01", new[] { P(1, "2026-07-29", 500m), P(2, "2026-08-27", 800m) });
+        var f = new DateTime(2026, 7, 1);
+        Assert.Equal(0m, AlphaCash.BinReceived(c, f, 1));     // Nullmonat zählt als 0
+        Assert.Equal(500m, AlphaCash.BinReceived(c, f, 2));
+        Assert.Null(AlphaCash.BinReceived(c, f, 3));          // endet 28.09. > Grenze 15.09. → fehlend, obwohl 800 schon angekommen sind
+        Assert.Equal(new[] { "2026-07", "2026-08" }, AlphaCash.FullMonths(c, true).Select(m => m.Month));
+        Assert.Equal(1300m, AlphaCash.FullMonths(c, true).Sum(m => m.Received));
+    }
+
+    [Fact]
+    public void AfterLoss_OnlyPayoutsRequestedBeforeLossCount_AndLaterTimeIsKnownZero()
+    {
+        var c = C("2026-06-01", "2026-09-15", "2026-07-01", new[] { P(1, "2026-08-19", 500m), P(2, "2026-08-27", 800m) }, fundedLost: "2026-08-20");
+        var f = new DateTime(2026, 7, 1);
+        Assert.Equal(500m, AlphaCash.CumReceived(c, f, 120));  // Verlust vor dem Stichtag → bekannt (nicht fehlend), nur der vorher beantragte Betrag
+        Assert.Equal(0m, AlphaCash.BinReceived(c, f, 3));      // nach Verlust: bekannte Null, auch hinter der Grenze
+    }
+}

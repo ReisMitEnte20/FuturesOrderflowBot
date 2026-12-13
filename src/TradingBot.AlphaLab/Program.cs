@@ -102,6 +102,12 @@ switch (cmd)
         var outDir = opts.GetValueOrDefault("--out") ?? Path.Combine(home, "export-staging", "ALPHA2_PAIR_CLAUDE");
         return Pair.Run(runner, home, outDir, jsonOut);
     }
+    case "cash":
+    {
+        // CLAUDE-CASH-01: Auszahlungskette, getrennte Nenner, Monatsbeträge – Ausgabe nur in den privaten Forschungsordner.
+        var outDir = opts.GetValueOrDefault("--out") ?? Path.Combine(home, "export-staging", "ALPHA2_PAIR_CLAUDE");
+        return Cash.Run(runner, home, outDir, jsonOut);
+    }
     case "status":
     {
         using var reg = new AlphaRegistry(AlphaHome.Db(home));

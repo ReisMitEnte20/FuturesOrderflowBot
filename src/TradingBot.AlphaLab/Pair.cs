@@ -109,8 +109,13 @@ public static class Pair
     }
 
     // ------------------------------------------------------------------ Konten (LucidFlex 50K, 3 MNQ, wie E60) mit Tagesdetail
-    public static List<PairAccount> Accounts(AlphaRunner run, Variant v, AlphaSpec spec1, string stress, out AlphaLucidResult check)
+    public sealed record StartDetail(string Start, string? PassDay, string? LostDay, string Until, List<LtTaken> Taken);
+
+    public static List<PairAccount> Accounts(AlphaRunner run, Variant v, AlphaSpec spec1, string stress, out AlphaLucidResult check) => Accounts(run, v, spec1, stress, out check, out _);
+
+    public static List<PairAccount> Accounts(AlphaRunner run, Variant v, AlphaSpec spec1, string stress, out AlphaLucidResult check, out List<StartDetail> details)
     {
+        details = new List<StartDetail>();
         var spec = spec1 with { Contracts = 3, Lucid = "Flex" };
         var cands = run.Candidates(spec).Cands.Select(c => c.Lt).ToList();
         var days = run.Data.Days; var gapDays = run.Data.GapDays; var gaps = gapDays.Select(D).ToList(); var lastD = D(days[^1]);
@@ -131,6 +136,7 @@ public static class Pair
             string? passDay = r.EvalStatus == LucidTraderEngine.Passed ? r.PassDay : null, lostDay = r.EvalStatus == LucidTraderEngine.Failed ? r.PassDay : null;
             var evSkips = r.Skips.Where(s => s.Phase == "Evaluation").ToList();
             var rows = (r.Days ?? new List<LtDay>()).Where(x => x.Phase == "Evaluation").ToList();
+            details.Add(new StartDetail(days[i], passDay, lostDay, days[Math.Max(i, end - 1)], r.Taken.Where(t => t.Phase == "Evaluation").ToList()));
             foreach (var h in Horizons)
             {
                 var cut = st.AddDays(h - 1);
@@ -244,6 +250,7 @@ public static class Pair
         var acc = new Dictionary<(string, int, string), List<PairAccount>>();
         var met = new Dictionary<(string, int, string), Metrics>();
         var consistency = new List<string>();
+        var startDetails = new Dictionary<string, List<StartDetail>>();
         foreach (var v in Variants) foreach (var slip in new[] { 1, 2 }) foreach (var (sk, drop) in Stresses)
         {
             var spec = Spec(run, v, slip, drop);
@@ -252,7 +259,8 @@ public static class Pair
             met[(v.Key, slip, sk)] = Measure(d.Taken, run.Instrument.PointValue);
             int engineTrades = run.Run(spec, keepTrades: false).Stats.Trades;
             if (engineTrades != d.Taken.Count) consistency.Add($"{v.Key}/{slip}/{sk}: Engine {engineTrades} vs. Entscheidungen {d.Taken.Count}");
-            acc[(v.Key, slip, sk)] = Accounts(run, v, spec, sk, out var chk);
+            acc[(v.Key, slip, sk)] = Accounts(run, v, spec, sk, out var chk, out var det);
+            if (sk == "base") startDetails[$"{v.Key}|{slip}"] = det;
             // Konsistenz: eigene Kontoschleife = AlphaLucid (Status je Start und Stichtag)
             foreach (var a in acc[(v.Key, slip, sk)])
             {
@@ -265,6 +273,10 @@ public static class Pair
         bool valid = refs.All(r => r.Ok) && consistency.Count == 0;
         Directory.CreateDirectory(outDir);
         Write(run, home, outDir, dec, acc, met, refs, consistency, valid, json);
+        // Laufordner (privat, für das Dashboard): Entscheidungen, Konten, Kontodetails je Start (Trades der Evaluation, 3 MNQ)
+        var runsDir = Path.Combine(AlphaHome.Runs(home), "ALPHA2-PAIR-01");
+        foreach (var f in new[] { "decisions.csv", "accounts.csv", "summary.csv", "report.md" }) File.Copy(Path.Combine(outDir, f), Path.Combine(runsDir, f), true);
+        File.WriteAllText(Path.Combine(runsDir, "starts.json"), JsonSerializer.Serialize(startDetails), new UTF8Encoding(false));
         foreach (var r in refs) Console.WriteLine($"[{(r.Ok ? "OK " : "ABW")}] {r.Name}: erwartet {r.Expected} · Alpha {r.Actual}");
         foreach (var c in consistency) Console.WriteLine($"[KONSISTENZ] {c}");
         Console.WriteLine(valid ? $"PAIR: Referenz exakt – Ergebnisse in {outDir}" : "PAIR: Referenz NICHT reproduziert – keine Rangliste.");
@@ -410,7 +422,19 @@ public static class Pair
         var result = new
         {
             manifest, refs, consistency, verdicts, identical = ident, onlySplit, onlyP0,
-            affectedDays = affected, metrics = met.Select(kv => new { variant = kv.Key.Item1, slip = kv.Key.Item2, stress = kv.Key.Item3, m = kv.Value }).ToList(),
+            affectedDays = affected,
+            counts = acc.Select(kv => new { variant = kv.Key.Item1, slip = kv.Key.Item2, stress = kv.Key.Item3,
+                h = Horizons.ToDictionary(h => h.ToString(Inv), h => new[] { true, false }.ToDictionary(f => f ? "fair60" : "all", f =>
+                {
+                    var l = kv.Value.Where(a => a.Horizon == h && (!f || a.Fair60)).ToList();
+                    return new { n = l.Count, passed = l.Count(a => a.Status == "passed"), lost = l.Count(a => a.Status == "lost"), blocked = l.Count(a => a.Status == "blocked"),
+                        open = l.Count(a => a.Status == "open"), missing = l.Count(a => a.Status == "missing") };
+                })) }).ToList(),
+            cases = Variants.SelectMany(v => new[] { 1, 2 }.SelectMany(sl => dec[(v.Key, sl, "base")].Rows.Where(r => r.Day == "2026-11-13" || r.Day == "2026-10-21" && r.Kind == "OIP-P")
+                .Select(r => new { variant = v.Key, slip = sl, r.SignalId, r.Day, r.Session, r.Kind, r.Side, r.Decision, r.Reason, r.BlockingId, decided = r.DecidedUtc,
+                    entryUtc = r.Trade is null ? null : U(r.Trade.Lt.EntryUtc), exitUtc = r.Trade is null ? null : U(r.Trade.Lt.ExitUtc), net1 = r.Trade?.Lt.Net1, exitReason = r.Trade?.Lt.ExitReason, lockText = r.Detail })))
+                .ToList(),
+            metrics = met.Select(kv => new { variant = kv.Key.Item1, slip = kv.Key.Item2, stress = kv.Key.Item3, m = kv.Value }).ToList(),
             compare = cmp.Select(kv => new { variant = kv.Key.Item1, slip = kv.Key.Item2, stress = kv.Key.Item3, c = kv.Value }).ToList(),
         };
         var runsDir = Path.Combine(AlphaHome.Runs(home), "ALPHA2-PAIR-01"); Directory.CreateDirectory(runsDir);
