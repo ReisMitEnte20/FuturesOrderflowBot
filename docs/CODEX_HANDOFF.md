@@ -74,6 +74,13 @@ Code: `src/TradingBot.Application/Strategies/Research/Br0Core.cs` (Signale, per 
 - Lucid-Regeln am 2026-12-13 offiziell geprüft (`docs/alpha/FUNDED_RESULTS.md`); offen: Basis der LucidPro-Scale-DLL.
 - Alle Details: `docs/alpha/EVALUATION_RESULTS.md`, `docs/alpha/PROJECT_ALPHA.md`.
 
+## 6b. PROJECT ALPHA II (Branch research/alpha2-pair)
+
+- Register `docs/alpha/ALPHA2_PAIR_REGISTER.md`, Ergebnis `docs/alpha/ALPHA2_RESULTS.md`, Literatur `docs/alpha/ALPHA2_LITERATURE.md`.
+- Austauschformat ALPHA2-PAIR-01: `decisions.csv` (eine Zeile je Ursprungssignal × Variante × Ticks, Gründe direction/busy/v1_day/v1_session/v1_side/close_out/gap/invalid_stop/other),
+  `accounts.csv` (Status passed/lost/blocked/open/missing am Stichtag), `summary.csv`. Team CLAUDE rechnet mit `AlphaLab pair` bzw. `cash`.
+- Für den Abgleich zuerst P0 Trade für Trade gegen `trades_br0_fee050_slip{1,2}.csv` prüfen; bei Abweichung die erste abweichende Entscheidung isolieren, keine Parameter anpassen.
+
 ## 7. Wie arbeiten
 
 1. `git status`, `git log --oneline -3`; Übergabe `docs/HANDOFF_CURRENT_STATE.md` (oberster Abschnitt) lesen.

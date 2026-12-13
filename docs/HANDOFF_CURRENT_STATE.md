@@ -2,6 +2,19 @@
 
 > Stand: **2026-12-13** (oberster Abschnitt). Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
 
+## PROJECT ALPHA II – Doppelprüfung P0–P5 + Auszahlungen (2026-12-13, nachmittags)
+
+- **Branch:** `research/alpha2-pair` im Worktree `A:\Projects\FOB-alpha`, Basis 0686e527. **Nicht gemergt, nicht gepusht** (Auftrag: kein Merge/Push auf main).
+- **Ergebnis:** keine Variante Beobachtungskandidat, B/R0 bleibt. P1 „nur Short“ ist unklar (1 Tick +2 Starts, 2 Ticks +10). Details `docs/alpha/ALPHA2_RESULTS.md`.
+- **Referenz exakt** (Trade für Trade, 1/2 Ticks, Konten 15/165 · 81/165 · 59/129). Neue Forschungsschalter `SupplementScope`/`ExcludeDays`; Standard unverändert.
+- **CLI:** `AlphaLab pair` und `AlphaLab cash` (`--home <Forschungsordner>`). Ausgabe nur privat (`export-staging/ALPHA2_PAIR_CLAUDE`, `runs/ALPHA2-PAIR-01`, `runs/CLAUDE-CASH-01`).
+- **Dashboard:** `/alpha?view=compare` (Vergleich & Auszahlungen, nur lesen, Drilldown bis Replay pausiert bei 1×); API `/api/alpha/pair*`.
+- **Export-Fix:** Manifest und Prüfsummen werden je Paket berechnet; neue Pakete `_r2` auf D:, alte unverändert; `--verify`.
+- **Paket:** `D:\ALPHA_RESEARCH_EXPORT\ALPHA2_PAIR_CLAUDE.zip` (privat, nie ins Repo). Partnerpaket fehlte, darum kein Abgleich.
+- **Tests:** dotnet 1243/1243, öffentlicher Build ok, npm 242/242, Vite-Build ok. Browser per Edge-Headless-Screenshots (1440 und 820 px), weil die Browser-Tools fehlten.
+- **Offen:** Abgleich mit dem Partnerpaket; Merge-Entscheidung des Nutzers; Pro-Scale-DLL-Basis; schmale Ansicht unter ca. 700 px (App-Seitenleiste).
+- **Nächster Schritt:** Partnerergebnis gegen `decisions.csv`/`accounts.csv` prüfen (erste abweichende Entscheidung isolieren), danach Merge-Freigabe einholen.
+
 ## PROJECT ALPHA – Forschungsplattform + Research Lab (2026-12-13, morgens)
 
 - **Was:** gemeinsame Engine `src/TradingBot.Alpha` (Signale aus Br0Core, Ausführung, Tagessteuerung, Kennzahlen, Lucid-Konten wie E60), CLI `src/TradingBot.AlphaLab`
