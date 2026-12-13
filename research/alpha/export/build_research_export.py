@@ -192,23 +192,86 @@ def privacy_scan(stage: Path) -> dict:
     return hits
 
 
-def checksums(stage: Path):
-    lines = []
-    for f in sorted(stage.rglob("*")):
-        if f.is_file() and f.name != "CHECKSUMS.sha256":
-            h = hashlib.sha256(f.read_bytes()).hexdigest()
-            lines.append(f"{h}  {f.relative_to(stage).as_posix()}")
-    (stage / "CHECKSUMS.sha256").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    return len(lines)
+RAW_FILES = ("data/bars_1m.parquet", "data/footprint_levels.parquet", "data/volume_profiles.parquet")
+META = ("manifest.json", "CHECKSUMS.sha256")
 
 
-def zip_dir(stage: Path, zpath: Path, include):
+def package_files(stage: Path, include) -> list:
+    """Files that actually go into one package (without the per-package manifest/checksums)."""
+    return [f for f in sorted(stage.rglob("*")) if f.is_file() and f.relative_to(stage).as_posix() not in META and include(f.relative_to(stage).as_posix())]
+
+
+def zip_package(stage: Path, zpath: Path, include, base_manifest: dict, variant: str) -> dict:
+    """Builds ONE package: manifest.json and CHECKSUMS.sha256 are computed from exactly the files written into this zip (bug fix 2026-12-13:
+    the SHAREABLE checksums used to list the three removed raw files)."""
+    files = package_files(stage, include)
+    lines = [f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.relative_to(stage).as_posix()}" for f in files]
+    man = dict(base_manifest)
+    man["package"] = variant
+    man["files"] = len(files) + 1          # + manifest.json (CHECKSUMS lists every file except itself)
+    man["excluded"] = [r for r in RAW_FILES if (stage / r).exists() and not include(r)]
+    man_bytes = json.dumps(man, indent=2).encode("utf-8")
+    lines.append(f"{hashlib.sha256(man_bytes).hexdigest()}  manifest.json")
+    lines.sort(key=lambda x: x.split("  ", 1)[1])
+    ck = ("\n".join(lines) + "\n").encode("utf-8")
+    if zpath.exists():
+        raise FileExistsError(f"{zpath} existiert bereits – alte Pakete werden nicht überschrieben")
     zpath.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(zpath, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as z:
-        for f in sorted(stage.rglob("*")):
-            rel = f.relative_to(stage).as_posix()
-            if f.is_file() and include(rel):
-                z.write(f, "ALPHA_RESEARCH_EXPORT/" + rel)
+        for f in files:
+            z.write(f, "ALPHA_RESEARCH_EXPORT/" + f.relative_to(stage).as_posix())
+        z.writestr("ALPHA_RESEARCH_EXPORT/manifest.json", man_bytes)
+        z.writestr("ALPHA_RESEARCH_EXPORT/CHECKSUMS.sha256", ck)
+    zpath.with_name(zpath.name + ".sha256").write_text(hashlib.sha256(zpath.read_bytes()).hexdigest() + "  " + zpath.name + "\n", encoding="utf-8", newline="\n")
+    return dict(files=len(files) + 2, excluded=man["excluded"])
+
+
+def verify_zip(zpath: Path) -> dict:
+    """Checks a package against its own CHECKSUMS.sha256: every listed file present with the right hash, no unlisted file, outer .sha256 matches."""
+    res = dict(zip=zpath.name, ok=True, listed=0, missing=[], mismatched=[], unlisted=[], outer=None)
+    with zipfile.ZipFile(zpath) as z:
+        names = {n for n in z.namelist() if not n.endswith("/")}
+        root = "ALPHA_RESEARCH_EXPORT/"
+        ck_name = root + "CHECKSUMS.sha256"
+        if ck_name not in names:
+            res.update(ok=False, missing=["CHECKSUMS.sha256"]); return res
+        listed = {}
+        for line in z.read(ck_name).decode("utf-8").splitlines():
+            if line.strip():
+                h, rel = line.split("  ", 1)
+                listed[rel] = h
+        res["listed"] = len(listed)
+        for rel, h in listed.items():
+            if root + rel not in names:
+                res["missing"].append(rel)
+            elif hashlib.sha256(z.read(root + rel)).hexdigest() != h:
+                res["mismatched"].append(rel)
+        res["unlisted"] = sorted(n[len(root):] for n in names if n != ck_name and n[len(root):] not in listed)
+    side = zpath.with_name(zpath.name + ".sha256")
+    if side.exists():
+        res["outer"] = side.read_text(encoding="utf-8").split()[0] == hashlib.sha256(zpath.read_bytes()).hexdigest()
+    res["ok"] = not res["missing"] and not res["mismatched"] and not res["unlisted"] and res["outer"] is not False
+    return res
+
+
+def free_name(out: Path, kind: str, day: str) -> Path:
+    """New file name; existing packages of the same day stay untouched (…_r2, _r3 …)."""
+    p = out / f"ALPHA_RESEARCH_EXPORT_{kind}_{day}.zip"
+    n = 2
+    while p.exists():
+        p = out / f"ALPHA_RESEARCH_EXPORT_{kind}_{day}_r{n}.zip"; n += 1
+    return p
+
+
+def broken_example(src_zip: Path, dst: Path) -> Path:
+    """Deliberately broken copy for the self-test: lists a file that is not in the package (the old SHAREABLE bug)."""
+    with zipfile.ZipFile(src_zip) as zi, zipfile.ZipFile(dst, "w", compression=zipfile.ZIP_DEFLATED) as zo:
+        for n in zi.namelist():
+            data = zi.read(n)
+            if n.endswith("CHECKSUMS.sha256"):
+                data += b"0" * 64 + b"  data/bars_1m.parquet\n"
+            zo.writestr(n, data)
+    return dst
 
 
 def main():
@@ -218,8 +281,15 @@ def main():
     ap.add_argument("--ref", default=str(home / "export-staging" / "reference"))
     ap.add_argument("--runs", default=str(home))
     ap.add_argument("--stage", default=str(home / "export-staging" / "ALPHA_RESEARCH_EXPORT"))
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out")
+    ap.add_argument("--verify", nargs="+", help="only verify existing package(s) against their own CHECKSUMS.sha256")
     a = ap.parse_args()
+    if a.verify:
+        res = [verify_zip(Path(z)) for z in a.verify]
+        print(json.dumps(res, indent=2))
+        return 0 if all(r["ok"] for r in res) else 1
+    if not a.out:
+        ap.error("--out is required unless --verify is given")
     stage = Path(a.stage)
     if stage.exists():
         shutil.rmtree(stage)
@@ -235,19 +305,20 @@ def main():
                                 "local use only until redistribution rights (CME / data vendor / ATAS terms) are confirmed. The SHAREABLE package excludes them.")
     (stage / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     priv = privacy_scan(stage)
-    n = checksums(stage)
     day = datetime.now().strftime("%Y%m%d")
     out = Path(a.out)
-    full = out / f"ALPHA_RESEARCH_EXPORT_FULL_{day}.zip"
-    share = out / f"ALPHA_RESEARCH_EXPORT_SHAREABLE_{day}.zip"
-    raw = ("data/bars_1m.parquet", "data/footprint_levels.parquet", "data/volume_profiles.parquet")
-    zip_dir(stage, full, lambda rel: True)
-    zip_dir(stage, share, lambda rel: rel not in raw)
-    for z in (full, share):
-        (z.with_suffix(".zip.sha256")).write_text(hashlib.sha256(z.read_bytes()).hexdigest() + "  " + z.name + "\n", encoding="utf-8", newline="\n")
-    print(json.dumps(dict(stage=str(stage), files=n, market=market, privacy=priv, full=str(full), full_mb=round(full.stat().st_size / 1e6, 1),
-                          shareable=str(share), shareable_mb=round(share.stat().st_size / 1e6, 1)), indent=2))
-    return 0 if priv["connector_values"] == 0 and priv["user_profile_name"] == 0 else 1
+    full = free_name(out, "FULL", day)
+    share = free_name(out, "SHAREABLE", day)
+    fi = zip_package(stage, full, lambda rel: True, manifest, "FULL (local use only)")
+    si = zip_package(stage, share, lambda rel: rel not in RAW_FILES, manifest, "SHAREABLE (no raw market data)")
+    checks = [verify_zip(full), verify_zip(share)]
+    bad = broken_example(share, Path(a.stage).parent / "BROKEN_EXAMPLE_SHAREABLE.zip")
+    bad_check = verify_zip(bad)
+    print(json.dumps(dict(stage=str(stage), market=market, privacy=priv, full=str(full), full_files=fi["files"], full_mb=round(full.stat().st_size / 1e6, 1),
+                          shareable=str(share), shareable_files=si["files"], shareable_excluded=si["excluded"], shareable_mb=round(share.stat().st_size / 1e6, 1),
+                          verify=checks, broken_example_detected=not bad_check["ok"], broken_example_missing=bad_check["missing"]), indent=2))
+    ok = priv["connector_values"] == 0 and priv["user_profile_name"] == 0 and all(c["ok"] for c in checks) and not bad_check["ok"]
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
