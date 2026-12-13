@@ -42,6 +42,7 @@ var tickReplay = string.IsNullOrWhiteSpace(tickReplayCollection)
 builder.Services.AddSingleton(tickReplay);
 // ATAS-Demo-Journal (nur lesen; der Adapter in ATAS schreibt). Keine Orders, keine Execution-Referenz.
 builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Demo.DemoJournalService(repoRoot ?? AppContext.BaseDirectory));
+builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Demo.TickDbService());
 // LONDON + NEW YORK (gemeinsamer Lauf, eine Strategie, ein Konto) – Plan und Lauf ueber die bestehende Tick-Engine; Laeufe
 // liegen lokal unter artifacts/sessions-runs (gitignored).
 builder.Services.AddSingleton(new SessionPlanService(tickReplay, repoRoot ?? AppContext.BaseDirectory));
@@ -299,6 +300,7 @@ tr.MapGet("/sessions/{jobId}/ticks", (string jobId, long offset, int count, Tick
 var demo = app.MapGroup("/api/demo").RequireCors(ReactCors);
 demo.MapGet("/now", (TradingBot.DevDashboard.Services.Demo.DemoJournalService s) => Results.Ok(s.Now(DateTimeOffset.UtcNow)));
 demo.MapGet("/trades", (bool? history, TradingBot.DevDashboard.Services.Demo.DemoJournalService s) => Results.Ok(s.Trades(history ?? false)));
+demo.MapGet("/ticks", (TradingBot.DevDashboard.Services.Demo.TickDbService s) => Results.Ok(s.Get(DateTimeOffset.UtcNow)));
 demo.MapGet("/replay", (string run, string sig, bool? history, TradingBot.DevDashboard.Services.Demo.DemoJournalService s) =>
 {
     try { return Results.Ok(s.Replay(run, sig, history ?? false)); }
@@ -832,7 +834,16 @@ ofv2.MapPost("/money/run", async (IServiceProvider sp, CancellationToken ct) =>
     try { var r = await svc.RunMoneyAsync(ct); return Results.Ok(new { r.RunId }); }
     catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or KeyNotFoundException) { return Results.BadRequest(new { error = ex.Message }); }
 });
-ofv2.MapGet("/money/runs", (IServiceProvider sp) => Results.Ok(Ofv2(sp)?.ListMoney() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.MoneyRunSummary>()));
+ofv2.MapPost("/cashflow/run", async (IServiceProvider sp, CancellationToken ct) =>
+{
+    // Funded-Cashflow A/B/C · Flex + Pro (docs/LUCID_CASHFLOW_REGISTER.md). Nur Simulation.
+    if (Ofv2(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Simulation nicht verfügbar." });
+    try { var r = await svc.RunCashflowAsync(ct); return Results.Ok(new { r.RunId, r.Seconds }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or KeyNotFoundException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+ofv2.MapGet("/cashflow/runs", (IServiceProvider sp) => Results.Ok(Ofv2(sp)?.ListCashflow() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.CashflowRunSummary>()));
+ofv2.MapGet("/cashflow/runs/{id}", (string id, IServiceProvider sp) => Ofv2(sp)?.GetCashflow(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
+ofv2.MapGet("/money/runs",(IServiceProvider sp) => Results.Ok(Ofv2(sp)?.ListMoney() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.MoneyRunSummary>()));
 ofv2.MapGet("/money/runs/{id}", (string id, IServiceProvider sp) => Ofv2(sp)?.GetMoney(id) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Lauf nicht gefunden." }));
 ofv2.MapGet("/money/runs/{id}/account", (string id, string key, string start, IServiceProvider sp) =>
     Ofv2(sp)?.MoneyAccount(id, key, start) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Konto nicht gefunden." }));
@@ -857,6 +868,12 @@ ofv2.MapPost("/e60/na/run",async (IServiceProvider sp, CancellationToken ct) =>
 {
     if (Ofv2(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Simulation nicht verfügbar." });
     try { var r = await svc.RunNaAsync(ct); return Results.Ok(new { r.RunId }); }
+    catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or KeyNotFoundException) { return Results.BadRequest(new { error = ex.Message }); }
+});
+ofv2.MapPost("/e60/amt/run",async (IServiceProvider sp, CancellationToken ct) =>
+{
+    if (Ofv2(sp) is not { } svc) return Results.BadRequest(new { error = "Sessionplan fehlt – Simulation nicht verfügbar." });
+    try { var r = await svc.RunAmtAsync(ct); return Results.Ok(new { r.RunId, r.Seconds }); }
     catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException or KeyNotFoundException) { return Results.BadRequest(new { error = ex.Message }); }
 });
 ofv2.MapGet("/e60/runs",(IServiceProvider sp) => Results.Ok(Ofv2(sp)?.ListE60() ?? Array.Empty<TradingBot.DevDashboard.Services.Research.E60RunSummary>()));

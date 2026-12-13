@@ -1,6 +1,34 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-09-27**. Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
+> Stand: **2026-12-13** (oberster Abschnitt). Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
+
+## Demo-Härtung, Funded-Cashflow, Tick-Recorder, neue Mechanismen, Dashboard (2026-12-13)
+
+- **ATAS-Demo-Adapter 1.1.0** (`docs/ATAS_DEMO_STRATEGY.md`, Abschnitt 2b):
+  - Kern und Orders nutzen die physische Tickgröße aus `config/instruments`, nie `InstrumentInfo.TickSize` (das ist der gruppierte Chart-Tick).
+  - Neue Sperren `ChartGate`: Instrument, Kontrakt-Tick, Tickwert, Chart-Scale ≠ 1, Zeitrahmen ≠ M1.
+  - Sperrdatei statt Mutex (zweite Instanz). Überfüllung wird per `:R`-Market korrigiert, danach gesperrt. Auto-Wiederaufnahme nach Neustart.
+  - Das Dashboard zeigt „Strategie / Chart“ und „Heute“.
+  - **Weiter ohne eine einzige Demo-Order bzw. -Fill.**
+- **Lucid Funded-Cashflow:**
+  - Varianten A/B/C, Flex (beide Auslegungen der 2. Auszahlung) und Pro.
+  - Doku: `docs/LUCID_CASHFLOW_REGISTER.md` und `docs/LUCID_CASHFLOW_RESULTS.md`. Lauf `cfl-20261212-235836` (lokal), Kontrolle 148/148.
+  - Ergebnis: Flex → C, Pro → A. Die Mehrheit bekommt in den ersten 30 Tagen 0 USD.
+- **Tick-Datenbank:**
+  - Kern `src/TradingBot.TickStore` (11 Tests) und ATAS-Indikator `research/atas-tick-recorder` („FOB Tick-Recorder (nur lesend)“).
+  - Live über `OnNewTrade`, Historie über `RequestForCumulativeTrades` (Einzelticks). Wiederaufnahme, Duplikate, Lücken, Abdeckung Asien/London/NY/Spät, Speicherübersicht.
+  - API `GET /api/demo/ticks`.
+  - **Gebaut, noch nie in ATAS gelaufen.** Freier Platz auf C: nur etwa 5 GB → Speicherordner im Indikator auf ein anderes Laufwerk setzen.
+- **Neue Mechanismen M1–M3:**
+  - Vorregistriert in `docs/AMT_IDEAS_REGISTER.md`, Ergebnisse in `docs/AMT_IDEAS_RESULTS.md`, Lauf `e60-20261213-001741` (lokal).
+  - Alle verworfen: M1 ohne Trade (Stops > 25 Punkte), M2 und M3 negativ. **B/R0 bleibt.**
+- **Dashboard `/demo`:**
+  - Kacheln Eval-Fortschritt (Vorwärtstest), Restpuffer bis Max Loss, Tick-Datenbank.
+  - Unter Ergebnisse die Ansicht „Funded-Auszahlungen A/B/C“ (Säulen Flex/Pro, Tabelle mit Restpuffer).
+- **Tests:** dotnet 1189/1189; öffentlich 1184 + 4 übersprungen; npm 232/232; Prod-Build grün.
+- **Nächster Schritt (Mo 14.12.):**
+  1. ATAS mit ATAS Sim starten, MNQ 1 Minute **Scale 1**, Strategie 1.1.0 laut Kurzfassung, „Chart passt“ prüfen, scharf schalten.
+  2. Parallel den Tick-Recorder auf einem eigenen MNQ-Chart starten und den Status `feed` (Historientiefe) ablesen.
 
 ## ATAS-Demo-Strategie B/R0 + Demo-Bot-Dashboard (2026-12-11)
 

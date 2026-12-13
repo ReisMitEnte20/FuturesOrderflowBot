@@ -1,7 +1,7 @@
 // ATAS-Demo-Bot: Statusfarben unterscheiden „Feed lebt, kein Signal“ von „Feed unterbrochen“; Replay zeigt nur Bekanntes; Auszahlungen: Null ≠ unbekannt.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nowTone, eventsAt, tickIndexAt, barsAt, protectionAt, modelProtectionAt, replayStart, payoutHeadline } from "../src/lib/demoApi.ts";
+import { nowTone, tickLine, cfRow, cfBest, eventsAt, tickIndexAt, barsAt, protectionAt, modelProtectionAt, replayStart, payoutHeadline } from "../src/lib/demoApi.ts";
 
 test("Feed lebt ohne Signal sieht anders aus als Feed unterbrochen", () => {
   const a = nowTone({ state: "wartet", feed: "lebt", adapterReporting: true });
@@ -59,4 +59,23 @@ test("Auszahlungen: wer Geld bekam, Summe, Null getrennt von unbekannt", () => {
   assert.deepEqual([e.known, e.unknown, e.withMoney, e.zero, e.total], [2, 1, 1, 1, 450]);
   const f = payoutHeadline(run, "k", "funded", 60);
   assert.deepEqual([f.known, f.unknown, f.withMoney, f.zero], [1, 1, 1, 0]);
+});
+
+test("Tick-Datenbank: leer, aktiv, wenig Platz", () => {
+  const empty = { overview: { root: "x", exists: false, totalBytes: 0, freeBytes: 50e9, days: 0, complete: 0, partial: 0, running: 0, ticks: 0, openParts: 0, openPartBytes: 0, contracts: [] }, recorder: null, recorderAgeSeconds: null };
+  assert.equal(tickLine(empty).tone, "off");
+  assert.equal(tickLine(empty).text, "noch keine Ticks aufgenommen");
+  const full = { ...empty, overview: { ...empty.overview, exists: true, days: 3, complete: 2, totalBytes: 120e6, ticks: 900000 }, recorderAgeSeconds: 5 };
+  assert.equal(tickLine(full).tone, "ok");
+  assert.match(tickLine(full).text, /3 Tag\(e\) · 2 vollständig · 120 MB/);
+  assert.equal(tickLine({ ...full, overview: { ...full.overview, freeBytes: 6e9 } }).tone, "warn");
+});
+
+test("Funded-Cashflow: Pro hat keine Flex-Auslegung, Gleichstand unter 50 USD nennt beide", () => {
+  const row = (plan, interp, variant, mean) => ({ plan, interp, variant, slip: 1, set: "jeder-tag", h: 60, known: 10, mean });
+  const run = { runId: "cfl", createdUtc: "", firstDay: "", lastDay: "", rows: [row("Flex", "gesamt", "A", 961), row("Flex", "gesamt", "C", 968), row("Flex", "gesamt", "B", 500), row("Pro", "-", "A", 641), row("Pro", "-", "C", 300)] };
+  assert.equal(cfRow(run, "Pro", "A", 1, "jeder-tag", 60, "zyklus")?.mean, 641);
+  assert.equal(cfRow(run, "Flex", "A", 1, "jeder-tag", 60, "zyklus"), undefined);
+  assert.deepEqual(cfBest(run, "Flex", 1, "jeder-tag", 60), { variants: ["A", "C"], mean: 968 });
+  assert.deepEqual(cfBest(run, "Pro", 1, "jeder-tag", 60), { variants: ["A"], mean: 641 });
 });

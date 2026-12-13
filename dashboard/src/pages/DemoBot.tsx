@@ -4,16 +4,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { cn } from "@/lib/utils";
 import {
-  demoApi, nowTone, eventsAt, tickIndexAt, barsAt, protectionAt, modelProtectionAt, replayStart, payoutHeadline,
-  FILL_DEMO, FILL_MODEL, LUCID_SIM, type DemoNow, type DemoTrade, type DemoReplay, type Tone,
+  demoApi, nowTone, chartLine, tickLine, cfRow, cfBest, CF_VARIANTS, eventsAt, tickIndexAt, barsAt, protectionAt, modelProtectionAt, replayStart, payoutHeadline,
+  FILL_DEMO, FILL_MODEL, LUCID_SIM, type DemoNow, type DemoTrade, type DemoReplay, type Tone, type TickDbView, type CfRun,
 } from "@/lib/demoApi";
-import { minuteIndex, candlesAt, fullCandles } from "@/lib/forwardApi";
+import { minuteIndex, candlesAt, fullCandles, forwardApi, type FwdView } from "@/lib/forwardApi";
 import { moneyApi, type MoneyRun, type Persp } from "@/lib/moneyApi";
 import { TickReplayChart, type ReplayMarker, type ReplaySlot } from "@/components/research/TickReplayChart";
 
 type Area = "jetzt" | "trades" | "ergebnisse";
 const AREAS: { key: Area; label: string }[] = [{ key: "jetzt", label: "Jetzt" }, { key: "trades", label: "Trades" }, { key: "ergebnisse", label: "Ergebnisse" }];
-const MONEY_RUN = "mny-20261211-015000", E60_RUN = "e60-20261211-011303";
+const MONEY_RUN = "mny-20261211-015000", E60_RUN = "e60-20261211-011303", CF_RUN = "cfl-20261212-235836";
 const usd = (x: number | null | undefined) => (x == null ? "–" : `${x < 0 ? "−" : ""}${Math.abs(x).toLocaleString("de-DE", { maximumFractionDigits: 2 })} USD`);
 const pts = (x: number | null | undefined) => (x == null ? "–" : x.toLocaleString("de-DE", { maximumFractionDigits: 2 }));
 const NY = new Intl.DateTimeFormat("de-DE", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -54,12 +54,18 @@ export function DemoBot() {
 function Now() {
   const [n, setN] = useState<DemoNow | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [ticks, setTicks] = useState<TickDbView | null>(null);
+  const [fwd, setFwd] = useState<FwdView | null>(null);
   useEffect(() => {
     let alive = true;
     const load = () => demoApi.now().then((x) => { if (alive) { setN(x); setErr(null); } }).catch((e) => alive && setErr(String(e?.message ?? e)));
-    load();
-    const id = setInterval(load, 5000);
-    return () => { alive = false; clearInterval(id); };
+    const slow = () => {
+      demoApi.ticks().then((x) => alive && setTicks(x)).catch(() => {});
+      forwardApi.view().then((x) => alive && setFwd(x)).catch(() => {});
+    };
+    load(); slow();
+    const id = setInterval(load, 5000), id2 = setInterval(slow, 30000);
+    return () => { alive = false; clearInterval(id); clearInterval(id2); };
   }, []);
   if (err) return <Box><p className="text-[#f0566a]">Backend nicht erreichbar: {err}</p></Box>;
   if (!n) return <Box><p className="text-[var(--fg-dim)]">Lade …</p></Box>;
@@ -71,14 +77,20 @@ function Now() {
         <div className="mt-1 text-2xl font-semibold text-[var(--fg)]">{n.headline}</div>
         <div className="mt-2 text-[15px] text-[var(--fg)]">{n.why}</div>
       </section>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         <Fact label="Konto" value={n.account ?? "kein Konto gemeldet"} sub="gehashte Simulator-Kennung (keine Kontonummer)" />
         <Fact label="Modus" value={n.mode ?? "unbekannt"} sub={n.armed ? "scharf geschaltet" : "nicht scharf (Standard)"} />
         <Fact label="Datenfeed" value={n.feedText} sub={n.lastTradeMarketUtc ? `letzter Trade ${DAYF.format(Date.parse(n.lastTradeMarketUtc))}` : undefined}
           cls={n.feed === "lebt" ? "text-[#22b8f0]" : n.feed === "ruhig" ? "text-[var(--fg)]" : "text-[#f0c35a]"} />
         <Fact label="Position" value={n.position ? `${n.position.side} ${n.position.qty} MNQ @ ${pts(n.position.avg)}` : "keine"}
           sub={n.position ? `Stop ${pts(n.position.stop)} · Ziel ${pts(n.position.target)}` : undefined} />
+        <Fact label="Strategie / Chart" value={chartLine(n.chart).text} testid="chart-check"
+          sub={n.chart ? `Chart-Tick ${n.chart.chartTick ?? "?"} · Kontrakt-Tick ${n.chart.physicalTick ?? "?"} · ${n.chart.chartType ?? "?"} ${n.chart.timeFrame ?? "?"}` : "Prüfung: MNQ, 1 Minute, Scale 1"}
+          cls={chartLine(n.chart).ok === false ? "text-[#f0566a]" : chartLine(n.chart).ok ? "text-[var(--fg)]" : "text-[var(--fg-dim)]"} />
+        <Fact label="Heute" testid="today" value={n.today ? (n.today.closedTrades ? usd(n.today.netUsd) : "kein abgeschlossener Demo-Trade") : "–"}
+          sub={n.today ? `${n.today.signals} Signal(e) · ${n.today.sent} gesendet · ${n.today.blocked} gesperrt · ${n.today.closedTrades} abgeschlossen (nach Gebühren)` : undefined} />
       </div>
+      <AccountAndData ticks={ticks} fwd={fwd} />
       {n.blockers.length > 0 && (
         <Box title="Warum keine Orders gesendet würden">
           <ul className="list-disc space-y-1 pl-5 text-[14px] text-[var(--fg)]">{n.blockers.map((b) => <li key={b}>{b}</li>)}</ul>
@@ -245,9 +257,9 @@ function TradeReplay({ run, sig, history, onBack }: { run: string; sig: string; 
 }
 
 // ------------------------------------------------------------------ Ergebnisse
-type Pick = "demo" | "backtest" | "eval" | "funded";
+type Pick = "demo" | "backtest" | "eval" | "funded" | "cashflow";
 const PICKS: { key: Pick; label: string }[] = [
-  { key: "demo", label: "Demo seit Start" }, { key: "backtest", label: "Historischer Backtest" }, { key: "eval", label: "Eval" }, { key: "funded", label: "Bereits funded" },
+  { key: "demo", label: "Demo seit Start" }, { key: "backtest", label: "Historischer Backtest" }, { key: "eval", label: "Eval" }, { key: "funded", label: "Bereits funded" }, { key: "cashflow", label: "Funded-Auszahlungen A/B/C" },
 ];
 function Results({ q, go }: { q: URLSearchParams; go: (kv: Record<string, string | null>) => void }) {
   const pick = (q.get("r") as Pick) || "demo";
@@ -259,7 +271,7 @@ function Results({ q, go }: { q: URLSearchParams; go: (kv: Record<string, string
             className={cn("rounded-md px-3 py-1 text-[14px]", pick === p.key ? "bg-[var(--bg-2)] border border-[var(--line)] text-[var(--fg)]" : "text-[var(--fg-dim)]")}>{p.label}</button>
         ))}
       </div>
-      {pick === "demo" ? <DemoResults /> : <MoneyResults pick={pick} q={q} go={go} />}
+      {pick === "demo" ? <DemoResults /> : pick === "cashflow" ? <CashflowResults q={q} go={go} /> : <MoneyResults pick={pick} q={q} go={go} />}
     </div>
   );
 }
@@ -286,7 +298,7 @@ function DemoResults() {
   );
 }
 
-function MoneyResults({ pick, q, go }: { pick: Exclude<Pick, "demo">; q: URLSearchParams; go: (kv: Record<string, string | null>) => void }) {
+function MoneyResults({ pick, q, go }: { pick: Exclude<Pick, "demo" | "cashflow">; q: URLSearchParams; go: (kv: Record<string, string | null>) => void }) {
   const [run, setRun] = useState<MoneyRun | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { moneyApi.run(MONEY_RUN).then(setRun).catch((e) => setErr(String(e?.message ?? e))); }, []);
@@ -335,6 +347,117 @@ function MoneyResults({ pick, q, go }: { pick: Exclude<Pick, "demo">; q: URLSear
   );
 }
 
+// ------------------------------------------------------------------ Konto und Daten (Vorwärtstest, Restpuffer, Tick-Datenbank)
+function AccountAndData({ ticks, fwd }: { ticks: TickDbView | null; fwd: FwdView | null }) {
+  const tl = tickLine(ticks);
+  const a = fwd?.primary;
+  const started = !!fwd?.accountStart && !!a;
+  const evalText = !fwd ? "–" : !started ? "noch nicht gestartet" : a!.phase === "Evaluation" ? (a!.toPass != null ? `noch ${usd(a!.toPass)} bis zum Pass` : a!.status) : `${a!.phase} · ${a!.status}`;
+  return (
+    <div className="grid gap-3 md:grid-cols-3" data-testid="account-data">
+      <Fact label="Eval-Fortschritt (Vorwärtstest, simuliertes LucidFlex-Konto)" value={evalText} testid="eval-progress"
+        sub={fwd ? `${fwd.complete} vollständige Session(s) · ${fwd.missing} fehlend · ${fwd.tradeCount} Trade(s)${started ? ` · Netto ${usd(a!.netAfterCosts)}` : ""}` : "Backend fragt den Vorwärtstest ab"} />
+      <Fact label="Restpuffer bis Max Loss" value={started ? usd(a!.buffer) : "–"} testid="risk-buffer"
+        sub={started ? `Kontostand ${usd(a!.balance)}${a!.receivedTrader ? ` · ausgezahlt ${usd(a!.receivedTrader)}` : ""}` : "erst mit Kontostart"}
+        cls={started && a!.buffer < 500 ? "text-[#f0566a]" : undefined} />
+      <Fact label="Tick-Datenbank (Nasdaq, lokal)" value={tl.text} sub={tl.sub} testid="tick-db"
+        cls={tl.tone === "warn" ? "text-[#f0c35a]" : tl.tone === "ok" ? "text-[var(--fg)]" : "text-[var(--fg-dim)]"} />
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Funded-Auszahlungen A/B/C (Lauf cfl-…)
+const HS = [30, 60, 90, 120];
+function CashflowResults({ q, go }: { q: URLSearchParams; go: (kv: Record<string, string | null>) => void }) {
+  const [run, setRun] = useState<CfRun | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { demoApi.cashflow(CF_RUN).then(setRun).catch((e) => setErr(String(e?.message ?? e))); }, []);
+  if (err) return <Box><p className="text-[#f0566a]">{err}</p></Box>;
+  if (!run) return <Box><p className="text-[var(--fg-dim)]">Lade …</p></Box>;
+  const slip = Number(q.get("slip") ?? "1"), set = q.get("set") ?? "jeder-tag", interp = q.get("fi") ?? "gesamt", v = q.get("v") ?? "C";
+  const h = Number(q.get("h") ?? "120");
+  const flex = HS.map((x) => cfRow(run, "Flex", v, slip, set, x, interp)?.mean ?? 0), pro = HS.map((x) => cfRow(run, "Pro", v, slip, set, x)?.mean ?? 0);
+  const bf = cfBest(run, "Flex", slip, set, h, interp), bp = cfBest(run, "Pro", slip, set, h);
+  const Tog = ({ k, val, label }: { k: string; val: string; label: string }) => (
+    <button onClick={() => go({ [k]: val })} className={cn("rounded px-2 py-0.5", (q.get(k) ?? { slip: "1", set: "jeder-tag", fi: "gesamt", v: "C", h: "120" }[k]) === val ? "border border-[var(--line)] text-[var(--fg)]" : "text-[var(--fg-dim)]")}>{label}</button>
+  );
+  const rows = (["Flex", "Pro"] as const).flatMap((p) => ["A", "B", "C"].map((x) => ({ p, x, r: cfRow(run, p, x, slip, set, h, interp) })));
+  const u0 = (x: number | null | undefined) => (x == null ? "–" : `${Math.round(x).toLocaleString("de-DE")} USD`);
+  const buf = (m: number | null, n: number | null) => (m == null ? "–" : `${Math.round(m).toLocaleString("de-DE")} (min. ${Math.round(n ?? 0).toLocaleString("de-DE")})`);
+  return (
+    <div className="space-y-3" data-testid="cashflow">
+      <section className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
+        <div className="text-[13px] text-[var(--fg-dim)]">Meiste Auszahlung je funded Konto bis Tag {h} (Mittelwert bekannter Konten, {slip} Tick Slippage)</div>
+        <div className="mt-1 text-2xl font-semibold text-[var(--fg)]">Flex: {bf ? `${bf.variants.join(" = ")} · ${usd(bf.mean)}` : "–"} · Pro: {bp ? `${bp.variants.join(" = ")} · ${usd(bp.mean)}` : "–"}</div>
+        <div className="mt-2 text-[12px] text-[var(--fg-dim)]">Modellierte Auszahlungen (heutige Lucid-Regeln auf historische Kurse, B/R0, 3 MNQ). Überlappende Startdaten sind keine unabhängigen Fälle. Unterschiede unter 50 USD gelten als gleich.</div>
+      </section>
+      <div className="flex flex-wrap items-center gap-1 text-[13px]">
+        <span className="text-[var(--fg-dim)]">Variante</span>{["A", "B", "C"].map((x) => <Tog key={x} k="v" val={x} label={CF_VARIANTS[x]} />)}
+        <span className="ml-3 text-[var(--fg-dim)]">Slippage</span><Tog k="slip" val="1" label="1 Tick" /><Tog k="slip" val="2" label="2 Ticks" />
+        <span className="ml-3 text-[var(--fg-dim)]">Flex-Regel 2. Auszahlung</span><Tog k="fi" val="gesamt" label="50 % des Gesamtgewinns" /><Tog k="fi" val="zyklus" label="50 % des Zyklusgewinns" />
+        <span className="ml-3 text-[var(--fg-dim)]">Starts</span><Tog k="set" val="jeder-tag" label="jeder Tag (231)" /><Tog k="set" val="geldlauf" label="Geldlauf (15)" />
+      </div>
+      <Box title={`Auszahlung je Konto bis Tag 30/60/90/120 – Variante ${v}`}>
+        <GroupBars groups={HS.map((x) => `Tag ${x}`)} series={[{ name: "LucidFlex", color: "#22b8f0", values: flex }, { name: "LucidPro", color: "#f0c35a", values: pro }]} />
+      </Box>
+      <div className="flex flex-wrap items-center gap-1 text-[13px]"><span className="text-[var(--fg-dim)]">Tabelle für Tag</span>{HS.map((x) => <Tog key={x} k="h" val={String(x)} label={String(x)} />)}</div>
+      <div className="overflow-x-auto rounded-lg border border-[var(--line)]">
+        <table className="w-full text-[13px]" data-testid="cashflow-table">
+          <thead className="bg-[var(--bg-2)] text-left text-[12px] text-[var(--fg-dim)]">
+            <tr><th className="px-3 py-2">Plan</th><th>Variante</th><th>je Konto (Mittel)</th><th>Konten bekannt</th><th>≥ 1 / 2 / 3 Auszahlungen</th><th>verloren nach 1. Auszahlung</th><th>noch aktiv</th><th>Restpuffer nach 1. Auszahlung (USD)</th><th>nach 2. (USD)</th></tr>
+          </thead>
+          <tbody>
+            {rows.map(({ p, x, r }) => (
+              <tr key={p + x} className="border-t border-[var(--line)] text-[var(--fg)]">
+                <td className="px-3 py-1.5">{p}</td><td title={CF_VARIANTS[x]}>{x}</td><td className="mono whitespace-nowrap">{r ? u0(r.mean) : "–"}</td><td>{r ? `${r.known} von ${r.starts}` : "–"}</td>
+                <td>{r ? `${r.req1} / ${r.req2} / ${r.req3}` : "–"}</td><td>{r?.lostAfterFirst ?? "–"}</td><td>{r?.alive ?? "–"}</td>
+                <td className="mono whitespace-nowrap">{r ? buf(r.buf1Med, r.buf1Min) : "–"}</td><td className="mono whitespace-nowrap pr-3">{r ? buf(r.buf2Med, r.buf2Min) : "–"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-[12px] text-[var(--fg-dim)]">Restpuffer = Abstand zur Max-Loss-Grenze direkt nach der Auszahlung (Median, in Klammern der kleinste Wert). Bericht: docs/LUCID_CASHFLOW_RESULTS.md · Lauf {run.runId}.</p>
+    </div>
+  );
+}
+
+/** Gruppierte Säulen (höchstens 2 Reihen, feste Farbe je Reihe, Legende, Wert über jeder Säule, Hover-Titel). */
+function GroupBars({ groups, series }: { groups: string[]; series: { name: string; color: string; values: number[] }[] }) {
+  const W = 720, H = 200, L = 8, R = 8, T = 18, B = 22;
+  const max = Math.max(1, ...series.flatMap((s) => s.values));
+  const gw = (W - L - R) / groups.length, bw = Math.min(56, (gw - 24) / series.length);
+  const y = (v: number) => T + (1 - v / max) * (H - T - B);
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={series.map((s) => s.name).join(" und ") + " je Horizont"}>
+        <line x1={L} x2={W - R} y1={H - B} y2={H - B} stroke="#6b8399" strokeWidth={1} />
+        {groups.map((g, gi) => {
+          const x0 = L + gi * gw + (gw - series.length * bw - (series.length - 1) * 2) / 2;
+          return (
+            <g key={g}>
+              {series.map((s, si) => {
+                const v = s.values[gi] ?? 0, x = x0 + si * (bw + 2), top = y(v), h = Math.max(0, H - B - top);
+                return (
+                  <g key={s.name}>
+                    <title>{`${s.name}, ${g}: ${usd(v)}`}</title>
+                    <path d={h > 4 ? `M${x},${H - B} V${top + 4} Q${x},${top} ${x + 4},${top} H${x + bw - 4} Q${x + bw},${top} ${x + bw},${top + 4} V${H - B} Z` : `M${x},${H - B} V${top} H${x + bw} V${H - B} Z`} fill={s.color} />
+                    <text x={x + bw / 2} y={top - 4} textAnchor="middle" fontSize={10} fill="#eefcf6">{Math.round(v).toLocaleString("de-DE")}</text>
+                  </g>
+                );
+              })}
+              <text x={L + gi * gw + gw / 2} y={H - 6} textAnchor="middle" fontSize={11} fill="#a9c3cf">{g}</text>
+            </g>
+          );
+        })}
+      </svg>
+      <div className="mt-1 flex gap-4 text-[12px] text-[var(--fg-dim)]">
+        {series.map((s) => <span key={s.name} className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: s.color }} />{s.name} (USD je Konto)</span>)}
+      </div>
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ kleine Bausteine
 function Box({ title, children }: { title?: string; children: React.ReactNode }) {
   return (
@@ -344,9 +467,9 @@ function Box({ title, children }: { title?: string; children: React.ReactNode })
     </section>
   );
 }
-function Fact({ label, value, sub, cls }: { label: string; value: string; sub?: string; cls?: string }) {
+function Fact({ label, value, sub, cls, testid }: { label: string; value: string; sub?: string; cls?: string; testid?: string }) {
   return (
-    <div className="rounded-lg border border-[var(--line)] bg-[var(--bg-2)] px-4 py-3">
+    <div className="rounded-lg border border-[var(--line)] bg-[var(--bg-2)] px-4 py-3" data-testid={testid}>
       <div className="text-[12px] text-[var(--fg-dim)]">{label}</div>
       <div className={cn("mt-0.5 text-[16px] font-semibold", cls ?? "text-[var(--fg)]")}>{value}</div>
       {sub && <div className="mt-0.5 text-[12px] text-[var(--fg-dim)]">{sub}</div>}

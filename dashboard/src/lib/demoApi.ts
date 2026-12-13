@@ -11,7 +11,19 @@ export interface DemoNow {
   state: string; headline: string; why: string; adapterReporting: boolean; statusAgeText: string | null; feed: string; feedText: string; armed: boolean | null;
   ordersAllowed: boolean | null; blockers: string[]; account: string | null; mode: string | null; contract: string | null; strategy: string | null; strategyVersion: string | null;
   adapterVersion: string | null; runId: string | null; position: DemoPosition | null; haltReason: string | null; journalRoot: string; install: DemoInstall;
-  lastTradeMarketUtc: string | null; updatedUtc: string | null;
+  lastTradeMarketUtc: string | null; updatedUtc: string | null; chart?: DemoChart | null; today?: DemoToday | null;
+}
+/** Chart-Prüfung des Adapters. scale = Chart-Tick / Kontrakt-Tick (MNQ 0,25 → 1, 1,00 → 4). Nur Scale 1 ist erlaubt. */
+export interface DemoChart {
+  ok: boolean; blockers: string[]; instrument: string | null; physicalTick: number | null; chartTick: number | null; scale: number | null;
+  chartType: string | null; timeFrame: string | null; expectedInstrument: string | null; expectedTick: number | null;
+}
+export interface DemoToday { day: string; signals: number; sent: number; blocked: number; closedTrades: number; netUsd: number }
+/** Kurzer Klartext für die Strategie-/Chart-Kachel. */
+export function chartLine(c: DemoChart | null | undefined): { text: string; ok: boolean | null } {
+  if (!c) return { text: "noch keine Chart-Prüfung gemeldet", ok: null };
+  if (c.ok) return { text: `${c.instrument ?? "?"} · 1 Minute · Scale 1 (Tick ${c.physicalTick ?? "?"})`, ok: true };
+  return { text: c.blockers[0] ?? "gesperrt", ok: false };
 }
 export interface DemoFill { kind: string; role: string; time: string; qty: number; price: number; fee: number | null; feeSource: string | null; tag: string | null }
 export interface DemoTrade {
@@ -33,6 +45,8 @@ async function j<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 export const demoApi = {
   now: (signal?: AbortSignal) => j<DemoNow>("/api/demo/now", signal),
+  ticks: (signal?: AbortSignal) => j<TickDbView>("/api/demo/ticks", signal),
+  cashflow: (id: string, signal?: AbortSignal) => j<CfRun>(`/api/backtest/ofv2/cashflow/runs/${encodeURIComponent(id)}`, signal),
   trades: (history = false, signal?: AbortSignal) => j<DemoTrade[]>(`/api/demo/trades?history=${history}`, signal),
   replay: (run: string, sig: string, history = false, signal?: AbortSignal) =>
     j<DemoReplay>(`/api/demo/replay?run=${encodeURIComponent(run)}&sig=${encodeURIComponent(sig)}&history=${history}`, signal),
@@ -42,8 +56,9 @@ export const demoApi = {
 
 export type Tone = "ok" | "wait" | "warn" | "stop" | "off";
 /** Ein Wort + Farbe für die große Statuszeile. „Feed lebt, kein Signal“ (wait) sieht anders aus als „Feed unterbrochen“ (warn). */
-export function nowTone(n: Pick<DemoNow, "state" | "feed" | "adapterReporting">): { tone: Tone; word: string } {
+export function nowTone(n: Pick<DemoNow, "state" | "feed" | "adapterReporting"> & { chart?: DemoChart | null }): { tone: Tone; word: string } {
   if (!n.adapterReporting) return { tone: "off", word: "AUS" };
+  if (n.chart && !n.chart.ok) return { tone: "stop", word: "CHART GESPERRT" };
   if (n.state === "gesperrt") return { tone: "stop", word: "GESPERRT" };
   if (n.state === "Position" || n.state === "Einstieg läuft" || n.state === "schließt") return { tone: "ok", word: "POSITION" };
   if (n.feed === "unterbrochen" || n.feed === "unbekannt") return { tone: "warn", word: "FEED UNTERBROCHEN" };
@@ -110,4 +125,53 @@ export function payoutHeadline(run: MoneyRun, key: string, persp: Persp, h: numb
     h, known: known.length, unknown: relevant.length - known.length, withMoney: got.length, zero: known.length - got.length, total, median,
     basis: `${run.days} Handelstage ${run.firstDay} bis ${run.lastDay}, Starts überlappen (ein Start je Handelstag), modellierte Zahlungen (${run.runId})`,
   };
+}
+
+// ------------------------------------------------------------------ Tick-Datenbank (Recorder, nur lesend)
+
+export interface TickDbOverview { root: string; exists: boolean; totalBytes: number; freeBytes: number | null; days: number; complete: number; partial: number; running: number;
+  ticks: number; openParts: number; openPartBytes: number; contracts: string[] }
+export interface TickDbView { overview: TickDbOverview; recorder: { version?: string; mode?: string; live?: { written: number; lastUtc: string | null }; lastError?: string | null } | null;
+  recorderAgeSeconds: number | null }
+
+const gb = (b: number) => `${(b / 1e9).toLocaleString("de-DE", { maximumFractionDigits: 1 })} GB`;
+const mb = (b: number) => (b >= 1e9 ? gb(b) : `${Math.round(b / 1e6).toLocaleString("de-DE")} MB`);
+
+/** Klartext für die Kachel „Tick-Datenbank“. tone: ok = Recorder schreibt (Status < 60 s), warn = wenig Platz oder Fehler, off = nichts aufgenommen. */
+export function tickLine(v: TickDbView | null | undefined): { text: string; sub: string; tone: "ok" | "warn" | "off" } {
+  if (!v) return { text: "–", sub: "Backend fragt den Speicher ab", tone: "off" };
+  const o = v.overview;
+  const free = o.freeBytes != null ? ` · frei ${gb(o.freeBytes)}` : "";
+  const low = o.freeBytes != null && o.freeBytes < 10e9;
+  const live = v.recorderAgeSeconds != null && v.recorderAgeSeconds < 60;
+  if (!o.exists || o.days === 0)
+    return { text: live ? "Recorder läuft, noch kein Tag gespeichert" : "noch keine Ticks aufgenommen", sub: `Recorder ${live ? "aktiv" : "aus"}${free}`, tone: low ? "warn" : live ? "ok" : "off" };
+  const err = v.recorder?.lastError;
+  return {
+    text: `${o.days} Tag(e) · ${o.complete} vollständig · ${mb(o.totalBytes)}`,
+    sub: `${o.ticks.toLocaleString("de-DE")} Ticks · ${o.openParts} offene Teile · Recorder ${live ? "aktiv" : "aus"}${free}${err ? ` · Fehler: ${err}` : ""}`,
+    tone: low || err ? "warn" : live ? "ok" : "off",
+  };
+}
+
+// ------------------------------------------------------------------ Funded-Cashflow (Lucid, Varianten A/B/C)
+
+export interface CfRow { plan: string; interp: string; variant: string; slip: number; set: string; h: number; starts: number; known: number; unknown: number; lost: number; alive: number;
+  noPay: number; req1: number; req2: number; req3: number; req4: number; lostAfterFirst: number; sum: number; median: number; p25: number; p75: number; mean: number;
+  buf1Med: number | null; buf1Min: number | null; buf2Med: number | null; buf2Min: number | null; buf3Med: number | null; buf3Min: number | null; meanAliveDays: number }
+export interface CfRun { runId: string; createdUtc: string; firstDay: string; lastDay: string; rows: CfRow[] }
+export const CF_VARIANTS: Record<string, string> = { A: "A · früh, maximal", B: "B · früh, kleiner Betrag", C: "C · erst Puffer, dann maximal" };
+
+/** Zeile eines Plans (Flex mit Auslegung „gesamt“/„zyklus“, Pro ohne Auslegung „-“). */
+export function cfRow(run: CfRun, plan: "Flex" | "Pro", variant: string, slip: number, set: string, h: number, flexInterp = "gesamt"): CfRow | undefined {
+  const interp = plan === "Pro" ? "-" : flexInterp;
+  return run.rows.find((r) => r.plan === plan && r.interp === interp && r.variant === variant && r.slip === slip && r.set === set && r.h === h);
+}
+
+/** Bester Plan je Produkt und Horizont nach Mittelwert je bekanntem Konto (Unterschied < 50 USD gilt als gleich → beide genannt). */
+export function cfBest(run: CfRun, plan: "Flex" | "Pro", slip: number, set: string, h: number, flexInterp = "gesamt"): { variants: string[]; mean: number } | null {
+  const rows = ["A", "B", "C"].map((v) => cfRow(run, plan, v, slip, set, h, flexInterp)).filter((r): r is CfRow => !!r && r.known > 0);
+  if (rows.length === 0) return null;
+  const top = Math.max(...rows.map((r) => r.mean));
+  return { variants: rows.filter((r) => top - r.mean < 50).map((r) => r.variant), mean: top };
 }
