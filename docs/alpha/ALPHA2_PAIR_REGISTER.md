@@ -51,4 +51,8 @@ oder weicht ein Trade (Signal-ID, Reihenfolge, Zeit, Preis, Grund, Stop, Ziel, K
 
 ## Korrekturen
 
-(keine)
+**v1.1 (2026-12-13, nach dem ersten Lauf – Klarstellung, keine Regeländerung zugunsten einer Variante):** Die Schwelle „Unterschied ≤ 3 Starts → unklar“
+war mehrdeutig (nur Primärvergleich 2 Ticks oder beide Kostenstufen). Es gilt die **strengere** Lesart: kleinster Vorsprung über 1 **und** 2 Ticks;
+zusätzlich „unklar“, wenn die neu bestandenen Starts an ≤ 3 verschiedenen Bestehenstagen hängen. Der Bericht weist die Lesart „nur 2 Ticks“
+daneben aus. Begründung: Der Vorteil wird laut v1 bei beiden Kostenstufen verlangt; die strengere Lesart kann ein Ergebnis nur abwerten.
+Alle 36 Läufe bleiben gezählt; keine Variante, Kennzahl oder Kontoannahme wurde geändert.

@@ -46,6 +46,10 @@ public sealed record AlphaSpec
     /// <summary>Positionsgröße in der Kontosimulation: null = R0 (Contracts fest, Original) · "R1" = RiskBudget USD Risiko je Trade (Stop + Kosten), ganzzahlig abgerundet,
     /// begrenzt durch Tages-/MLL-Puffer und Prop-Limit. Kein Martingale, kein Aufstocken.</summary>
     public string? Sizing { get; init; }
+    /// <summary>Nur B/R0, Forschung: Sperrbereich der Ergänzung nach V1. null = "day" (Referenz) · "session" · "side" · "none" (Tagesregel entfällt).</summary>
+    public string? SupplementScope { get; init; }
+    /// <summary>Stresstest: an diesen Tagen keine Einstiege (Kalendertage, Profile und Kontotage bleiben bestehen).</summary>
+    public List<string>? ExcludeDays { get; init; }
     public decimal? RiskBudget { get; init; }
     public decimal FeePerSide { get; init; } = 0.50m;
     public int SlipTicks { get; init; } = 1;
@@ -68,6 +72,8 @@ public sealed record AlphaSpec
             if (BreakEvenR is { } be) p.Add($"BE ab {be:0.##}R");
             if (TimeLimitBars is { } t) p.Add($"max. {t} min");
             if (MaxTradesPerDay is { } m) p.Add($"max. {m} Trades/Tag");
+            if (SupplementScope is { } sc) p.Add(sc switch { "none" => "ohne OIP-P-Tagesregel", "session" => "V1-Sperre nur gleiche Session", "side" => "V1-Sperre nur gleiche Richtung", _ => "V1-Sperre Tag" });
+            if (ExcludeDays is { Count: > 0 } ex) p.Add($"ohne {string.Join(", ", ex)}");
             p.Add(Sizing == "R1" ? $"R1 {RiskBudget:0} USD Risiko je Trade" : $"{Contracts} MNQ");
             if (Lucid is { } lu) p.Add(lu switch { "Pro" => "LucidPro 50K", "FlexNoDll" => "LucidFlex 50K ohne DLL", _ => "LucidFlex 50K (DLL 1.200)" });
             return string.Join(" · ", p);

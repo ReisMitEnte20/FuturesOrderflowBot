@@ -96,6 +96,12 @@ switch (cmd)
         Export.Run(runner, opts.GetValueOrDefault("--out") ?? Path.Combine(home, "export-staging", "reference"));
         return 0;
     }
+    case "pair":
+    {
+        // ALPHA2-PAIR-01: P0–P5 × 1/2 Ticks × base/drop_nov13/drop_three – Ausgabe nur in den privaten Forschungsordner (nie ins Repo).
+        var outDir = opts.GetValueOrDefault("--out") ?? Path.Combine(home, "export-staging", "ALPHA2_PAIR_CLAUDE");
+        return Pair.Run(runner, home, outDir, jsonOut);
+    }
     case "status":
     {
         using var reg = new AlphaRegistry(AlphaHome.Db(home));
