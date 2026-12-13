@@ -82,6 +82,23 @@ public sealed class DemoJournalService
         return new DemoInstall(true, dir, v, g, b, "installiert");
     }
 
+    /// <summary>Roher Adapter-Status (status.json) und sein Alter in Sekunden, oder null.</summary>
+    public (JsonElement Status, double AgeSeconds)? RawStatus(DateTimeOffset now)
+    {
+        string p = Path.Combine(_root, "status.json");
+        try
+        {
+            if (!File.Exists(p)) return null;
+            using var fs = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var d = JsonDocument.Parse(fs);
+            var st = d.RootElement.Clone();
+            double age = st.TryGetProperty("updatedUtc", out var u) && u.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(u.GetString(), Inv, DateTimeStyles.AssumeUniversal, out var t)
+                ? (now - t).TotalSeconds : double.MaxValue;
+            return (st, age);
+        }
+        catch (Exception ex) when (ex is IOException or JsonException) { return null; }
+    }
+
     // ---------------- Jetzt ----------------
     public DemoNow Now(DateTimeOffset now)
     {
@@ -219,8 +236,11 @@ public sealed class DemoJournalService
         if (mx is not null) rows.Add(new DemoFillRow(FillKinds.Model, "Ausstieg", mx.Mt ?? mx.T, mx.Qty ?? 0, mx.Px ?? 0, null, null, null));
         return new DemoTradeRow(run, sig, s.Kind ?? "", s.Session ?? "", s.Day ?? "", s.Side ?? "", s.Mt ?? s.T, s.Ref ?? 0, s.Stop ?? 0, decision, blockers, s.Text,
             de, dx, qty, exit?.Reason, exit?.T, dPts, dNet is null ? null : Math.Round(dNet.Value, 2), qty == 0 ? null : feeReported ? "ATAS-Simulator (gemeldet)" : costs.Src,
-            mf?.Px, mx?.Px, mx?.Reason, ms?.Reason, mPts, mNet is null ? null : Math.Round(mNet.Value, 2), hasTicks, hasBars, rows, tech);
+            mf?.Px, mx?.Px, mx?.Reason, ms?.Reason, mPts, mNet is null ? null : Math.Round(mNet.Value, 2), hasTicks, hasBars, rows, tech || IsTech(s.Kind, sig));
     }
+
+    /// <summary>Technischer Simulator-Test (Aktion im Adapter): nie B/R0, nie in Ergebnis/Statistik.</summary>
+    public static bool IsTech(string? kind, string? sig) => kind == "TECH-TEST" || (sig?.StartsWith("TECH-", StringComparison.Ordinal) ?? false);
 
     // ---------------- Replay ----------------
     public DemoReplay Replay(string run, string sig, bool history = false)

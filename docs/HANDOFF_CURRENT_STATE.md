@@ -2,6 +2,36 @@
 
 > Stand: **2026-12-13** (oberster Abschnitt). Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
 
+## Demo-Inbetriebnahme: Ein-Klick-Start, gemeinsamer Tick-Ordner, Kontrollzentrale (2026-12-13, abends)
+
+- **`START-TRADING-DEMO.cmd`** (Repo-Hauptordner) → `scripts/start-trading-demo.ps1`:
+  - startet Backend, Dashboard und ATAS nur, wenn sie noch nicht laufen (Port-Prüfung, Besitzer-Prüfung für :5899)
+  - legt den Tick-Ordner fest, prüft die Versionen, öffnet `/demo`
+  - **schaltet nie scharf**
+  - Probelauf: `-DryRun`
+- **Gemeinsamer Tick-Ordner** `TickRoot.Resolve` (TickStore). Recorder und `TickDbService` lösen ihn gleich auf: Einstellung → `FOB_TICKS` → `%APPDATA%\FOB\fob-local.json` → `%USERPROFILE%\FOB-Ticks`.
+  - Auf diesem PC: **`D:\FOB-Ticks`** (231 GB frei).
+  - Ein abweichender Recorder-Ordner wird rot angezeigt.
+- **Speicherschutz** `TickSpace`: unter 20 GB Warnung, unter 5 GB pausiert der Recorder (wieder ab 6 GB), die Lücke bleibt sichtbar. Nie löschen.
+- **Recorder 1.1.0:**
+  - Status enthält `rootSource` und `space`.
+  - „Historie nachladen“ steht standardmäßig auf 2: der letzte vollständige Tag + heute.
+- **Adapter 1.2.0:**
+  - Status enthält `account` (Gate-Prüfung), `session` (aktuelle/nächste Session, NY-Vortagsprofil aus `Br0LiveEngine.Facts`) und `tradesReceived`.
+  - Neue Aktion **„Technischer Testtrade“**:
+    - nur bei freiem Gate
+    - Art `TECH-TEST`, im Dashboard getrennt
+    - nie in Heute oder Statistik, B/R0-Tagesregel unberührt
+- **Kontrollzentrale** `GET /api/demo/control` (`DemoControlService`) oben auf `/demo`: 18 Punkte mit deutscher Handlungsanweisung und „Warum gerade kein Einstieg“.
+- **Tests:** dotnet 1197/1197 (+8); npm 233/233.
+- **Bestätigt in ATAS:** noch nichts (So 13.12., Markt zu, ATAS geschlossen). Programmiert und getestet ist es nur gegen Testdaten.
+- **Nächster Schritt (Mo 14.12.):**
+  1. `START-TRADING-DEMO.cmd` starten
+  2. Kontrollzentrale auf „Alles bereit“ bringen
+  3. Recorder: Feed-Tiefe (`maxDepthHours`) und Freitag komplett prüfen
+  4. bewusst scharf schalten, dann den technischen Testtrade fahren (Abnahme-Checkliste in `docs/ATAS_DEMO_STRATEGY.md`)
+  5. erst danach B/R0 laufen lassen
+
 ## Demo-Härtung, Funded-Cashflow, Tick-Recorder, neue Mechanismen, Dashboard (2026-12-13)
 
 - **ATAS-Demo-Adapter 1.1.0** (`docs/ATAS_DEMO_STRATEGY.md`, Abschnitt 2b):

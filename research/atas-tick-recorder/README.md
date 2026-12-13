@@ -2,7 +2,22 @@
 
 ATAS-Indikator, der eine lokale Nasdaq-Tickdatenbank aufbaut. Pro Trade werden gespeichert: Zeit (UTC), Preis, Menge und Aggressor.
 Der Indikator sendet keine Orders, greift auf kein Konto zu und macht keine Netzwerkaufrufe. Den ATAS-Cache liest er nicht.
-Die Daten landen in `%USERPROFILE%\FOB-Ticks` und gehören **nie** ins Repo.
+Die Daten gehören **nie** ins Repo.
+
+**Speicherordner (Version 1.1.0):** Recorder und Backend lösen ihn gleich auf (`TickRoot.Resolve`):
+1. Feld „Speicherordner“ im Indikator (leer lassen!),
+2. Umgebungsvariable `FOB_TICKS`,
+3. `%APPDATA%\FOB\fob-local.json` → `ticksRoot` (legt `START-TRADING-DEMO.cmd` an; auf diesem PC `D:\FOB-Ticks`),
+4. sonst `%USERPROFILE%\FOB-Ticks`.
+
+Schreibt der Recorder woanders hin, als das Dashboard liest, zeigt `/demo` das rot an.
+
+**Speicherschutz:**
+- Unter 20 GB frei: Warnung.
+- Unter 5 GB frei: Der Recorder pausiert. Er schreibt nichts, lädt nichts nach und führt nichts zusammen.
+- Pausierte Trades werden gezählt (`space.droppedLive`). Die fehlende Zeit erscheint beim Zusammenführen als Lücke.
+- Weiter geht es erst ab 6 GB frei.
+- Gelöscht wird nie etwas.
 
 | Weg | ATAS-API (öffentlich) | Was gespeichert wird |
 |---|---|---|
@@ -35,6 +50,12 @@ Danach in ATAS einen MNQ-Chart öffnen (beliebiger Zeitrahmen, live) → Indikat
 Pro Instrument schreibt nur eine Instanz. Eine zweite Instanz meldet `secondInstance: true` und schreibt nichts.
 
 ## Grenzen (ehrlich)
+- **Erster Lauf: mit einem vollständigen Handelstag beginnen.** Standard ist „Historie nachladen“ = 2 (letzter vollständiger Handelstag + heute; am Montag also Freitag + Montag). Danach in `/demo` bzw. `recorder-status.json` prüfen:
+  - `feed.<Modus>.maxDepthHours`: so viele Stunden liefert der Feed laut API. Geteilt durch 24 ergibt das die abrufbaren Tage.
+  - je Tag: Status, Ticks, Lücken, Abdeckung Asien/London/NY/Spät, Bytes (`/api/demo/ticks`)
+  - `hist.withoutTicks` > 0 bedeutet: Der Feed liefert keine Einzelprints.
+  - `Conflicts` > 0 bedeutet: Die Zeitstempel von Live und Historie sind unterschiedlich genau.
+  - Erst dann „Historie nachladen“ auf die gemessene Tiefe erhöhen. Kostenlos: Es wird nur der bestehende Feed abgefragt.
 - **Praktisch noch nicht bestätigt.** Der Indikator ist gegen ATAS 8.0.16 gebaut, lief aber noch nicht in ATAS: ATAS war geschlossen und der Markt war zu.
 - Offen bis zum ersten Lauf (alles steht im Status):
   - wie tief der Datenfeed Historie liefert

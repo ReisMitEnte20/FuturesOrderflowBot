@@ -5,7 +5,7 @@ import { Link, useSearchParams } from "react-router";
 import { cn } from "@/lib/utils";
 import {
   demoApi, nowTone, chartLine, tickLine, cfRow, cfBest, CF_VARIANTS, eventsAt, tickIndexAt, barsAt, protectionAt, modelProtectionAt, replayStart, payoutHeadline,
-  FILL_DEMO, FILL_MODEL, LUCID_SIM, type DemoNow, type DemoTrade, type DemoReplay, type Tone, type TickDbView, type CfRun,
+  checkSummary, CHECK_MARK, FILL_DEMO, FILL_MODEL, LUCID_SIM, type DemoControl, type CheckState, type DemoNow, type DemoTrade, type DemoReplay, type Tone, type TickDbView, type CfRun,
 } from "@/lib/demoApi";
 import { minuteIndex, candlesAt, fullCandles, forwardApi, type FwdView } from "@/lib/forwardApi";
 import { moneyApi, type MoneyRun, type Persp } from "@/lib/moneyApi";
@@ -56,9 +56,13 @@ function Now() {
   const [err, setErr] = useState<string | null>(null);
   const [ticks, setTicks] = useState<TickDbView | null>(null);
   const [fwd, setFwd] = useState<FwdView | null>(null);
+  const [ctl, setCtl] = useState<DemoControl | null>(null);
   useEffect(() => {
     let alive = true;
-    const load = () => demoApi.now().then((x) => { if (alive) { setN(x); setErr(null); } }).catch((e) => alive && setErr(String(e?.message ?? e)));
+    const load = () => {
+      demoApi.now().then((x) => { if (alive) { setN(x); setErr(null); } }).catch((e) => alive && setErr(String(e?.message ?? e)));
+      demoApi.control().then((x) => alive && setCtl(x)).catch(() => {});
+    };
     const slow = () => {
       demoApi.ticks().then((x) => alive && setTicks(x)).catch(() => {});
       forwardApi.view().then((x) => alive && setFwd(x)).catch(() => {});
@@ -72,6 +76,7 @@ function Now() {
   const t = nowTone(n);
   return (
     <div className="space-y-4">
+      {ctl && <ControlCenter c={ctl} />}
       <section className={cn("rounded-xl border-2 bg-[var(--panel)] p-5", TONE[t.tone])} data-testid="now-status">
         <div className="text-[13px] font-semibold tracking-wide">{t.word}</div>
         <div className="mt-1 text-2xl font-semibold text-[var(--fg)]">{n.headline}</div>
@@ -144,7 +149,7 @@ function Trades({ q, go }: { q: URLSearchParams; go: (kv: Record<string, string 
               {rows!.filter((r) => r.day === d).map((r) => (
                 <tr key={r.runId + r.signalId} className="border-t border-[var(--line)] text-[var(--fg)]" data-testid="trade-row">
                   <td className="py-1.5 mono">{NY.format(Date.parse(r.decidedAt))}</td>
-                  <td>{r.kind} {r.side} · {r.session}</td>
+                  <td>{r.technicalTest ? <span className="mr-1 rounded border border-[#f0c35a] px-1 text-[11px] text-[#f0c35a]" data-testid="tech-badge">TECHNISCHER TEST · zählt nicht</span> : null}{r.technicalTest ? "" : r.kind} {r.side} · {r.session}</td>
                   <td className="max-w-[260px]">{r.decision}{r.blockers[0] ? <div className="text-[11px] text-[var(--fg-dim)]">{r.blockers[0]}</div> : null}</td>
                   <td className="mono">{r.demoEntry != null ? `${pts(r.demoEntry)} → ${pts(r.demoExit)}` : "–"}</td>
                   <td className="mono">{r.modelEntry != null ? `${pts(r.modelEntry)} → ${pts(r.modelExit)}` : r.modelSkip ?? "–"}</td>
@@ -455,6 +460,39 @@ function GroupBars({ groups, series }: { groups: string[]; series: { name: strin
         {series.map((s) => <span key={s.name} className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: s.color }} />{s.name} (USD je Konto)</span>)}
       </div>
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ Kontrollzentrale
+const CHECK_CLS: Record<CheckState, string> = {
+  ok: "border-[#3cf0a0] text-[#3cf0a0]", warn: "border-[#f0c35a] text-[#f0c35a]", bad: "border-[#f0566a] text-[#f0566a]", info: "border-[var(--line)] text-[var(--fg-dim)]",
+};
+/** 18 Punkte, serverseitig geprüft. Jede Zeile: Zeichen + Wort (nie nur Farbe), Wert, bei Bedarf die konkrete Handlung. Keine Knöpfe – bedient wird in ATAS. */
+function ControlCenter({ c }: { c: DemoControl }) {
+  const s = checkSummary(c.checks);
+  const tone: Tone = c.overall === "ok" ? "ok" : c.overall === "warn" ? "warn" : "stop";
+  return (
+    <section className={cn("rounded-xl border-2 bg-[var(--panel)] p-5", TONE[tone])} data-testid="control-center">
+      <div className="flex flex-wrap items-baseline gap-3">
+        <div className="text-[13px] font-semibold tracking-wide">KONTROLLZENTRALE</div>
+        <div className="text-2xl font-semibold text-[var(--fg)]" data-testid="control-headline">{c.headline}</div>
+        <div className="ml-auto text-[12px] text-[var(--fg-dim)]">{s.ok} ok · {s.warn} prüfen · {s.bad} fehlt</div>
+      </div>
+      <div className="mt-2 text-[15px] text-[var(--fg)]" data-testid="no-entry">Warum gerade kein Einstieg: {c.noEntryReason}</div>
+      {s.first?.hint && <div className="mt-2 rounded-md border border-[var(--line)] bg-[var(--bg-2)] px-3 py-2 text-[14px] text-[var(--fg)]"><b>Nächster Schritt:</b> {s.first.hint}</div>}
+      <table className="mt-3 w-full text-[13px]">
+        <tbody>
+          {c.checks.map((x) => (
+            <tr key={x.key} className="border-t border-[var(--line)] align-top" data-testid={`check-${x.key}`} data-state={x.state}>
+              <td className="w-[92px] py-1.5"><span className={cn("inline-flex min-w-[84px] items-center gap-1 rounded border px-1.5 text-[11px] font-semibold", CHECK_CLS[x.state])}>{CHECK_MARK[x.state].sym} {CHECK_MARK[x.state].word}</span></td>
+              <td className="w-[230px] py-1.5 font-semibold text-[var(--fg)]">{x.label}</td>
+              <td className="py-1.5 text-[var(--fg)]">{x.value}{x.hint && x.state !== "ok" ? <div className="mt-0.5 text-[12px] text-[#f0c35a]">→ {x.hint}</div> : null}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="mt-2 text-[11px] text-[var(--fg-dim)]">Tick-Ordner: <span className="mono">{c.ticksRoot}</span> ({c.ticksRootSource}) · Scharfschalten, Stoppen und Glattstellen nur in ATAS.</div>
+    </section>
   );
 }
 

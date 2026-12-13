@@ -1,0 +1,183 @@
+﻿# FOB Demo-Start: Backend (:5034), Dashboard (:5899), ATAS, gemeinsamer Tick-Ordner, öffnet /demo.
+# Aufruf über START-TRADING-DEMO.cmd im Repo-Hauptordner (Doppelklick).
+#
+# SICHERHEIT: Dieses Skript schaltet die Strategie NIE scharf, ändert keine Strategie-Einstellungen, sendet keine Orders und
+# verbindet kein Konto. Gehandelt wird ausschließlich über ATAS im Simulator – scharf schalten nur von Hand in ATAS.
+# Es löscht und verschiebt keine Aufnahmen. Es startet nichts doppelt.
+param(
+    [switch]$NoAtas,       # ATAS nicht starten
+    [switch]$NoBrowser,    # Browser nicht öffnen
+    [switch]$DryRun,       # nur prüfen und anzeigen, nichts starten, nichts schreiben
+    [string]$AtasExe = 'C:\Program Files (x86)\ATAS Platform\OFT.Platform.exe'
+)
+$ErrorActionPreference = 'Stop'
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$api = 'http://127.0.0.1:5034'
+$ui = 'http://127.0.0.1:5899'
+$GB = 1GB
+
+function Say([string]$tag, [string]$text, [ConsoleColor]$color = 'Gray') { Write-Host ("[{0,-7}] " -f $tag) -NoNewline -ForegroundColor $color; Write-Host $text }
+function Ok([string]$t) { Say 'OK' $t Green }
+function Info([string]$t) { Say 'INFO' $t Cyan }
+function Warn([string]$t) { Say 'ACHTUNG' $t Yellow }
+function Fail([string]$t) { Say 'FEHLER' $t Red }
+
+function Test-Port([int]$port) {
+    try { return [bool](Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction Stop) }
+    catch {
+        $c = New-Object Net.Sockets.TcpClient
+        try { $c.Connect('127.0.0.1', $port); return $true } catch { return $false } finally { $c.Dispose() }
+    }
+}
+function Get-PortOwner([int]$port) {
+    try {
+        $c = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction Stop | Select-Object -First 1
+        $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$($c.OwningProcess)"
+        return "$($proc.ExecutablePath) $($proc.CommandLine)"
+    } catch { return '' }
+}
+function Get-Json([string]$url) { try { return Invoke-RestMethod -Uri $url -TimeoutSec 5 } catch { return $null } }
+function Wait-Url([string]$url, [int]$seconds) {
+    $end = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $end) {
+        try { Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 5 | Out-Null; return $true } catch { Start-Sleep -Seconds 2 }
+    }
+    return $false
+}
+
+Write-Host ''
+Write-Host '  FOB Demo-Bot · Start für den ATAS-Simulator' -ForegroundColor White
+Write-Host '  Die Strategie wird NICHT scharf geschaltet. Orders nur an ein ATAS-Simulator-Portfolio, nie an Prop- oder Echtgeldkonten.' -ForegroundColor White
+if ($DryRun) { Write-Host '  PROBELAUF: es wird nichts gestartet und nichts geschrieben.' -ForegroundColor Yellow }
+Write-Host ''
+
+# ---------------------------------------------------------------- 1. Quellstand
+try {
+    $head = (& git -C $repo rev-parse --short HEAD 2>$null)
+    $branch = (& git -C $repo rev-parse --abbrev-ref HEAD 2>$null)
+    $main = (& git -C $repo rev-parse --short origin/main 2>$null)
+    $dirty = (& git -C $repo status --porcelain --untracked-files=no 2>$null)
+    if ($head) {
+        if ($main -and $head -ne $main) { Warn "Quellstand $branch@$head weicht vom zuletzt geholten origin/main ($main) ab." } else { Ok "Quellstand $branch@$head" }
+        if ($dirty) { Warn 'Es gibt ungespeicherte Änderungen im Repo (Backend/Dashboard laufen mit diesem Stand).' }
+    }
+} catch { Info 'git nicht gefunden – Quellstand nicht geprüft.' }
+
+# ---------------------------------------------------------------- 2. Speicherort für Tickdaten (gemeinsam für Recorder + Backend)
+$cfgDir = Join-Path $env:APPDATA 'FOB'
+$cfgFile = Join-Path $cfgDir 'fob-local.json'
+$cfg = $null
+if (Test-Path $cfgFile) { try { $cfg = Get-Content $cfgFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch { Warn "fob-local.json ist ungültig – wird neu angelegt (alte Datei bleibt als .bak erhalten)."; if (-not $DryRun) { Copy-Item $cfgFile "$cfgFile.bak" -Force } } }
+$root = $null
+if ($env:FOB_TICKS) { $root = $env:FOB_TICKS; Info "Umgebungsvariable FOB_TICKS gesetzt – sie hat Vorrang: $root" }
+elseif ($cfg -and $cfg.ticksRoot -and (Test-Path (Split-Path -Qualifier $cfg.ticksRoot))) { $root = $cfg.ticksRoot; Ok "Tick-Ordner (bestehende Einstellung): $root" }
+else {
+    $sys = $env:SystemDrive
+    $cands = Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Where-Object {
+        $_.FileSystem -eq 'NTFS' -and $_.VolumeName -notmatch 'FACTORY|RECOVERY|IMAGE|SYSTEM' -and
+        -not ($_.DeviceID -eq $sys -and $_.FreeSpace -lt 50 * $GB)
+    } | Sort-Object FreeSpace -Descending
+    $best = $cands | Select-Object -First 1
+    if (-not $best -or $best.FreeSpace -lt 20 * $GB) {
+        Fail 'Kein internes NTFS-Laufwerk mit mindestens 20 GB frei gefunden. Bitte Platz schaffen oder FOB_TICKS setzen.'
+        $root = Join-Path $env:USERPROFILE 'FOB-Ticks'
+    } else {
+        $root = Join-Path ($best.DeviceID + '\') 'FOB-Ticks'
+        Ok ("Tick-Ordner gewählt: {0}  ({1:N1} GB frei auf {2})" -f $root, ($best.FreeSpace / $GB), $best.DeviceID)
+    }
+    if (-not $DryRun) {
+        New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
+        $obj = [ordered]@{}
+        if ($cfg) { foreach ($p in $cfg.PSObject.Properties) { $obj[$p.Name] = $p.Value } }
+        $obj['ticksRoot'] = $root
+        $obj['note'] = 'Gemeinsamer Tick-Ordner für FOB Tick-Recorder (ATAS) und Backend. Angelegt von START-TRADING-DEMO.cmd.'
+        $json = $obj | ConvertTo-Json
+        [IO.File]::WriteAllText($cfgFile, $json, (New-Object Text.UTF8Encoding($false)))
+        Ok "Einstellung gespeichert: $cfgFile"
+    }
+}
+if (-not $DryRun -and -not (Test-Path $root)) { New-Item -ItemType Directory -Force -Path $root | Out-Null }
+try {
+    $drv = New-Object IO.DriveInfo((Split-Path -Qualifier $root))
+    $free = $drv.AvailableFreeSpace / $GB
+    if ($free -lt 5) { Fail ("Nur {0:N1} GB frei auf {1} – der Recorder pausiert unter 5 GB. Platz schaffen!" -f $free, $drv.Name) }
+    elseif ($free -lt 20) { Warn ("Nur {0:N1} GB frei auf {1} – wird knapp (Warnung unter 20 GB)." -f $free, $drv.Name) }
+    else { Ok ("{0:N1} GB frei auf {1}" -f $free, $drv.Name) }
+} catch { Warn "Laufwerk von $root nicht lesbar." }
+$old = Join-Path $env:USERPROFILE 'FOB-Ticks'
+if ((Test-Path $old) -and ($old.TrimEnd('\') -ne $root.TrimEnd('\'))) { Info "Ältere Aufnahmen in $old bleiben unverändert dort (nichts wird verschoben oder gelöscht)." }
+
+# ---------------------------------------------------------------- 3. Installierte ATAS-Bausteine
+$strat = Join-Path $env:APPDATA 'ATAS\Strategies'
+$man = Join-Path $strat 'FOB-Demo-lib\install-manifest.json'
+$want = (Select-String -Path (Join-Path $repo 'research\atas-demo-strategy\FobBr0DemoStrategy.cs') -Pattern 'AdapterVersion = "([^"]+)"').Matches[0].Groups[1].Value
+if (Test-Path $man) {
+    $m = Get-Content $man -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($m.adapterVersion -eq $want) { Ok "Demo-Strategie installiert: $($m.adapterVersion)+$($m.git)" }
+    else { Warn "Demo-Strategie installiert: $($m.adapterVersion), Repo hat $want. Bei geschlossenem ATAS: powershell -ExecutionPolicy Bypass -File research\atas-demo-strategy\build.ps1, danach install.ps1" }
+} else { Warn 'Demo-Strategie ist nicht installiert: ATAS schließen, dann research\atas-demo-strategy\build.ps1 und install.ps1 ausführen.' }
+$recDll = Join-Path $env:APPDATA 'ATAS\Indicators\FobTickRecorder.dll'
+$recWant = (Select-String -Path (Join-Path $repo 'research\atas-tick-recorder\FobTickRecorder.cs') -Pattern 'RecorderVersion = "([^"]+)"').Matches[0].Groups[1].Value
+if (Test-Path $recDll) {
+    $rv = (Get-Item $recDll).VersionInfo.ProductVersion
+    if ($rv -like "$recWant*") { Ok "Tick-Recorder installiert: $rv" } else { Warn "Tick-Recorder installiert: $rv, Repo hat $recWant. Bei geschlossenem ATAS neu bauen (research\atas-tick-recorder\build.ps1) und kopieren." }
+} else { Warn 'Tick-Recorder ist nicht installiert (research\atas-tick-recorder\build.ps1, dann DLL nach %APPDATA%\ATAS\Indicators kopieren).' }
+
+# ---------------------------------------------------------------- 4. Backend
+if (Test-Port 5034) {
+    if (Get-Json "$api/api/demo/control") { Ok 'Backend läuft bereits (:5034) – nicht erneut gestartet.' }
+    elseif (Get-Json "$api/api/demo/now") { Warn 'Ein älteres Backend läuft auf :5034 (ohne Kontrollzentrale). Fenster „FOB Backend“ schließen und START-TRADING-DEMO erneut starten.' }
+    else { Warn 'Port 5034 ist belegt, antwortet aber nicht wie das FOB-Backend. Bitte das andere Programm beenden.' }
+} elseif ($DryRun) { Info 'würde Backend starten (:5034)' }
+else {
+    Info 'Starte Backend (eigenes Fenster, erster Start baut ~1 Minute) …'
+    $cmd = "Set-Location '$repo'; `$host.UI.RawUI.WindowTitle = 'FOB Backend :5034 (nicht schließen)'; dotnet run --project src\TradingBot.DevDashboard\TradingBot.DevDashboard.csproj --launch-profile http"
+    Start-Process powershell -ArgumentList '-NoExit', '-NoProfile', '-Command', $cmd -WorkingDirectory $repo | Out-Null
+}
+
+# ---------------------------------------------------------------- 5. Dashboard
+if (Test-Port 5899) {
+    $own = Get-PortOwner 5899
+    if ($own -and $own -notlike "*$repo*") { Warn "Port 5899 gehört zu einem anderen Ordner: $own – dort fehlt evtl. die Kontrollzentrale. Das andere Dashboard-Fenster schließen und erneut starten." }
+    else { Ok 'Dashboard läuft bereits (:5899) – nicht erneut gestartet.' }
+}
+elseif ($DryRun) { Info 'würde Dashboard starten (:5899)' }
+else {
+    $dash = Join-Path $repo 'dashboard'
+    $install = if (Test-Path (Join-Path $dash 'node_modules')) { '' } else { 'npm install; ' }
+    if ($install) { Info 'Dashboard: einmalig npm install …' }
+    Info 'Starte Dashboard (eigenes Fenster) …'
+    $cmd = "Set-Location '$dash'; `$host.UI.RawUI.WindowTitle = 'FOB Dashboard :5899 (nicht schließen)'; ${install}npm run dev"
+    Start-Process powershell -ArgumentList '-NoExit', '-NoProfile', '-Command', $cmd -WorkingDirectory $dash | Out-Null
+}
+
+# ---------------------------------------------------------------- 6. ATAS
+$atas = Get-Process -Name 'OFT.Platform' -ErrorAction SilentlyContinue
+if ($atas) { Ok 'ATAS läuft bereits – nicht erneut gestartet.' }
+elseif ($NoAtas) { Info 'ATAS-Start übersprungen (-NoAtas).' }
+elseif (-not (Test-Path $AtasExe)) { Fail "ATAS nicht gefunden: $AtasExe" }
+elseif ($DryRun) { Info 'würde ATAS starten' }
+else { Info 'Starte ATAS …'; Start-Process -FilePath $AtasExe -WorkingDirectory (Split-Path $AtasExe) | Out-Null }
+
+# ---------------------------------------------------------------- 7. Warten und /demo öffnen
+if (-not $DryRun) {
+    Info 'Warte auf Backend …'
+    if (Wait-Url "$api/api/demo/control" 240) { Ok 'Backend antwortet.' } else { Fail 'Backend antwortet nicht – Fenster „FOB Backend“ prüfen.' }
+    Info 'Warte auf Dashboard …'
+    if (Wait-Url "$ui/" 120) { Ok 'Dashboard antwortet.' } else { Fail 'Dashboard antwortet nicht – Fenster „FOB Dashboard“ prüfen.' }
+    if (-not $NoBrowser) { Start-Process "$ui/demo" | Out-Null; Ok "Geöffnet: $ui/demo" }
+}
+
+$c = Get-Json "$api/api/demo/control"
+Write-Host ''
+if ($c) {
+    $color = switch ($c.overall) { 'ok' { 'Green' } 'warn' { 'Yellow' } default { 'Red' } }
+    Write-Host "  Kontrollzentrale: $($c.headline)" -ForegroundColor $color
+    foreach ($x in ($c.checks | Where-Object { $_.state -eq 'bad' } | Select-Object -First 4)) { Write-Host "   ✕ $($x.label): $($x.hint)" -ForegroundColor Red }
+} else { Write-Host '  Kontrollzentrale noch nicht erreichbar.' -ForegroundColor Yellow }
+Write-Host ''
+Write-Host '  In ATAS: MNQ-Chart 1 Minute, Scale 1 · Strategie „FOB · NY-POC + Eröffnungs-Pullback · DEMO“ (Simulator-Portfolio, Kennung eintragen)' -ForegroundColor White
+Write-Host '  · Indikator „FOB Tick-Recorder (nur lesend)“ (Speicherordner leer lassen). Scharf schalten nur bewusst in ATAS.' -ForegroundColor White
+Write-Host "  Status: $ui/demo   ·   Trades: $ui/demo?a=trades" -ForegroundColor White
+Write-Host ''

@@ -49,7 +49,9 @@ namespace FOB.AtasDemo
     [Description("B/R0: NY-POC V1 + OIP-P, 3 MNQ, Market-Einstieg, Stop + Ziel 2R (OCO), Close-out. Orders nur an ATAS-Simulator + freigegebenes Sim-Portfolio. Standard: AUS.")]
     public class FobBr0DemoStrategy : ChartStrategy
     {
-        public const string AdapterVersion = "1.1.0";
+        public const string AdapterVersion = "1.2.0";
+        /// <summary>Kennung technischer Simulator-Tests: eigene Signal-Art, im Dashboard getrennt, nie in der B/R0-Statistik.</summary>
+        public const string TechKind = "TECH-TEST";
         private const string Cat = "FOB Demo";
         private const string ActCat = "Aktionen (Häkchen setzen = einmal ausführen)";
 
@@ -76,6 +78,9 @@ namespace FOB.AtasDemo
         [Display(Name = "Sperre nach Abgleich aufheben", GroupName = ActCat, Order = 130)]
         public bool ActClearHalt { get => false; set { if (value) Request(() => _ctl?.TryClearHalt(ReportedNet(), Now)); } }
 
+        [Display(Name = "Technischer Testtrade (nur ATAS-Simulator, Long 3 MNQ, Stop 10 Pkt, Ziel 2R, Close-out 10 min – zählt NICHT zu B/R0)", GroupName = ActCat, Order = 140)]
+        public bool ActTechTest { get => false; set { if (value) Request(TechTest); } }
+
         // ---------- Zustand ----------
         private readonly object _lk = new();
         private readonly DateTime _createdUtc = DateTime.UtcNow;
@@ -101,6 +106,8 @@ namespace FOB.AtasDemo
         private Timer? _timer;
         private bool _restored;
         private string _lastBlockText = "";
+        private long _tradesReceived;
+        private bool TechActive => _ctl is not null && _ctl.Phase != DemoPhase.Flat && (_ctl.CurrentSignalId?.StartsWith("TECH-", StringComparison.Ordinal) ?? false);
 
         private static DateTimeOffset Now => DateTimeOffset.UtcNow;
         private static DateTimeOffset Utc(DateTime t) => new(t.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(t, DateTimeKind.Utc) : t.ToUniversalTime());
@@ -214,7 +221,7 @@ namespace FOB.AtasDemo
             var candle = new Candle { Symbol = Security?.Code ?? "MNQ", OpenTime = open, CloseTime = open.AddMinutes(1), Open = c.Open, High = c.High, Low = c.Low, Close = c.Close, Volume = c.Volume };
             bool live = _lastTradeWall > DateTime.MinValue && (DateTime.UtcNow - candle.CloseTime.UtcDateTime).TotalSeconds <= 90;
             var w = _engine!.WindowOf(open);
-            if (w is not null) _journal!.WriteBar(open, c.Open, c.High, c.Low, c.Close, c.Volume, levels.Select(l => (l.Price, l.Bid, l.Ask)), live);
+            if (w is not null || TechActive) _journal!.WriteBar(open, c.Open, c.High, c.Low, c.Close, c.Volume, levels.Select(l => (l.Price, l.Bid, l.Ask)), live);
             var signals = _engine.OnClosedBar(candle, fp);
             if (w is not null) _shadow!.OnBars(_engine.BarsOf(w.Id), Now);
             foreach (var s in signals)
@@ -234,8 +241,8 @@ namespace FOB.AtasDemo
             {
                 var t = Utc(trade.Time);
                 if (Math.Abs((DateTime.UtcNow - t.UtcDateTime).TotalSeconds) > 120) return;   // Wiedergabe/verspätet: nicht als Echtzeit werten
-                _lastTradeWall = DateTime.UtcNow; _lastTradeMarket = t.UtcDateTime;
-                if (_engine?.WindowOf(t.AddMinutes(30)) is not null || _engine?.WindowOf(t) is not null)
+                _lastTradeWall = DateTime.UtcNow; _lastTradeMarket = t.UtcDateTime; _tradesReceived++;
+                if (_engine?.WindowOf(t.AddMinutes(30)) is not null || _engine?.WindowOf(t) is not null || TechActive)
                     _journal?.WriteTick(t, trade.Price, trade.Volume, trade.Direction == TradeDirection.Buy ? 'B' : trade.Direction == TradeDirection.Sell ? 'S' : '-');
             }
         }
@@ -452,6 +459,7 @@ namespace FOB.AtasDemo
                         reportedNet = n == int.MinValue ? (int?)null : n,
                         feed = new { lastTradeWallUtc = _lastTradeWall == DateTime.MinValue ? null : DemoJson.Iso(Utc(_lastTradeWall)), lastTradeMarketUtc = _lastTradeMarket == DateTime.MinValue ? null : DemoJson.Iso(Utc(_lastTradeMarket)), connected = Connector?.IsConnected ?? false },
                         lastBarCloseUtc = _engine.LastBarClose is { } lb ? DemoJson.Iso(lb) : null,
+                        tradesReceived = _tradesReceived, account = AccountStatus(), session = SessionStatus(now), techActive = TechActive,
                     });
                 }
                 catch (Exception ex) { try { Log("error", "Status: " + ex.Message); } catch { } }
@@ -469,6 +477,30 @@ namespace FOB.AtasDemo
             };
         }
 
+        /// <summary>Konto-Prüfung wie vor jeder Order (nur lesend): positiv als ATAS-Simulator erkannt + exakt freigegebenes Portfolio.</summary>
+        private object AccountStatus()
+        {
+            var f = Facts();
+            var b = DemoGate.AccountBlockers(f, ApprovedPortfolio?.Trim());
+            return new
+            {
+                ok = b.Count == 0, blockers = b, kind = f.AccountKind, isReal = f.IsRealAccount, replay = f.IsReplay, connected = f.Connected,
+                approvedSet = !string.IsNullOrWhiteSpace(ApprovedPortfolio), stopOrders = f.SupportsStopOrders, serverOco = f.SupportsServerOco,
+            };
+        }
+
+        private object? SessionStatus(DateTimeOffset now)
+        {
+            var e = _engine?.Facts(now);
+            if (e is null) return null;
+            return new
+            {
+                phase = e.Phase, current = e.Current, currentEndUtc = e.CurrentEndUtc is { } a ? DemoJson.Iso(a) : null, closeOutUtc = e.CloseOutUtc is { } c ? DemoJson.Iso(c) : null,
+                next = e.Next, nextStartUtc = e.NextStartUtc is { } n ? DemoJson.Iso(n) : null,
+                profile = new { ok = e.ProfileOk, lower = e.PocLower, upper = e.PocUpper, missing = e.ProfileMissing, day = e.ProfileDay, forSession = e.ProfileFor },
+            };
+        }
+
         /// <summary>Kern fehlt (Konfiguration): trotzdem Status mit Sperrgrund schreiben, damit das Dashboard ihn zeigt.</summary>
         private void WriteBlockedStatus(DateTimeOffset now)
         {
@@ -479,6 +511,7 @@ namespace FOB.AtasDemo
                 state = "gesperrt", phase = "Halted", armed = false, ordersAllowed = false, blockers = _chartBlockers, haltReason = _chartBlockers.FirstOrDefault(),
                 waiting = _chartBlockers.FirstOrDefault(), chart = ChartStatus(), orderInstance = false, atasStrategyState = State.ToString(),
                 feed = new { lastTradeWallUtc = _lastTradeWall == DateTime.MinValue ? null : DemoJson.Iso(Utc(_lastTradeWall)), connected = Connector?.IsConnected ?? false },
+                contract = Security?.Code, accountKind = Portfolio?.AccountKind?.ToString(), tradesReceived = _tradesReceived, account = AccountStatus(),
             });
         }
 
@@ -499,6 +532,34 @@ namespace FOB.AtasDemo
             if (!TryTakeLock(f.PortfolioId)) return;   // eine andere Instanz verwaltet bereits
             Log("auto-restore", "Neustart erkannt: eigene Position/Orders werden abgeglichen (ohne neue Einstiege)");
             Restore();
+        }
+
+        /// <summary>
+        /// Technischer Simulator-Test (Signal → Order → Fill → Stop+Ziel → Ausstieg → Journal → Replay). Nur auf ausdrückliche Nutzeraktion,
+        /// nur wenn das volle Order-Gate frei ist (ATAS-Simulator positiv erkannt, Portfolio freigegeben, scharf, Echtzeit, Chart ok, keine fremden Orders).
+        /// Läuft durch denselben Order-Controller wie B/R0, trägt aber die Art „TECH-TEST“ und eine eigene Signal-Id – das Dashboard zeigt ihn getrennt
+        /// und zählt ihn nie in Ergebnis oder Statistik. Shadow-Modell und B/R0-Engine sehen ihn nicht.
+        /// </summary>
+        private void TechTest()
+        {
+            EnsureCore();
+            if (_ctl is null || _engine is null) { Log("tech-test-refused", "Kern nicht bereit"); return; }
+            _chartBlockers = CheckChart();
+            var g = Gate();
+            if (!g.OrdersAllowed) { Log("tech-test-refused", "Order-Gate gesperrt: " + string.Join("; ", g.Blockers)); return; }
+            if (_ctl.Phase != DemoPhase.Flat) { Log("tech-test-refused", "Position oder Order offen"); return; }
+            decimal? ask = Security?.BestAskPrice > 0 ? Security.BestAskPrice : null, bid = Security?.BestBidPrice > 0 ? Security.BestBidPrice : null;
+            if (ask is null) { Log("tech-test-refused", "Kein Briefkurs (Ask) vom Simulator"); return; }
+            var now = Now;
+            decimal tick = _cfg!.Instrument.TickSize;
+            // Tag wie die B/R0-Signale (Session-Tag), damit die Tagesregel von B/R0 (OIP-P nur vor V1) nie zurückgesetzt wird.
+            DateOnly? wd = _engine.WindowOf(now)?.Day;
+            if (wd is null && _engine.Facts(now).NextStartUtc is { } ns) wd = _engine.WindowOf(ns)?.Day;
+            var day = (wd ?? DateOnly.FromDateTime(now.UtcDateTime)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var s = new Br0Signal("TECH-" + now.UtcDateTime.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture), TechKind, "Technischer Test", day, true, now,
+                ask.Value, Br0Core.RoundToTick(ask.Value - 40 * tick, tick), "Technischer Simulator-Test auf Nutzeraktion – kein B/R0-Signal, zählt nicht");
+            Log("tech-test", $"Technischer Test gestartet: {s.Id} (wird im Dashboard getrennt geführt, nie in der Statistik)");
+            Exec(_ctl.OnSignal(s, now, now.AddMinutes(10), g, bid, ask));
         }
 
         private void FlattenOwn()

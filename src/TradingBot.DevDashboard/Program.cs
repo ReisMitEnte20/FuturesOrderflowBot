@@ -43,6 +43,7 @@ builder.Services.AddSingleton(tickReplay);
 // ATAS-Demo-Journal (nur lesen; der Adapter in ATAS schreibt). Keine Orders, keine Execution-Referenz.
 builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Demo.DemoJournalService(repoRoot ?? AppContext.BaseDirectory));
 builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Demo.TickDbService());
+builder.Services.AddSingleton<TradingBot.DevDashboard.Services.Demo.DemoControlService>();
 // LONDON + NEW YORK (gemeinsamer Lauf, eine Strategie, ein Konto) – Plan und Lauf ueber die bestehende Tick-Engine; Laeufe
 // liegen lokal unter artifacts/sessions-runs (gitignored).
 builder.Services.AddSingleton(new SessionPlanService(tickReplay, repoRoot ?? AppContext.BaseDirectory));
@@ -300,6 +301,7 @@ tr.MapGet("/sessions/{jobId}/ticks", (string jobId, long offset, int count, Tick
 var demo = app.MapGroup("/api/demo").RequireCors(ReactCors);
 demo.MapGet("/now", (TradingBot.DevDashboard.Services.Demo.DemoJournalService s) => Results.Ok(s.Now(DateTimeOffset.UtcNow)));
 demo.MapGet("/trades", (bool? history, TradingBot.DevDashboard.Services.Demo.DemoJournalService s) => Results.Ok(s.Trades(history ?? false)));
+demo.MapGet("/control", (TradingBot.DevDashboard.Services.Demo.DemoControlService s) => Results.Ok(s.Get(DateTimeOffset.UtcNow)));
 demo.MapGet("/ticks", (TradingBot.DevDashboard.Services.Demo.TickDbService s) => Results.Ok(s.Get(DateTimeOffset.UtcNow)));
 demo.MapGet("/replay", (string run, string sig, bool? history, TradingBot.DevDashboard.Services.Demo.DemoJournalService s) =>
 {

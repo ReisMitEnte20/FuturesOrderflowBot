@@ -92,6 +92,24 @@ public sealed class Br0LiveEngine
         return $"{w.Label} läuft bis Close-out {Hm(w.CloseOutUtc)} UTC · {v1} · OIP-P wartet auf Rücksetzer nach dem Eröffnungsimpuls";
     }
 
+    /// <summary>Strukturierter Zustand für Status/Dashboard: aktuelle und nächste Session sowie das NY-Vortagsprofil
+    /// (für die laufende Session, sonst als Vorschau für die nächste). Legt kein Level fest, ändert nichts.</summary>
+    public EngineFacts Facts(DateTimeOffset now)
+    {
+        var st = _plan.StateAt(now);
+        var cur = st.Phase == SessionPhase.Pause ? null : st.Current;
+        var next = st.Next;
+        if (next is null || (cur is not null && next.Id == cur.Id))
+            next = Enumerable.Range(0, 5).SelectMany(i => _plan.WindowsFor(DateOnly.FromDateTime(now.UtcDateTime).AddDays(i)))
+                .Where(w => w.StartUtc > now).OrderBy(w => w.StartUtc).FirstOrDefault();   // über Wochenende/Feiertage hinweg
+        var target = cur ?? next;
+        PoiLevel? lvl = null; string? missing = null;
+        if (target is not null) (lvl, missing) = LevelFor(target, fix: cur is not null && _sess.ContainsKey(target.Id));
+        return new EngineFacts(st.Phase.ToString(), cur?.Label, cur?.EndUtc, cur?.CloseOutUtc, next?.Label, next?.StartUtc,
+            target is null ? null : lvl is not null, lvl?.Lower, lvl?.Upper, missing,
+            target is null ? null : NyPocReactionV1.PreviousWeekday(target.Day).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), target?.Label);
+    }
+
     public IReadOnlyList<Candle> BarsOf(string windowId) => _sess.TryGetValue(windowId, out var s) ? s.Bars : Array.Empty<Candle>();
 
     private void Prune(DateOnly today)
@@ -101,3 +119,7 @@ public sealed class Br0LiveEngine
 
     private static string Hm(DateTimeOffset t) => t.UtcDateTime.ToString("HH:mm", CultureInfo.InvariantCulture);
 }
+
+/// <summary>Zustand der Engine für den Status (nur lesend). ProfileOk null = keine Session geplant.</summary>
+public sealed record EngineFacts(string Phase, string? Current, DateTimeOffset? CurrentEndUtc, DateTimeOffset? CloseOutUtc, string? Next, DateTimeOffset? NextStartUtc,
+    bool? ProfileOk, decimal? PocLower, decimal? PocUpper, string? ProfileMissing, string? ProfileDay, string? ProfileFor);

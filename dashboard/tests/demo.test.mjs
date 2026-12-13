@@ -65,7 +65,7 @@ test("Tick-Datenbank: leer, aktiv, wenig Platz", () => {
   const empty = { overview: { root: "x", exists: false, totalBytes: 0, freeBytes: 50e9, days: 0, complete: 0, partial: 0, running: 0, ticks: 0, openParts: 0, openPartBytes: 0, contracts: [] }, recorder: null, recorderAgeSeconds: null };
   assert.equal(tickLine(empty).tone, "off");
   assert.equal(tickLine(empty).text, "noch keine Ticks aufgenommen");
-  const full = { ...empty, overview: { ...empty.overview, exists: true, days: 3, complete: 2, totalBytes: 120e6, ticks: 900000 }, recorderAgeSeconds: 5 };
+  const full = { ...empty, overview: { ...empty.overview, exists: true, days: 3, complete: 2, totalBytes: 120 * 1024 ** 2, ticks: 900000 }, recorderAgeSeconds: 5 };
   assert.equal(tickLine(full).tone, "ok");
   assert.match(tickLine(full).text, /3 Tag\(e\) · 2 vollständig · 120 MB/);
   assert.equal(tickLine({ ...full, overview: { ...full.overview, freeBytes: 6e9 } }).tone, "warn");
@@ -78,4 +78,18 @@ test("Funded-Cashflow: Pro hat keine Flex-Auslegung, Gleichstand unter 50 USD ne
   assert.equal(cfRow(run, "Flex", "A", 1, "jeder-tag", 60, "zyklus"), undefined);
   assert.deepEqual(cfBest(run, "Flex", 1, "jeder-tag", 60), { variants: ["A", "C"], mean: 968 });
   assert.deepEqual(cfBest(run, "Pro", 1, "jeder-tag", 60), { variants: ["A"], mean: 641 });
+});
+
+test("Kontrollzentrale: rote Punkte zuerst, Zeichen statt nur Farbe", async () => {
+  const { checkSummary, CHECK_MARK } = await import("../src/lib/demoApi.ts");
+  const c = [
+    { key: "a", label: "A", state: "ok", value: "", hint: null },
+    { key: "b", label: "B", state: "warn", value: "", hint: "tu was" },
+    { key: "c", label: "C", state: "bad", value: "", hint: "zuerst" },
+  ];
+  const s = checkSummary(c);
+  assert.equal(s.bad, 1); assert.equal(s.warn, 1); assert.equal(s.ok, 1);
+  assert.equal(s.first.key, "c");
+  assert.equal(checkSummary([]).first, null);
+  for (const k of ["ok", "warn", "bad", "info"]) assert.ok(CHECK_MARK[k].sym && CHECK_MARK[k].word);
 });

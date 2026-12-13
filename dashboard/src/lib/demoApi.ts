@@ -45,6 +45,7 @@ async function j<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 export const demoApi = {
   now: (signal?: AbortSignal) => j<DemoNow>("/api/demo/now", signal),
+  control: (signal?: AbortSignal) => j<DemoControl>("/api/demo/control", signal),
   ticks: (signal?: AbortSignal) => j<TickDbView>("/api/demo/ticks", signal),
   cashflow: (id: string, signal?: AbortSignal) => j<CfRun>(`/api/backtest/ofv2/cashflow/runs/${encodeURIComponent(id)}`, signal),
   trades: (history = false, signal?: AbortSignal) => j<DemoTrade[]>(`/api/demo/trades?history=${history}`, signal),
@@ -53,6 +54,20 @@ export const demoApi = {
 };
 
 // ------------------------------------------------------------------ Jetzt
+
+/** Ein Punkt der Kontrollzentrale (serverseitig berechnet). hint = konkrete Handlungsanweisung, wenn nicht ok. */
+export type CheckState = "ok" | "warn" | "bad" | "info";
+export interface DemoCheck { key: string; label: string; state: CheckState; value: string; hint: string | null }
+export interface DemoControl { overall: "ok" | "warn" | "bad"; headline: string; noEntryReason: string; checks: DemoCheck[]; updatedUtc: string; ticksRoot: string; ticksRootSource: string }
+/** Zeichen + Wort je Zustand – nie nur Farbe. */
+export const CHECK_MARK: Record<CheckState, { sym: string; word: string }> = {
+  ok: { sym: "✓", word: "OK" }, warn: { sym: "!", word: "PRÜFEN" }, bad: { sym: "✕", word: "FEHLT" }, info: { sym: "i", word: "INFO" },
+};
+/** Zähler für die Kopfzeile; rote Punkte zuerst, damit die nächste Handlung oben steht. */
+export function checkSummary(checks: DemoCheck[]): { bad: number; warn: number; ok: number; first: DemoCheck | null } {
+  const bad = checks.filter((c) => c.state === "bad"), warn = checks.filter((c) => c.state === "warn");
+  return { bad: bad.length, warn: warn.length, ok: checks.filter((c) => c.state === "ok").length, first: bad[0] ?? warn[0] ?? null };
+}
 
 export type Tone = "ok" | "wait" | "warn" | "stop" | "off";
 /** Ein Wort + Farbe für die große Statuszeile. „Feed lebt, kein Signal“ (wait) sieht anders aus als „Feed unterbrochen“ (warn). */
@@ -134,15 +149,17 @@ export interface TickDbOverview { root: string; exists: boolean; totalBytes: num
 export interface TickDbView { overview: TickDbOverview; recorder: { version?: string; mode?: string; live?: { written: number; lastUtc: string | null }; lastError?: string | null } | null;
   recorderAgeSeconds: number | null }
 
-const gb = (b: number) => `${(b / 1e9).toLocaleString("de-DE", { maximumFractionDigits: 1 })} GB`;
-const mb = (b: number) => (b >= 1e9 ? gb(b) : `${Math.round(b / 1e6).toLocaleString("de-DE")} MB`);
+// Binäre Einheiten wie Windows-Explorer, Startskript und Recorder (1 GB = 1024³ Byte) – überall dieselbe Zahl.
+const GIB = 1024 ** 3, MIB = 1024 ** 2;
+const gb = (b: number) => `${(b / GIB).toLocaleString("de-DE", { maximumFractionDigits: 1 })} GB`;
+const mb = (b: number) => (b >= GIB ? gb(b) : `${Math.round(b / MIB).toLocaleString("de-DE")} MB`);
 
 /** Klartext für die Kachel „Tick-Datenbank“. tone: ok = Recorder schreibt (Status < 60 s), warn = wenig Platz oder Fehler, off = nichts aufgenommen. */
 export function tickLine(v: TickDbView | null | undefined): { text: string; sub: string; tone: "ok" | "warn" | "off" } {
   if (!v) return { text: "–", sub: "Backend fragt den Speicher ab", tone: "off" };
   const o = v.overview;
   const free = o.freeBytes != null ? ` · frei ${gb(o.freeBytes)}` : "";
-  const low = o.freeBytes != null && o.freeBytes < 10e9;
+  const low = o.freeBytes != null && o.freeBytes < 20 * GIB;   // gleiche Warngrenze wie Recorder/Kontrollzentrale
   const live = v.recorderAgeSeconds != null && v.recorderAgeSeconds < 60;
   if (!o.exists || o.days === 0)
     return { text: live ? "Recorder läuft, noch kein Tag gespeichert" : "noch keine Ticks aufgenommen", sub: `Recorder ${live ? "aktiv" : "aus"}${free}`, tone: low ? "warn" : live ? "ok" : "off" };

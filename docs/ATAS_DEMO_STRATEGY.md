@@ -1,7 +1,64 @@
-# ATAS-Demo-Strategie B/R0 – „FOB · NY-POC + Eröffnungs-Pullback · DEMO“ (Stand 13.12.2026, Adapter 1.1.0)
+# ATAS-Demo-Strategie B/R0 – „FOB · NY-POC + Eröffnungs-Pullback · DEMO“ (Stand 13.12.2026, Adapter 1.2.0)
 
 Orders gehen **nur** an ein Portfolio, das ATAS selbst als **Simulator** meldet **und** das du ausdrücklich freigegeben hast.
 Keine Echtgeld-, Prop-Eval- oder Funded-Orders. Die „OF Live Bridge (read-only)“ bleibt unverändert lesend.
+
+## Montag: Start per Doppelklick (`START-TRADING-DEMO.cmd`)
+
+1. **`START-TRADING-DEMO.cmd`** im Repo-Hauptordner doppelklicken. Das Skript (`scripts\start-trading-demo.ps1`) macht Folgendes:
+   - Es startet Backend (`:5034`), Dashboard (`:5899`) und ATAS, aber jeweils nur, wenn sie noch nicht laufen.
+   - Es legt den gemeinsamen Tick-Ordner fest: `%APPDATA%\FOB\fob-local.json`. Auf diesem PC ist das `D:\FOB-Ticks`. C: wird bei weniger als 50 GB frei nicht genommen, die Werks-Partition nie.
+   - Es zeigt den freien Platz an.
+   - Es prüft, ob die installierte Strategie- und Recorder-Version zum Repo passt.
+   - Es öffnet **http://127.0.0.1:5899/demo**.
+   - Es schaltet **nichts scharf**, ändert keine Strategie-Einstellung und löscht oder verschiebt keine Aufnahme.
+   - Probelauf ohne Start: `scripts\start-trading-demo.ps1 -DryRun`
+2. **In ATAS:**
+   - mit dem **ATAS-Simulator** verbinden
+   - MNQ-Chart (Front-Monat) öffnen: **1 Minute, Scale 1**, mindestens 5 Tage laden
+   - Indikator **„FOB Tick-Recorder (nur lesend)“** hinzufügen, Feld „Speicherordner“ **leer** lassen
+   - Strategie **„FOB · NY-POC + Eröffnungs-Pullback · DEMO“** hinzufügen:
+     - Portfolio = Simulator-Portfolio
+     - dieselbe Kennung unter „Freigegebenes Sim-Portfolio“ eintragen
+     - Strategie starten
+3. **Kontrollzentrale oben auf `/demo`:**
+   - 18 Punkte mit ✓ OK / ! PRÜFEN / ✕ FEHLT / i INFO.
+   - Jeder fehlende Punkt nennt die konkrete Handlung.
+   - „Nächster Schritt“ steht ganz oben.
+   - Bereit ist alles bei „Alles bereit – Strategie beobachtet (nicht scharf)“.
+4. **Scharf schalten nur bewusst** in ATAS: Aktion „Neue Einstiege erlauben (scharf schalten)“. Danach zeigt die Kontrollzentrale „Alles bereit – Strategie ist scharf (nur ATAS-Simulator)“.
+5. **Trades:** `/demo` → **Trades** (`/demo?a=trades`). Dort stehen Signal, ATAS-Demo-Fill, Modell-Fill, Ergebnis und **Abspielen**.
+
+### Technischer Simulator-Test (getrennt von B/R0)
+
+Mit der Aktion **„Technischer Testtrade …“** prüfst du die Kette Signal → Order → Fill → Stop+Ziel → Ausstieg → Journal → Replay, ohne auf ein B/R0-Signal zu warten.
+
+**Bedingung:** Das volle Order-Gate muss frei sein, das heißt:
+- Simulator positiv erkannt
+- Portfolio freigegeben
+- scharf geschaltet
+- Echtzeitdaten
+- Chart ok
+- keine fremden Orders
+- keine offene Position
+
+**Ablauf:**
+- 1 Order: Long **3 MNQ** Market (gleiche Kontraktzahl wie B/R0, derselbe Order-Controller).
+- Stop 10 Punkte unter dem Ask, Ziel 2R (OCO).
+- Close-out nach 10 Minuten, falls weder Stop noch Ziel getroffen wurde.
+
+**Kennzeichnung:**
+- Art `TECH-TEST`, Signal-Id `TECH-…`.
+- Im Dashboard trägt der Trade das Etikett „TECHNISCHER TEST · zählt nicht“.
+- Er zählt **nie** in „Heute“, Ergebnisse oder Statistik. Shadow-Modell und B/R0-Engine sehen ihn nicht.
+- Die B/R0-Tagesregel bleibt unberührt, denn der Test hat den gleichen Session-Tag und die Art ist nicht V1.
+
+**Abnahme (Checkliste):**
+1. Journal-Ereignisse `tech-test` → `entry-send` → `order-send` → `fill` (ATAS-Demo-Fill) → `protect-send` → `fill` (Stop, Ziel oder Close-out) → `exit`.
+2. In ATAS: eigene Orders mit Kommentar `FOB:TECH-…`. Nach dem Ausstieg ist keine Bot-Order mehr offen, die Position ist flach.
+3. `/demo?a=trades`: Die Zeile mit Etikett zeigt Demo-Einstieg und -Ausstieg, Netto nach Gebühren und **Abspielen** (Ticks/Kerzen werden während des Tests mitgeschrieben).
+4. ATAS neu starten (nur ohne offene Position): Der Trade steht weiter im Journal.
+5. Danach „Neue Einstiege stoppen“, wenn B/R0 nicht handeln soll.
 
 ## Kurzanleitung (ein Bildschirm)
 
@@ -27,6 +84,7 @@ Keine Echtgeld-, Prop-Eval- oder Funded-Orders. Die „OF Live Bridge (read-only
 | **Neue Einstiege stoppen** | Keine neuen Einstiege. Eine offene Position behält Stop und Ziel. |
 | **Eigene Demo-Orders stornieren und eigene Demo-Position glattstellen** | Storniert nur Orders mit Bot-Kennung `FOB:`. Glattgestellt wird nur, wenn die gemeldete Position genau der eigenen entspricht, sonst gesperrt. |
 | **Sperre nach Abgleich aufheben** | Nur, wenn die gemeldete Position der eigenen entspricht und keine eigenen Orders offen sind. |
+| **Technischer Testtrade (nur ATAS-Simulator …)** | Nur bei freiem Order-Gate und ohne offene Position. Long 3 MNQ, getrennt als `TECH-TEST` geführt, zählt nie zu B/R0 (siehe oben). |
 
 **Deinstallieren:** `powershell -ExecutionPolicy Bypass -File research\atas-demo-strategy\uninstall.ps1`.
 Vorher die Strategie aus den Charts entfernen. Das Journal `%APPDATA%\FOB\atas-demo` bleibt erhalten.
@@ -159,8 +217,8 @@ Wirkung: Mit einer Sperre lässt sich die Strategie nicht scharf schalten, sie s
 
 **Noch nicht praktisch bestätigt:** Es gab noch keine einzige Order und keinen Fill in ATAS Sim. Mit 1.1.0 wurde nur der Ladetest in .NET 10 gemacht: Konfiguration geladen, ohne Chart vier Sperren, Scharfschalten verweigert.
 
-### Start am Montag (Kurzfassung)
-1. ATAS schließen. Danach `build.ps1` und `install.ps1` ausführen (Version 1.1.0, kopiert auch die Konfiguration).
+### Start am Montag (Kurzfassung – ersetzt durch „Montag: Start per Doppelklick“ oben)
+1. ATAS schließen. Danach `build.ps1` und `install.ps1` ausführen (Version 1.2.0, kopiert auch die Konfiguration; auf diesem PC bereits installiert).
 2. ATAS starten und mit **ATAS Sim** verbinden.
 3. MNQ-Chart öffnen: **1 Minute, Scale 1**, mindestens 3 Tage geladen.
 4. Strategie hinzufügen. Sim-Portfolio wählen und dieselbe Kennung als Freigabe eintragen. Strategie starten.

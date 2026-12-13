@@ -60,7 +60,8 @@ Es liegen keine Marktdaten im Repo (`.gitignore`, `git ls-files` geprüft).
 | Dein Datenfeed | In ATAS sind mehrere Verbindungen eingerichtet (Rithmic über die Prop-Konten, dazu ein weiterer Broker-Feed). Welcher Feed wie viel Tick-Historie liefert, zeigt nur der Lauf (`feed` im Status). Herstellerangaben wurden nicht übernommen. |
 
 **Gebaut** (`src/TradingBot.TickStore` und `research/atas-tick-recorder`, Details im README dort):
-- Live-Aufnahme und Nachladen der letzten Handelstage. Standard sind 3 Tage. Die Grenze ist die vom Feed gemeldete Tiefe.
+- Live-Aufnahme und Nachladen der letzten Handelstage. Standard (ab 1.1.0) sind 2: der letzte vollständige Tag + heute. Die Grenze ist die vom Feed gemeldete Tiefe.
+- Gemeinsamer Speicherordner mit dem Backend (`TickRoot`, auf diesem PC `D:\FOB-Ticks`) und Speicherschutz (Warnung unter 20 GB, Pause unter 5 GB, nie löschen).
 - Wiederaufnahme ab dem letzten gespeicherten Trade. Lücken werden nachgeholt.
 - Duplikaterkennung über Quellen hinweg, ohne echte gleiche Trades zu verlieren.
 - Lückenerkennung (über 60 s, Anfang und Ende des Tages).

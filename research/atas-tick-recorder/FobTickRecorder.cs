@@ -23,19 +23,21 @@ namespace FobTicks
     ///  - Historie: <c>RequestForCumulativeTrades</c> / <c>OnCumulativeTradesResponse</c>; gespeichert werden die Einzelticks
     ///    (<c>CumulativeTrade.Ticks</c>). Liefert der Feed keine Einzelticks, wird nichts erfunden – nur gezählt.
     ///  - Feed-Tiefe: <c>DataProvider.OnlineDataProvider.GetCumulativeTradesMaxDepth/SessionLimit</c> (im Status sichtbar).
-    /// Der ATAS-Cache wird NICHT gelesen. Daten bleiben lokal (Standard %USERPROFILE%\FOB-Ticks), nie im Repo.
+    /// Der ATAS-Cache wird NICHT gelesen. Daten bleiben lokal, nie im Repo. Ordner wie im Backend: <see cref="TickRoot.Resolve"/>
+    /// (Einstellung → FOB_TICKS → %APPDATA%\FOB\fob-local.json → %USERPROFILE%\FOB-Ticks).
+    /// Speicherschutz: unter 5 GB frei wird nichts mehr geschrieben (Lücke bleibt sichtbar), unter 20 GB Warnung. Nichts wird gelöscht.
     /// Wiederaufnahme, Lücken, Duplikate, Speicher: Kern <c>TradingBot.TickStore</c> (eingebaut, getestet).
     /// </summary>
     [DisplayName("FOB Tick-Recorder (nur lesend)")]
     public class FobTickRecorder : Indicator
     {
-        public const string RecorderVersion = "1.0.0";
+        public const string RecorderVersion = "1.1.0";
 
-        [Display(Name = "Speicherordner (leer = %USERPROFILE%\\FOB-Ticks)")]
+        [Display(Name = "Speicherordner (leer = gemeinsamer Ordner aus START-TRADING-DEMO / %APPDATA%\\FOB\\fob-local.json)")]
         public string Root { get; set; } = "";
 
-        [Display(Name = "Historie nachladen: Handelstage (inkl. heute, 0 = aus)")]
-        public int BackfillDays { get; set; } = 3;
+        [Display(Name = "Historie nachladen: Handelstage (inkl. heute, 0 = aus; 2 = letzter vollständiger Tag + heute)")]
+        public int BackfillDays { get; set; } = 2;
 
         [Display(Name = "Historie: Stückgröße in Minuten")]
         public int ChunkMinutes { get; set; } = 60;
@@ -53,7 +55,10 @@ namespace FobTicks
         private TickPartWriter? _live;
         private FileStream? _lock;
         private Timer? _timer;
-        private string _root = "", _contract = "";
+        private string _root = "", _rootSource = "", _contract = "";
+        private SpaceState _space = new(null, SpaceLevel.Unbekannt, "noch nicht geprüft");
+        private long _droppedLive;
+        private DateTime? _pausedSinceUtc;
         private bool _started, _secondInstance, _merging;
         private bool? _replay;
         private long _histTicks, _histNoTicks, _histEmpty, _histOlder;
@@ -72,9 +77,11 @@ namespace FobTicks
 
         private void Start()
         {
-            _root = string.IsNullOrWhiteSpace(Root) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "FOB-Ticks") : Root;
+            var where = TickRoot.Resolve(Root);
+            _root = where.Root; _rootSource = where.Source;
             _contract = InstrumentInfo?.Instrument ?? "unbekannt";
             Directory.CreateDirectory(_root);
+            CheckSpace();
             try
             {
                 _lock = new FileStream(Path.Combine(_root, $"recorder-{TickPaths.Safe(_contract)}.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
@@ -139,7 +146,7 @@ namespace FobTicks
             BackfillRange r;
             lock (_gate)
             {
-                if (_pending.Count > 0 || _plan.Count == 0) return;
+                if (_pending.Count > 0 || _plan.Count == 0 || Stopped) return;   // kein Nachladen bei vollem Laufwerk
                 r = _plan.Dequeue();
             }
             try
@@ -173,6 +180,7 @@ namespace FobTicks
                     }
                 }
                 list = list.OrderBy(t => t.TimeUtc).ToList();   // stabil: gleiche Zeitstempel behalten die Feed-Reihenfolge
+                if (list.Count > 0 && Stopped) { lock (_gate) _plan.Enqueue(r); list.Clear(); }   // Laufwerk voll: Bereich später erneut anfragen
                 if (list.Count > 0)
                     using (var w = new TickPartWriter(_root, _contract, "hist", _cal))
                     {
@@ -198,6 +206,7 @@ namespace FobTicks
         protected override void OnNewTrade(MarketDataArg trade)
         {
             if (!RecordLive || _live is null || trade.DataType != MarketDataType.Trade) return;
+            if (Stopped) { Interlocked.Increment(ref _droppedLive); return; }   // Laufwerk fast voll: nicht schreiben, Lücke bleibt sichtbar
             try
             {
                 var t = Tick.Utc(trade.Time, trade.Price, trade.Volume, Side(trade.Direction));
@@ -212,6 +221,7 @@ namespace FobTicks
         /// <summary>Alle Tage mit offenen Teil-Dateien zusammenführen (im Hintergrund, einer nach dem anderen). Der laufende Tag nur auf Wunsch.</summary>
         private void MergeOldDays(bool includeToday = false)
         {
+            if (Stopped) return;   // Zusammenführen braucht Platz für die Tagesdatei
             lock (_gate) { if (_merging) return; _merging = true; }
             Task.Run(() =>
             {
@@ -243,10 +253,21 @@ namespace FobTicks
             try
             {
                 _live?.Flush();
+                CheckSpace();
                 RequestNext();   // nur wenn keine Anfrage offen ist
                 WriteStatus();
             }
             catch (Exception ex) { _lastError = "Status: " + ex.Message; }
+        }
+
+        private bool Stopped => _space.Level == SpaceLevel.Stopp;
+
+        private void CheckSpace()
+        {
+            bool was = Stopped;
+            _space = TickSpace.Check(TickSpace.Free(_root), was);
+            if (Stopped && !was) { _pausedSinceUtc = DateTime.UtcNow; _lastError = "Speicher: " + _space.Text; }
+            if (!Stopped && was) { _pausedSinceUtc = null; RequestNext(); }
         }
 
         private void WriteStatus()
@@ -257,7 +278,9 @@ namespace FobTicks
                 status = new
                 {
                     recorder = "FOB Tick-Recorder", version = RecorderVersion, updatedUtc = DateTime.UtcNow, instrument = _contract,
-                    secondInstance = _secondInstance, root = _root, mode = _replay == false ? "live" : _replay == true ? "wiedergabe" : "unbekannt (wie Wiedergabe behandelt)",
+                    secondInstance = _secondInstance, root = _root, rootSource = _rootSource,
+                    space = new { level = _space.Level.ToString(), freeBytes = _space.FreeBytes, text = _space.Text, pausedSinceUtc = _pausedSinceUtc, droppedLive = Interlocked.Read(ref _droppedLive) },
+                    mode = _replay == false ? "live" : _replay == true ? "wiedergabe" : "unbekannt (wie Wiedergabe behandelt)",
                     live = new { enabled = RecordLive, written = _live?.Written ?? 0, older = _live?.Older ?? 0, lastUtc = _live?.LastUtc, file = _live?.CurrentFile is { } f ? Path.GetFileName(f) : null },
                     hist = new { planned = _plan.Count, pending = _pending.Count, ticks = _histTicks, emptyResponses = _histEmpty, withoutTicks = _histNoTicks, older = _histOlder, earliestUtc = _earliest == DateTime.MinValue ? (DateTime?)null : _earliest, recent = _requests.TakeLast(20).ToList() },
                     feed = _feed, merges = _merges.TakeLast(20).ToList(), lastError = _lastError,
