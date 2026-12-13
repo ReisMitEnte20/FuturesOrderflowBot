@@ -35,7 +35,7 @@ Die Quellen widersprechen sich hier, deshalb zwei Lesarten:
 | A | gesamter Gewinn über 50 000 | 917,25 | **825,52** |
 | B | nur Gewinn seit der letzten Auszahlung | 636,75 | **573,08** |
 
-Die Geldrechnung (`mny-20261211-015000`) nutzt Szenario B: Nach jeder Auszahlung startet der Zyklus neu, und derselbe Gewinn wird nicht zweimal ausgezahlt (siehe Regel P0 in LUCID_MONEY_RESULTS.md). Eine Frage an Lucid ist **nicht** gesendet:
+**Korrektur 13.12.2026:** Die Geldrechnung (`mny-20261211-015000`) nutzt **Szenario A** (50 % von Kontostand − 50.000 nach früheren Auszahlungen), nicht B wie hier am 11.12. stand – geprüft am Engine-Code und per Test (`CashflowTests`). Beide Lesarten sind jetzt getrennt gerechnet: [LUCID_CASHFLOW_RESULTS.md](LUCID_CASHFLOW_RESULTS.md) (Lesart „gesamt“ = A, „zyklus“ = B). Eine Frage an Lucid ist **nicht** gesendet:
 
 > „For a LucidFlex 50K funded account: is the max payout ‚50% of Profit' calculated on total profit above $50,000 or only on profit since the last approved payout, and is the $2,000 cap applied to the gross request before the 90/10 split?“
 
@@ -54,8 +54,5 @@ Die Geldrechnung (`mny-20261211-015000`) nutzt Szenario B: Nach jeder Auszahlung
   | Eval-Start | Tag 60 | 9 von 129 | 4 554,90 USD | 120 | 36 | 0 |
   | Funded-Start | Tag 60 | 56 von 61 | 34 284,60 USD | 5 | 87 | 504,90 |
 
-- **Nicht berechnet in diesem Auftrag:**
-  - LucidPro als eigener Geldlauf.
-  - Die drei Entnahmevarianten früh-maximal / früh-kleiner / Puffer behalten. Gerechnet ist nur P0 = früh-maximal.
-
-  Beides braucht einen neuen, vorab registrierten Lauf. Ohne Lauf gilt keine Aussage dazu.
+- **Nachgeholt am 13.12.2026:** Drei Entnahmevarianten (A früh-maximal, B früh-klein, C Puffer zuerst) für LucidFlex und LucidPro auf denselben Funded-Starttagen, 1 und 2 Ticks, beide Flex-Lesarten → [LUCID_CASHFLOW_RESULTS.md](LUCID_CASHFLOW_RESULTS.md).
+- **Regeln am 13.12.2026 erneut gelesen.** Neu bzw. präzisiert: Die Flex-MLL wird **beim Antrag** fixiert. Pro-Auszahlung: Zyklusgewinn ≥ 500, bester Tag ≤ 40 %, Puffer 52.100 (Mindeststand 52.600 für 500 USD); Auszahlung 1 bis 2.000, ab der 2. bis 2.500. Pro: Anzahl bis Live weiterhin nicht dokumentiert. Automatisierung wird in den gelesenen Flex-/Pro-Artikeln nicht erwähnt (Quelle für „erlaubt“ bleibt Artikel 11404728).

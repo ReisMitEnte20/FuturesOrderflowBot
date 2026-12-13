@@ -1,0 +1,19 @@
+{"id":"lucid-cashflow","frozenAt":"2026-12-13 Ortszeit (vor dem ersten Cashflow-Lauf, keine Ergebnisse bekannt)","freezeUtc":"2026-12-12T23:50:00Z",
+ "note":"Funded-Cashflow EIN Konto: drei Entnahmevarianten A/B/C für LucidFlex 50K und LucidPro 50K auf denselben historischen Funded-Starttagen. Strategie B/R0 unverändert (Kandidaten aus e60-20261211-011303). Nur Simulation; alle Zahlungen modelliert. Register: docs/LUCID_CASHFLOW_REGISTER.md.",
+ "sourceRun":"e60-20261211-011303","fundedStartsFrom":"mny-20261211-015000","model":"B-R0","slipTicks":[1,2],"horizons":[30,60,90,120],"receiptBusinessDays":2,
+ "variants":[
+  {"key":"A","label":"A · frühestmöglich maximal","payout":"P0","rule":"An jedem Tagesende, an dem alle Vertragsbedingungen erfüllt sind, sofort den zulässigen Höchstbetrag beantragen."},
+  {"key":"B","label":"B · frühestmöglich kleiner Betrag","payout":"PB","rule":"An jedem Tagesende, an dem alle Vertragsbedingungen erfüllt sind, sofort nur den Mindestbetrag (500 USD brutto) beantragen."},
+  {"key":"C","label":"C · erst Puffer aufbauen","payout":"P1","bufferFlex":1000,"bufferPro":3000,"rule":"Erst beantragen, wenn nach der Auszahlung des Höchstbetrags mindestens 1.000 USD MEHR Abstand zur fixen Verlustgrenze (50.100) bleiben, als der Vertrag verlangt: Flex verlangt 0 → 1.000 USD; Pro verlangt 2.000 (Puffer 52.100) → 3.000 USD. Dann den Höchstbetrag."}
+ ],
+ "flexInterpretations":[
+  {"key":"gesamt","base":"total","rule":"„50 % of Profit“ = 50 % von (Kontostand − 50.000) nach früheren Auszahlungen (Szenario A in LUCID_FLEX_VS_PRO.md; so rechnete mny-20261211-015000)."},
+  {"key":"zyklus","base":"cycle","rule":"„50 % of Profit“ = 50 % des Gewinns seit der letzten genehmigten Auszahlung (Szenario B)."}
+ ],
+ "startSets":[
+  {"key":"geldlauf","rule":"PRIMÄR: alle verschiedenen Funded-Starttage der B/R0-Konten (1 Tick, ohne Stress) aus mny-20261211-015000. Beide Pläne und beide Slippage-Stufen auf exakt diesen Tagen; Konten = Anzahl Eval-Starts je Funded-Starttag werden zusätzlich gewichtet ausgewiesen."},
+  {"key":"jeder-tag","rule":"SENSITIVITÄT: jeder Handelstag des Datenbestands als Funded-Start (überlappend, keine unabhängigen Fälle)."}
+ ],
+ "rulesCheckedUtc":"2026-12-13",
+ "rulesNote":"Regeln am 2026-12-13 erneut gelesen (Artikel 12945796, 12945815, 12945795, 12945808, 16226050, 12890029, 12890092, 12890069, 12890122, 12890136, 12890109, 16226068). Flex: MLL wird beim Auszahlungsantrag auf 50.100 fixiert; 5 Tage ≥ 150, Zyklus-Netto > 0, min. 500, 50 % of Profit bis 2.000, 90 %, max. 5 Auszahlungen. Pro: Zyklusgewinn ≥ 500, bester Tag ≤ 40 % des Zyklusgewinns, Puffer 52.100, Auszahlung 1 bis 2.000, ab 2 bis 2.500, DLL 1.200 bzw. LucidScale 60 % des höchsten EOD-Gewinns, 90 %; Anzahl bis Live nicht dokumentiert (nicht begrenzt simuliert)."
+}

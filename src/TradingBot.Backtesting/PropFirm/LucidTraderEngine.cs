@@ -33,7 +33,11 @@ public sealed record LtRisk(string Model = "R0", int Contracts = 1, decimal Budg
 }
 
 public sealed record LtConfig(LtOpenLoss OpenLoss, LtRisk Risk, string Consistency = "C0", decimal C2Usd = 1000m, decimal C3Usd = 600m, bool StopWhenPassed = true,
-    string Payout = "P0", decimal P1Buffer = 1000m, decimal P2Buffer = 750m, int P3Interval = 10, decimal PointValue = 2m, bool KeepDetail = false, decimal SlipCost1 = 0m, LtControlRules? Control = null);
+    string Payout = "P0", decimal P1Buffer = 1000m, decimal P2Buffer = 750m, int P3Interval = 10, decimal PointValue = 2m, bool KeepDetail = false, decimal SlipCost1 = 0m, LtControlRules? Control = null,
+    string FlexProfitBase = "total");
+// Payout: P0 = sofort Höchstbetrag · PB = sofort nur den Mindestbetrag (MinPayout) · P1 = Höchstbetrag erst, wenn danach ≥ P1Buffer Abstand zur fixen MLL bleibt ·
+// P2 = Betrag so, dass P2Buffer stehen bleibt · P3 = frühestens alle P3Interval Funded-Tage.
+// FlexProfitBase (nur LucidFlex, „50 % of Profit“): "total" = Kontostand − Startkapital (nach früheren Auszahlungen) · "cycle" = Gewinn seit der letzten Auszahlung.
 
 public sealed record LtBreach(string Day, string Phase, string Kind, int TradeId, string At, decimal BalanceBefore, decimal DayStart, decimal DayPnlBefore, decimal DayHighBefore,
     decimal DayLowBefore, decimal HighEod, decimal? DllLevel, decimal MllLevel, int Qty, bool Long, decimal Entry, decimal Stop, decimal Exit, string ExitReason,
@@ -331,7 +335,8 @@ public static class LucidTraderEngine
     /// Ein Konto ab <paramref name="startIndex"/>: Evaluation bis bestanden/verloren/Datenende, danach (nur wenn bestanden) ein neues Funded-Konto ab
     /// dem nächsten Handelstag bis verloren / maximale Auszahlungen / Datenende.
     /// </summary>
-    public static LtResult Run(PropFirmProfile p, IReadOnlyList<string> days, IReadOnlyDictionary<string, List<LtTrade>> byDay, int startIndex, LtConfig c, int? endIndex = null)
+    public static LtResult Run(PropFirmProfile p, IReadOnlyList<string> days, IReadOnlyDictionary<string, List<LtTrade>> byDay, int startIndex, LtConfig c, int? endIndex = null,
+        bool fundedOnly = false)
     {
         int last = Math.Min(days.Count, endIndex ?? days.Count);
         var empty = new List<LtTrade>();
@@ -347,7 +352,9 @@ public static class LucidTraderEngine
         var miles = new Dictionary<int, string>(); var cats = new Dictionary<string, int> { ["ohne Signal"] = 0, ["DLL-Sperre"] = 0, ["Verlusttag"] = 0, ["Gewinntag"] = 0, ["Consistency-Warten"] = 0, ["Risiko übersprungen"] = 0 };
         bool reached3000 = false; string? firstWin = null; int belowPeak = 0;
         int i = startIndex;
-        for (; i < last; i++)
+        // fundedOnly: Funded-Konto direkt ab days[startIndex] (gleiche Funded-Starttage für verschiedene Kontoregeln, ohne deren Evaluation).
+        if (fundedOnly) { status = Passed; passDay = startIndex > 0 ? days[startIndex - 1] : days[startIndex]; i = startIndex - 1; }
+        else for (; i < last; i++)
         {
             exch++;
             var dts = byDay.TryGetValue(days[i], out var l) ? l : empty;
@@ -442,7 +449,8 @@ public static class LucidTraderEngine
                 }
                 else
                 {
-                    possible = Math.Floor(Math.Min(p.MaxPayout, Math.Max(0m, profit) * p.MaxPayoutPct) * 100m) / 100m;
+                    decimal baseProfit = c.FlexProfitBase == "cycle" ? Math.Min(profit, cycleNet) : profit;
+                    possible = Math.Floor(Math.Min(p.MaxPayout, Math.Max(0m, baseProfit) * p.MaxPayoutPct) * 100m) / 100m;
                     eligible = qual >= p.QualifyingDays && cycleNet > 0 && possible >= p.MinPayout;
                 }
                 decimal paid = 0m; string? evText = x.Ev; string st = x.DllHit > 0 ? "DAILY_LOSS_LOCKED" : "READY";
@@ -453,6 +461,7 @@ public static class LucidTraderEngine
                         "P1" => f.Balance - possible - p.LockedMll >= c.P1Buffer ? possible : 0m,
                         "P2" => Math.Floor(Math.Min(possible, f.Balance - p.LockedMll - c.P2Buffer) * 100m) / 100m,
                         "P3" => sinceLast >= c.P3Interval ? possible : 0m,
+                        "PB" => p.MinPayout,
                         _ => possible,
                     };
                     if (amount >= p.MinPayout)
