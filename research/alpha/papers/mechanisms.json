@@ -1,0 +1,597 @@
+[
+ {
+  "id": "M01",
+  "name": "Round-number stop-loss cascade (continuation after crossing)",
+  "description": "Stop orders cluster just beyond round price levels; once price crosses, triggered stops add same-direction market orders and the move accelerates.",
+  "supporting_paper_ids": [
+   "10.1016/j.jimonfin.2004.12.002",
+   "10.1111/1540-6261.00588",
+   "10.1287/mnsc.1110.1364"
+  ],
+  "contradicting_paper_ids": [
+   "10.2139/ssrn.2348159",
+   "arxiv:2610.34787"
+  ],
+  "testable_with_our_data": true,
+  "required_data": "1-min bars, 1-min footprint (aggressor volume), round-level grid",
+  "proposed_mnq_hypothesis": "NY 09:45-11:40 ET and London 08:15-10:45: at the first 1-min close beyond an MNQ 100-point multiple in the session, with ask share of that minute's volume >= 0.60 (long) or <= 0.40 (short), the 10-min forward return in the crossing direction exceeds that of first crosses of control levels offset by 25/50 points by >= 3 points net of 1 tick slippage per side and configured fees; rejected if the difference is <= 0 or t < 3.",
+  "priority": 5
+ },
+ {
+  "id": "M02",
+  "name": "Round-number take-profit reversal (approach without cross)",
+  "description": "Take-profit orders cluster at round numbers, so price approaching a round level without crossing meets opposite liquidity and tends to turn.",
+  "supporting_paper_ids": [
+   "10.1111/1540-6261.00588",
+   "10.1287/mnsc.1110.1364",
+   "10.1093/rfs/hhg057"
+  ],
+  "contradicting_paper_ids": [
+   "arxiv:2610.34787",
+   "10.2139/ssrn.2348159"
+  ],
+  "testable_with_our_data": true,
+  "required_data": "1-min bars, footprint, round-level grid",
+  "proposed_mnq_hypothesis": "Same windows: first touch of a 100-point multiple (high/low within 2 ticks, no 1-min close beyond) is followed within 10 min by a move away from the level whose mean exceeds that of matched control levels by >= 2 points net; rejected otherwise.",
+  "priority": 4
+ },
+ {
+  "id": "M03",
+  "name": "Illiquidity-conditioned early-session momentum",
+  "description": "Intraday momentum is stronger when liquidity is low and impact per unit of order flow is high (also the channel through which negative dealer gamma acts).",
+  "supporting_paper_ids": [
+   "10.1016/j.finmar.2021.100619",
+   "10.1016/j.jfineco.2018.05.009",
+   "10.2139/ssrn.3725454",
+   "10.1016/j.frl.2019.09.007",
+   "10.1002/fut.22084"
+  ],
+  "contradicting_paper_ids": [
+   "10.1002/fut.22375",
+   "arxiv:2605.04004"
+  ],
+  "testable_with_our_data": true,
+  "required_data": "1-min bars, 1-min footprint delta",
+  "proposed_mnq_hypothesis": "Estimate lambda = slope of 1-min price change on 1-min footprint delta over 09:30-10:00 ET. On days in the top tercile of lambda (terciles from prior days only), sign(10:00 price - 09:30 open) predicts sign(12:00 - 10:00) with hit rate >= 56% and positive net mean; bottom tercile shows no predictability (50 +/- 3%). Partly overlaps our opening-impulse work.",
+  "priority": 4
+ },
+ {
+  "id": "M04",
+  "name": "European-open drift in index futures",
+  "description": "US index futures earn positive returns around the European open as dealers unload inventory from prior US-session order imbalances; reversal stronger after sell-offs.",
+  "supporting_paper_ids": [
+   "10.2139/ssrn.3546173",
+   "10.2139/ssrn.1004081"
+  ],
+  "contradicting_paper_ids": [],
+  "testable_with_our_data": "partial",
+  "required_data": "1-min bars London window; prior NY morning as proxy for prior US session",
+  "proposed_mnq_hypothesis": "Mean MNQ return 08:00->09:30 London time is > 0 over the 2026 sessions (t > 2), and is larger after a prior-day NY 09:30-12:00 return in the bottom tercile than after the top tercile (asymmetric reversal).",
+  "priority": 4
+ },
+ {
+  "id": "M05",
+  "name": "Cross-session momentum London -> New York",
+  "description": "Analogue of first-period-predicts-last-period intraday momentum: information/rebalancing that starts in London continues into the NY morning.",
+  "supporting_paper_ids": [
+   "10.1016/j.jfineco.2018.05.009",
+   "10.1016/j.finmar.2021.100619",
+   "10.1016/j.finmar.2016.09.002",
+   "10.1016/j.frl.2019.09.007",
+   "10.1002/fut.22084"
+  ],
+  "contradicting_paper_ids": [
+   "10.1002/fut.22375"
+  ],
+  "testable_with_our_data": true,
+  "required_data": "1-min bars both sessions",
+  "proposed_mnq_hypothesis": "sign(London 08:00-11:00 return) predicts sign(NY 09:30-10:30 ET return) with hit rate >= 55% and positive net mean; stronger when London range > 20-session median. Note: our M1 London-inventory reversal variant was already rejected.",
+  "priority": 3
+ },
+ {
+  "id": "M06",
+  "name": "Flow toxicity (VPIN) as short-term volatility predictor",
+  "description": "Persistent one-sided aggressive volume adversely selects liquidity providers; they withdraw and volatility rises.",
+  "supporting_paper_ids": [
+   "10.1093/rfs/hhs053"
+  ],
+  "contradicting_paper_ids": [
+   "10.1016/j.finmar.2013.05.005"
+  ],
+  "testable_with_our_data": true,
+  "required_data": "1-min footprint (exact aggressor volume)",
+  "proposed_mnq_hypothesis": "VPIN (volume buckets of 1/50 of trailing 20-session window volume, 50-bucket window) in its top quintile predicts higher next-30-min high-low range in both windows, with the coefficient significant (t > 3) after controlling for trailing 30-min volume and range; if not, treat VPIN as mechanical (Andersen-Bondarenko).",
+  "priority": 3
+ },
+ {
+  "id": "M07",
+  "name": "Price-impact residual: thin-liquidity continuation",
+  "description": "Price change is roughly linear in order-flow imbalance scaled by depth; minutes where price moves far more than flow implies indicate thin liquidity and continue.",
+  "supporting_paper_ids": [
+   "10.1093/jjfinec/nbt003",
+   "10.1016/b978-012374258-2.50006-3",
+   "10.1103/physrevx.1.021006",
+   "10.1111/j.1540-6261.1991.tb03749.x"
+  ],
+  "contradicting_paper_ids": [
+   "10.1007/s10679-005-7590-6"
+  ],
+  "testable_with_our_data": true,
+  "required_data": "1-min bars, 1-min footprint delta",
+  "proposed_mnq_hypothesis": "NY 09:45-11:40: regress 1-min price change on 1-min delta over the trailing 60 min; minutes with standardized residual > +2 in the direction of delta show positive mean 5-min continuation net of 1 tick per side; residual < -2 (absorption) is excluded as already studied.",
+  "priority": 3
+ },
+ {
+  "id": "M08",
+  "name": "Post-release price-pressure reversal (10:00 ET releases)",
+  "description": "Announcement moves contain a price-pressure component that partially reverses as liquidity returns; volume surges after releases.",
+  "supporting_paper_ids": [
+   "10.2139/ssrn.4131740",
+   "10.1111/0022-1082.00172"
+  ],
+  "contradicting_paper_ids": [
+   "10.1111/j.1540-6261.1993.tb04750.x"
+  ],
+  "testable_with_our_data": "partial",
+  "required_data": "1-min bars, footprint, public release calendar (10:00 ET)",
+  "proposed_mnq_hypothesis": "On 10:00 ET scheduled-release days, if |10:00-10:05 return| > 2x its 20-day median and the 10:00-10:05 delta has the same sign, the 10:05-11:00 return is opposite in sign with mean retracement >= 25% of the initial move; rejected if mean retracement <= 0.",
+  "priority": 3
+ },
+ {
+  "id": "M09",
+  "name": "Relative-volume regime for opening trend persistence",
+  "description": "Abnormally high activity marks information days on which early direction persists (high-volume premium, stocks in play, stronger intraday momentum on high-volume days).",
+  "supporting_paper_ids": [
+   "10.2139/ssrn.4729284",
+   "10.1016/j.jfineco.2018.05.009",
+   "10.1002/fut.22084",
+   "10.1016/j.frl.2019.09.007",
+   "10.1111/0022-1082.00349"
+  ],
+  "contradicting_paper_ids": [
+   "arxiv:2605.04004"
+  ],
+  "testable_with_our_data": true,
+  "required_data": "1-min bars with volume",
+  "proposed_mnq_hypothesis": "RVOL = volume 09:30-09:45 / median of the same window over prior 20 sessions. On RVOL >= 1.5 days sign(09:45 - 09:30) predicts sign(12:00 - 09:45) with hit rate >= 56%; on RVOL <= 0.8 days <= 52%. Overlaps opening-impulse work; test only as a filter.",
+  "priority": 3
+ },
+ {
+  "id": "M10",
+  "name": "Same-slot periodicity of returns",
+  "description": "Periodic institutional rebalancing makes returns at the same time of day persist across days.",
+  "supporting_paper_ids": [
+   "10.1111/j.1540-6261.2010.01573.x",
+   "10.1111/jofi.12436"
+  ],
+  "contradicting_paper_ids": [
+   "10.1007/s11156-024-01319-8"
+  ],
+  "testable_with_our_data": true,
+  "required_data": "1-min bars",
+  "proposed_mnq_hypothesis": "Pooled over NY 09:30-12:00 and London 08:00-11:00 30-min slots, today's slot return regresses positively on the slot's mean return over the prior 20 sessions (slope > 0, t > 3).",
+  "priority": 2
+ },
+ {
+  "id": "M11",
+  "name": "Time-of-day volatility normalization",
+  "description": "Intraday volatility follows a strong deterministic time-of-day pattern; risk parameters should scale with it.",
+  "supporting_paper_ids": [
+   "10.2139/ssrn.6847024",
+   "10.1111/j.1540-6261.1993.tb04750.x"
+  ],
+  "contradicting_paper_ids": [],
+  "testable_with_our_data": true,
+  "required_data": "1-min bars",
+  "proposed_mnq_hypothesis": "Stops scaled by the median 1-min range for that minute of session (prior 20 sessions) reduce variance of stop-out frequency across the morning vs fixed-point stops at equal average risk on existing strategy trades.",
+  "priority": 2
+ },
+ {
+  "id": "M12",
+  "name": "Drawdown-floor proportional sizing",
+  "description": "Optimal exposure under a maximum-drawdown constraint is proportional to the surplus of wealth over the trailing floor.",
+  "supporting_paper_ids": [
+   "10.1111/j.1467-9965.1993.tb00044.x"
+  ],
+  "contradicting_paper_ids": [],
+  "testable_with_our_data": true,
+  "required_data": "Strategy trade list, account rules",
+  "proposed_mnq_hypothesis": "For B/R0 over 448 sessions with a trailing-drawdown account, sizing proportional to (equity - floor) lowers block-bootstrap probability of breaching the floor vs fixed 3 MNQ at equal mean P&L.",
+  "priority": 3
+ },
+ {
+  "id": "M13",
+  "name": "Volatility-managed position sizing",
+  "description": "Scaling exposure inversely to recent variance can raise Sharpe ratios, but out-of-sample evidence is weak.",
+  "supporting_paper_ids": [
+   "10.3386/w22208"
+  ],
+  "contradicting_paper_ids": [
+   "10.1016/j.jfineco.2020.04.015"
+  ],
+  "testable_with_our_data": true,
+  "required_data": "Strategy returns, realized volatility",
+  "proposed_mnq_hypothesis": "Scaling B/R0 size by inverse trailing 20-session morning variance does not improve walk-forward Sharpe (expected null).",
+  "priority": 2
+ },
+ {
+  "id": "M14",
+  "name": "Stop-loss value requires momentum",
+  "description": "Stops reduce expected return under a random walk and add value only with positive serial correlation.",
+  "supporting_paper_ids": [
+   "10.1016/j.finmar.2013.07.001"
+  ],
+  "contradicting_paper_ids": [],
+  "testable_with_our_data": true,
+  "required_data": "Post-entry 1-min returns of strategy trades",
+  "proposed_mnq_hypothesis": "If lag-1..5 autocorrelation of post-entry 1-min returns is <= 0 for a strategy, tightening its stop lowers expectancy; if > 0, it raises it.",
+  "priority": 2
+ },
+ {
+  "id": "M15",
+  "name": "Multiple-testing control of our strategy search (PBO/DSR/SPA)",
+  "description": "With many tried variants, the best backtest is likely overfit; adjust significance by trial count and estimate probability of backtest overfitting.",
+  "supporting_paper_ids": [
+   "10.21314/jcf.2016.322",
+   "10.3905/jpm.2014.40.5.094",
+   "10.2139/ssrn.2345489",
+   "10.2139/ssrn.2474755",
+   "10.1093/rfs/hhaa018",
+   "10.1093/rfs/hhv059",
+   "10.1111/0022-1082.00163",
+   "10.1111/1468-0262.00152",
+   "10.1198/073500105000000063",
+   "10.3905/jfds.2019.1.064"
+  ],
+  "contradicting_paper_ids": [
+   "10.3386/w28432"
+  ],
+  "testable_with_our_data": true,
+  "required_data": "Run ledgers with all tried variants",
+  "proposed_mnq_hypothesis": "Applying CSCV to all logged variants yields PBO > 0.5 for the rejected families (ORB, noise band) and gives B/R0 a deflated Sharpe that must exceed 0.95 given the real trial count; otherwise treat B/R0 as unconfirmed.",
+  "priority": 5
+ },
+ {
+  "id": "M16",
+  "name": "Post-publication decay of anomalies",
+  "description": "Published return patterns weaken out of sample and after publication through data mining and arbitrage.",
+  "supporting_paper_ids": [
+   "10.1111/jofi.12365",
+   "10.1093/rfs/hhy131",
+   "10.1016/j.frl.2020.101781",
+   "arxiv:2611.09286",
+   "10.1111/j.1467-6419.2007.00519.x"
+  ],
+  "contradicting_paper_ids": [
+   "10.3386/w28432"
+  ],
+  "testable_with_our_data": "partial",
+  "required_data": "Literature effect sizes vs our replication",
+  "proposed_mnq_hypothesis": "Any published intraday effect replicated on MNQ 2026 data should show at most ~40-75% of the originally reported effect; larger replications warrant suspicion of lookahead.",
+  "priority": 4
+ },
+ {
+  "id": "M17",
+  "name": "Opening range breakout / opening drive",
+  "description": "Early-session range break signals the day's direction.",
+  "supporting_paper_ids": [
+   "10.2139/ssrn.4416622",
+   "10.1109/access.2019.2899177",
+   "10.2139/ssrn.7589980",
+   "10.2139/ssrn.4824172",
+   "10.2139/ssrn.4729284"
+  ],
+  "contradicting_paper_ids": [
+   "10.2139/ssrn.7428398",
+   "arxiv:2605.04004",
+   "10.2139/ssrn.7740185",
+   "10.2139/ssrn.7778440"
+  ],
+  "testable_with_our_data": true,
+  "required_data": "1-min bars",
+  "proposed_mnq_hypothesis": "Already studied (OIP, V2 breakout, OR15 failure): no ORB variant on 448 sessions clears a deflated Sharpe of 0.95.",
+  "priority": 1
+ },
+ {
+  "id": "M18",
+  "name": "Noise-band intraday momentum",
+  "description": "Trade breaks of a time-of-day volatility band around the open.",
+  "supporting_paper_ids": [
+   "10.2139/ssrn.4824172",
+   "10.2139/ssrn.7609644"
+  ],
+  "contradicting_paper_ids": [
+   "arxiv:2605.04004"
+  ],
+  "testable_with_our_data": true,
+  "required_data": "1-min bars",
+  "proposed_mnq_hypothesis": "Already studied and rejected (noise band, adaptive breakout).",
+  "priority": 1
+ },
+ {
+  "id": "M19",
+  "name": "VWAP trend state",
+  "description": "Price relative to session VWAP marks trend direction.",
+  "supporting_paper_ids": [
+   "10.2139/ssrn.4631351"
+  ],
+  "contradicting_paper_ids": [],
+  "testable_with_our_data": true,
+  "required_data": "1-min footprint VWAP",
+  "proposed_mnq_hypothesis": "Already studied (VWAP POIs, M2 VWAP band rejected).",
+  "priority": 1
+ },
+ {
+  "id": "M20",
+  "name": "Dealer gamma hedging momentum/reversal",
+  "description": "Short-gamma hedgers trade with the move (momentum), long-gamma hedgers against it (reversal).",
+  "supporting_paper_ids": [
+   "10.1016/j.jfineco.2021.04.029",
+   "10.2139/ssrn.3725454",
+   "10.2139/ssrn.4692190",
+   "10.2139/ssrn.7124578",
+   "10.2139/ssrn.7699738"
+  ],
+  "contradicting_paper_ids": [
+   "10.2139/ssrn.4426358"
+  ],
+  "testable_with_our_data": false,
+  "required_data": "Options open interest / gamma by strike",
+  "proposed_mnq_hypothesis": "Not testable without options data; a proxy via 0DTE-era subperiods is confounded.",
+  "priority": 3
+ },
+ {
+  "id": "M21",
+  "name": "FOMC-cycle and pre-FOMC equity returns",
+  "description": "Equity returns concentrate before FOMC decisions and in even FOMC-cycle weeks.",
+  "supporting_paper_ids": [
+   "10.1111/jofi.12196",
+   "10.1111/jofi.12818",
+   "10.1016/j.frl.2020.101443"
+  ],
+  "contradicting_paper_ids": [
+   "10.1016/j.frl.2020.101781"
+  ],
+  "testable_with_our_data": "partial",
+  "required_data": "Daily NY-morning returns, FOMC dates",
+  "proposed_mnq_hypothesis": "NY 09:30-12:00 mean return in even FOMC-cycle weeks exceeds odd weeks (low power with ~8 cycles; exploratory only).",
+  "priority": 1
+ },
+ {
+  "id": "M22",
+  "name": "Turn-of-month / dash-for-cash",
+  "description": "Month-end institutional cash needs create price pressure around payment dates.",
+  "supporting_paper_ids": [
+   "10.2469/faj.v64.n2.11",
+   "10.1093/rfs/hhz054"
+  ],
+  "contradicting_paper_ids": [],
+  "testable_with_our_data": true,
+  "required_data": "Daily session returns, calendar",
+  "proposed_mnq_hypothesis": "NY-morning returns from the last trading day of the month to day +3 exceed other days (very low power, exploratory).",
+  "priority": 1
+ },
+ {
+  "id": "M23",
+  "name": "End-of-day momentum and reversal",
+  "description": "Last half hour driven by hedging and inventory; reversal of intraday losers.",
+  "supporting_paper_ids": [
+   "10.1016/j.jfineco.2021.04.029",
+   "10.1016/j.jfineco.2018.05.009",
+   "arxiv:2611.09286"
+  ],
+  "contradicting_paper_ids": [
+   "10.1002/fut.22375"
+  ],
+  "testable_with_our_data": false,
+  "required_data": "Last 30 min of RTH",
+  "proposed_mnq_hypothesis": "Not testable: our NY window ends 12:00 ET.",
+  "priority": 2
+ },
+ {
+  "id": "M24",
+  "name": "High open reverses in the first hour",
+  "description": "Openings above value driven by attention/overnight demand decline during the first trading hour.",
+  "supporting_paper_ids": [
+   "10.2139/ssrn.1004081",
+   "10.1017/s0022109012000270",
+   "10.1016/j.jfineco.2019.03.011"
+  ],
+  "contradicting_paper_ids": [],
+  "testable_with_our_data": true,
+  "required_data": "London session + NY open",
+  "proposed_mnq_hypothesis": "Related to our rejected M1 (London-inventory correction); not repeated.",
+  "priority": 1
+ },
+ {
+  "id": "M25",
+  "name": "Liquidity-void revisits",
+  "description": "Price regions crossed by aggressive bursts with little trading are revisited as liquidity refills.",
+  "supporting_paper_ids": [
+   "10.2139/ssrn.7494858",
+   "10.1103/physrevx.1.021006"
+  ],
+  "contradicting_paper_ids": [
+   "arxiv:2610.34787"
+  ],
+  "testable_with_our_data": true,
+  "required_data": "1-min footprint (volume at price)",
+  "proposed_mnq_hypothesis": "After a 1-3 min NY-morning impulse leaving >= 8 consecutive price levels with < 10% of session median volume per level, price revisits the void midpoint within 60 min at a rate >= 10 percentage points above matched random levels at equal distance.",
+  "priority": 2
+ },
+ {
+  "id": "M26",
+  "name": "Hidden liquidity / absorption",
+  "description": "Iceberg or hidden orders absorb aggressive flow without price change.",
+  "supporting_paper_ids": [
+   "10.2139/ssrn.1108485",
+   "10.1016/b978-012374258-2.50006-3"
+  ],
+  "contradicting_paper_ids": [],
+  "testable_with_our_data": "partial",
+  "required_data": "Order book (proxy: footprint)",
+  "proposed_mnq_hypothesis": "Already studied (absorption, delta-flip pullbacks).",
+  "priority": 1
+ },
+ {
+  "id": "M27",
+  "name": "Support/resistance as liquidity depth",
+  "description": "Technical levels coincide with resting depth peaks in the book.",
+  "supporting_paper_ids": [
+   "10.1093/rfs/hhg057",
+   "10.1111/1540-6261.00588"
+  ],
+  "contradicting_paper_ids": [
+   "arxiv:2610.34787"
+  ],
+  "testable_with_our_data": "partial",
+  "required_data": "Book depth (proxy: volume nodes)",
+  "proposed_mnq_hypothesis": "Volume-node/POC proxies already studied (NY POC reaction, Smart POI).",
+  "priority": 1
+ },
+ {
+  "id": "M28",
+  "name": "Probability of informed trading",
+  "description": "Information-based trading widens spreads and is lower in active instruments.",
+  "supporting_paper_ids": [
+   "10.1111/j.1540-6261.1996.tb04074.x",
+   "10.1111/j.1540-6261.1991.tb03749.x"
+  ],
+  "contradicting_paper_ids": [
+   "10.1016/j.finmar.2013.05.005"
+  ],
+  "testable_with_our_data": "partial",
+  "required_data": "Signed trade counts",
+  "proposed_mnq_hypothesis": "PIN on MNQ minute data is exploratory; low expected value.",
+  "priority": 1
+ },
+ {
+  "id": "M29",
+  "name": "Macro-release volatility window as risk filter",
+  "description": "Price adjusts in the first minute after releases; volatility stays elevated about 15 minutes.",
+  "supporting_paper_ids": [
+   "10.1111/j.1540-6261.1993.tb04750.x",
+   "10.2139/ssrn.6631518",
+   "arxiv:2508.06788"
+  ],
+  "contradicting_paper_ids": [],
+  "testable_with_our_data": "partial",
+  "required_data": "Release calendar, 1-min bars",
+  "proposed_mnq_hypothesis": "Skipping entries 09:58-10:15 ET on 10:00-release days reduces B/R0 loss-tail (5% worst trades) without reducing mean P&L.",
+  "priority": 2
+ },
+ {
+  "id": "M30",
+  "name": "Monthly time-series momentum",
+  "description": "Past 1-12 month returns predict next month in futures.",
+  "supporting_paper_ids": [
+   "10.1016/j.jfineco.2011.11.003"
+  ],
+  "contradicting_paper_ids": [
+   "10.1016/j.jfineco.2019.08.004"
+  ],
+  "testable_with_our_data": false,
+  "required_data": "Long daily history",
+  "proposed_mnq_hypothesis": "Not testable with 11 months of partial sessions.",
+  "priority": 1
+ },
+ {
+  "id": "M31",
+  "name": "Meta-labeling of primary signals",
+  "description": "A secondary classifier filters false positives and sizes positions.",
+  "supporting_paper_ids": [
+   "10.3905/jfds.2022.1.098"
+  ],
+  "contradicting_paper_ids": [
+   "10.2139/ssrn.7356724"
+  ],
+  "testable_with_our_data": true,
+  "required_data": "Primary signals + footprint features",
+  "proposed_mnq_hypothesis": "A purged walk-forward meta-label model on B/R0 signals does not exceed AUC 0.55 out of sample (expected null).",
+  "priority": 2
+ },
+ {
+  "id": "M32",
+  "name": "Optimal exits from OU calibration",
+  "description": "Profit-take/stop levels follow from an estimated mean-reverting process rather than grid search.",
+  "supporting_paper_ids": [
+   "10.2139/ssrn.2502613",
+   "10.2139/ssrn.2658641"
+  ],
+  "contradicting_paper_ids": [],
+  "testable_with_our_data": true,
+  "required_data": "1-min bars",
+  "proposed_mnq_hypothesis": "If 1-min MNQ deviations from session VWAP have OU half-life < 30 min, OTR-derived exits match or beat grid-searched exits out of sample.",
+  "priority": 1
+ },
+ {
+  "id": "M33",
+  "name": "Futures lead price discovery",
+  "description": "Most index price discovery happens in E-mini futures.",
+  "supporting_paper_ids": [
+   "10.2139/ssrn.252304"
+  ],
+  "contradicting_paper_ids": [],
+  "testable_with_our_data": false,
+  "required_data": "ETF/cash index data",
+  "proposed_mnq_hypothesis": "Not testable (no ETF data); supports focusing on futures order flow.",
+  "priority": 1
+ },
+ {
+  "id": "M34",
+  "name": "Implied-volatility band reversion",
+  "description": "Moves beyond an expected-volatility band from the prior close tend to revert within the session.",
+  "supporting_paper_ids": [
+   "10.2139/ssrn.7364204"
+  ],
+  "contradicting_paper_ids": [],
+  "testable_with_our_data": "partial",
+  "required_data": "Prior close, VXN (proxy: realized ranges)",
+  "proposed_mnq_hypothesis": "Using a band = open +/- 1x trailing 20-session median NY-morning range, breaches before 11:00 ET revert to the open by 12:00 in >= 60% of cases with positive net 30-min fade P&L (related to rejected M2).",
+  "priority": 2
+ },
+ {
+  "id": "M35",
+  "name": "Passive vs aggressive entry",
+  "description": "Retail losses stem from aggressive orders; passive orders are profitable short-term.",
+  "supporting_paper_ids": [
+   "10.2139/ssrn.3423101",
+   "10.1093/rfs/hhn046"
+  ],
+  "contradicting_paper_ids": [],
+  "testable_with_our_data": "partial",
+  "required_data": "Footprint traded volume at price for fill modelling",
+  "proposed_mnq_hypothesis": "Limit entries at signal price (fill only if footprint shows >= 2x queue-size proxy traded through) raise B/R0 net expectancy vs market entries after accounting for missed trades.",
+  "priority": 3
+ },
+ {
+  "id": "M36",
+  "name": "Gap/volume/volatility day classifier with peak giveback",
+  "description": "Days with simultaneous large gap, large early move and high early volume tend to give back from the intraday peak.",
+  "supporting_paper_ids": [
+   "arxiv:2605.11423"
+  ],
+  "contradicting_paper_ids": [
+   "arxiv:2605.04004"
+  ],
+  "testable_with_our_data": "partial",
+  "required_data": "NY open vs London close as gap proxy, 1-min volume",
+  "proposed_mnq_hypothesis": "Days with |NY open - London close|, |09:30-10:00 return| and first-minute RVOL all in their top decile (expanding) show giveback from the 09:30-12:00 extreme of > 50% of the morning range in >= 70% of cases.",
+  "priority": 2
+ },
+ {
+  "id": "M37",
+  "name": "Event-free Friday ORB",
+  "description": "ORB restricted to Fridays without major scheduled events.",
+  "supporting_paper_ids": [
+   "10.2139/ssrn.7589980"
+  ],
+  "contradicting_paper_ids": [
+   "10.2139/ssrn.7428398"
+  ],
+  "testable_with_our_data": true,
+  "required_data": "1-min bars, event calendar",
+  "proposed_mnq_hypothesis": "ORB family already studied; Friday subset has too few trades (~40) in 2026 for a meaningful test.",
+  "priority": 1
+ }
+]
