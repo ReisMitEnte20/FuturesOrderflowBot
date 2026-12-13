@@ -25,11 +25,18 @@ public sealed class Br0LiveEngine
     private readonly Dictionary<string, (PoiLevel? Level, string? Missing)> _levels = new();
     private readonly HashSet<string> _emitted = new(StringComparer.Ordinal);
 
-    public Br0LiveEngine(TradingSessionSchedule plan, decimal tick)
+    /// <param name="contract">Monatskontrakt, aus dem ALLE Kerzen dieser Engine stammen (z. B. „MNQH7“). Wechselt der Kontrakt des Charts,
+    /// wird eine neue Engine angelegt – ein Vortagsprofil wird nie in einen anderen Kontrakt übertragen.</param>
+    public Br0LiveEngine(TradingSessionSchedule plan, decimal tick, string? contract = null)
     {
         if (tick <= 0) throw new ArgumentOutOfRangeException(nameof(tick));
-        _plan = plan; _tick = tick;
+        _plan = plan; _tick = tick; Contract = contract;
     }
+
+    public string? Contract { get; }
+
+    /// <summary>true, wenn Kerzen dieses Kontrakts in diese Engine gehören. Anderer oder unbekannter Kontrakt → false (Engine neu anlegen).</summary>
+    public bool Accepts(string? contract) => Contract is not null && string.Equals(Contract, contract, StringComparison.OrdinalIgnoreCase);
 
     public decimal Tick => _tick;
     public TradingSessionSchedule Plan => _plan;
@@ -107,7 +114,7 @@ public sealed class Br0LiveEngine
         if (target is not null) (lvl, missing) = LevelFor(target, fix: cur is not null && _sess.ContainsKey(target.Id));
         return new EngineFacts(st.Phase.ToString(), cur?.Label, cur?.EndUtc, cur?.CloseOutUtc, next?.Label, next?.StartUtc,
             target is null ? null : lvl is not null, lvl?.Lower, lvl?.Upper, missing,
-            target is null ? null : NyPocReactionV1.PreviousWeekday(target.Day).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), target?.Label);
+            target is null ? null : NyPocReactionV1.PreviousWeekday(target.Day).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), target?.Label, Contract);
     }
 
     public IReadOnlyList<Candle> BarsOf(string windowId) => _sess.TryGetValue(windowId, out var s) ? s.Bars : Array.Empty<Candle>();
@@ -122,4 +129,4 @@ public sealed class Br0LiveEngine
 
 /// <summary>Zustand der Engine für den Status (nur lesend). ProfileOk null = keine Session geplant.</summary>
 public sealed record EngineFacts(string Phase, string? Current, DateTimeOffset? CurrentEndUtc, DateTimeOffset? CloseOutUtc, string? Next, DateTimeOffset? NextStartUtc,
-    bool? ProfileOk, decimal? PocLower, decimal? PocUpper, string? ProfileMissing, string? ProfileDay, string? ProfileFor);
+    bool? ProfileOk, decimal? PocLower, decimal? PocUpper, string? ProfileMissing, string? ProfileDay, string? ProfileFor, string? ProfileContract = null);

@@ -31,7 +31,7 @@ namespace FobTicks
     [DisplayName("FOB Tick-Recorder (nur lesend)")]
     public class FobTickRecorder : Indicator
     {
-        public const string RecorderVersion = "1.1.0";
+        public const string RecorderVersion = "1.2.0";
 
         [Display(Name = "Speicherordner (leer = gemeinsamer Ordner aus START-TRADING-DEMO / %APPDATA%\\FOB\\fob-local.json)")]
         public string Root { get; set; } = "";
@@ -58,6 +58,7 @@ namespace FobTicks
         private string _root = "", _rootSource = "", _contract = "";
         private SpaceState _space = new(null, SpaceLevel.Unbekannt, "noch nicht geprüft");
         private long _droppedLive;
+        private string _contractNote = "";
         private DateTime? _pausedSinceUtc;
         private bool _started, _secondInstance, _merging;
         private bool? _replay;
@@ -79,7 +80,13 @@ namespace FobTicks
         {
             var where = TickRoot.Resolve(Root);
             _root = where.Root; _rootSource = where.Source;
-            _contract = InstrumentInfo?.Instrument ?? "unbekannt";
+            // Ein Ordner je MONATSKONTRAKT (MNQZ6, MNQH7 …) – alte und neue Kontrakte nie gemischt. Ein Endloskontrakt („MNQ“) verkettet mehrere
+            // Kontrakte über den Roll: er bekommt einen eigenen, klar markierten Ordner „<Name>_endlos“ und nie den Ordner eines Monatskontrakts.
+            var raw = InstrumentInfo?.Instrument ?? "unbekannt";
+            var root3 = new string(raw.TakeWhile(char.IsLetter).ToArray());
+            root3 = root3.Length > 1 && "FGHJKMNQUVXZ".Contains(char.ToUpperInvariant(root3[^1])) && raw.Length > root3.Length && char.IsDigit(raw[root3.Length]) ? root3[..^1] : root3;
+            if (FuturesContract.TryParse(raw, root3, _cal.TradingDay(DateTime.UtcNow), out var fc)) { _contract = fc.Code; _contractNote = "Monatskontrakt"; }
+            else { _contract = TickPaths.Safe(raw) + "_endlos"; _contractNote = $"KEIN Monatskontrakt („{raw}“) – eigener Ordner, Kontrakte über den Roll gemischt; für saubere Daten den Monatskontrakt-Chart verwenden"; }
             Directory.CreateDirectory(_root);
             CheckSpace();
             try
@@ -277,7 +284,7 @@ namespace FobTicks
             lock (_gate)
                 status = new
                 {
-                    recorder = "FOB Tick-Recorder", version = RecorderVersion, updatedUtc = DateTime.UtcNow, instrument = _contract,
+                    recorder = "FOB Tick-Recorder", version = RecorderVersion, updatedUtc = DateTime.UtcNow, instrument = _contract, contractNote = _contractNote,
                     secondInstance = _secondInstance, root = _root, rootSource = _rootSource,
                     space = new { level = _space.Level.ToString(), freeBytes = _space.FreeBytes, text = _space.Text, pausedSinceUtc = _pausedSinceUtc, droppedLive = Interlocked.Read(ref _droppedLive) },
                     mode = _replay == false ? "live" : _replay == true ? "wiedergabe" : "unbekannt (wie Wiedergabe behandelt)",

@@ -2,6 +2,21 @@
 
 > Stand: **2026-12-13** (oberster Abschnitt). Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
 
+## Kontraktwechsel MNQZ6 → MNQH7 abgesichert, Testtrade entschärft sich (2026-12-13, spät)
+
+- **Befund vorher:** Die Chart-Prüfung ließ jedes Instrument zu, das mit „MNQ“ beginnt, also auch den Endloskontrakt. Laut ATAS-Cache wurde der Endloskontrakt zuletzt am 07./08.12. benutzt. Eine gespeicherte Bot-Position wurde nur nach Simulator zugeordnet, nicht nach Kontrakt. Der Recorder legte Ordner nach Instrumentname an.
+- **Jetzt (Adapter 1.3.0, Recorder 1.2.0):**
+  - `FuturesContract` (TickStore): Monatskontrakt, Verfall, Rolltermin aus `rollDaysBeforeExpiry` (config, CME-Regel 8), Front-Monat.
+  - `ChartGate`: sperrt den Endloskontrakt, einen Nicht-Front-Kontrakt und Instrument ≠ Order-Kontrakt.
+  - Engine an genau einen Kontrakt gebunden: kein Profil-Übertrag, bei Wechsel Sperre und Entschärfen.
+  - `Restore` übernimmt keine Position eines anderen Kontrakts.
+  - Recorder: Ordner je Monatskontrakt, Endloskontrakt nach `_endlos`.
+  - Dashboard: Kontrakt-, Profil- und Recorder-Prüfung je Kontrakt. Trade-Zeile und Replay zeigen den Kontrakt.
+  - Technischer Testtrade: schaltet sich für den Test selbst scharf. Danach ist die Strategie immer NICHT scharf (`DemoTechGuard`).
+- **Hinweis:** Nach CME-Regel (8 Tage vor Verfall 18.12.) war der Rolltermin Do 10.12.2026. Am 14.12. ist laut beiden Angaben MNQH7 Front.
+- **Tests:** dotnet 1205/1205 (+8).
+- **Nicht in ATAS bestätigt:** wie ATAS `Security.Code` und `InstrumentInfo.Instrument` für Monats- und Endloskontrakt tatsächlich meldet. Der Cache-Ordner `MNQZ6@CME` spricht für „MNQZ6“. Meldet ATAS etwas anderes, sperrt der Bot mit dem gemeldeten Namen in der Kontrollzentrale.
+
 ## Demo-Inbetriebnahme: Ein-Klick-Start, gemeinsamer Tick-Ordner, Kontrollzentrale (2026-12-13, abends)
 
 - **`START-TRADING-DEMO.cmd`** (Repo-Hauptordner) → `scripts/start-trading-demo.ps1`:

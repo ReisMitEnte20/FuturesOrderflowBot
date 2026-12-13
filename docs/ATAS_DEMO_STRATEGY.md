@@ -1,4 +1,4 @@
-# ATAS-Demo-Strategie B/R0 – „FOB · NY-POC + Eröffnungs-Pullback · DEMO“ (Stand 13.12.2026, Adapter 1.2.0)
+# ATAS-Demo-Strategie B/R0 – „FOB · NY-POC + Eröffnungs-Pullback · DEMO“ (Stand 13.12.2026, Adapter 1.3.0)
 
 Orders gehen **nur** an ein Portfolio, das ATAS selbst als **Simulator** meldet **und** das du ausdrücklich freigegeben hast.
 Keine Echtgeld-, Prop-Eval- oder Funded-Orders. Die „OF Live Bridge (read-only)“ bleibt unverändert lesend.
@@ -15,7 +15,7 @@ Keine Echtgeld-, Prop-Eval- oder Funded-Orders. Die „OF Live Bridge (read-only
    - Probelauf ohne Start: `scripts\start-trading-demo.ps1 -DryRun`
 2. **In ATAS:**
    - mit dem **ATAS-Simulator** verbinden
-   - MNQ-Chart (Front-Monat) öffnen: **1 Minute, Scale 1**, mindestens 5 Tage laden
+   - Chart **MNQH7** (Monatskontrakt, nicht Endlos-„MNQ“) öffnen: **1 Minute, Scale 1**, mindestens 5 Tage laden
    - Indikator **„FOB Tick-Recorder (nur lesend)“** hinzufügen, Feld „Speicherordner“ **leer** lassen
    - Strategie **„FOB · NY-POC + Eröffnungs-Pullback · DEMO“** hinzufügen:
      - Portfolio = Simulator-Portfolio
@@ -29,9 +29,31 @@ Keine Echtgeld-, Prop-Eval- oder Funded-Orders. Die „OF Live Bridge (read-only
 4. **Scharf schalten nur bewusst** in ATAS: Aktion „Neue Einstiege erlauben (scharf schalten)“. Danach zeigt die Kontrollzentrale „Alles bereit – Strategie ist scharf (nur ATAS-Simulator)“.
 5. **Trades:** `/demo` → **Trades** (`/demo?a=trades`). Dort stehen Signal, ATAS-Demo-Fill, Modell-Fill, Ergebnis und **Abspielen**.
 
+### Kontraktwechsel MNQZ6 → MNQH7 (Adapter 1.3.0, Recorder 1.2.0)
+
+**Montag, 14.12.2026: im Chart `MNQH7` wählen.** Den Endloskontrakt „MNQ“ und `MNQZ6` nicht wählen.
+
+| Prüfung | Verhalten (fail-closed) |
+|---|---|
+| Monatskontrakt erkannt? | Gehandelt wird `Security.Code`. Er muss ein Monatskontrakt sein (`FuturesContract`). Der Endloskontrakt „MNQ“ wird gesperrt („Kein Monatskontrakt“), denn sein Verlauf ist über den Roll verkettet. |
+| Front-Monat? | Rolltermin = Verfall (dritter Freitag) − `rollDaysBeforeExpiry` aus `config/instruments/mnq*.json` (CME-Regel 8). Danach gilt: Z6 verfällt am 18.12.2026, Rolltermin 10.12.2026. Ab dem CME-Handelstag Mo 14.12. (beginnt So 18:00 ET) ist nur `MNQH7` erlaubt, `MNQZ6` wird gesperrt. |
+| NY-Vortagsprofil aus anderem Kontrakt? | Nein. Die Engine ist an genau einen Kontrakt gebunden (`Br0LiveEngine.Contract`). Alle Kerzen kommen aus dem Chart dieses Kontrakts. Wechselt der Kontrakt ohne Neuberechnung, sperrt der Adapter alle Signale und entschärft. Ein Profil wird nie übertragen. Das Dashboard zeigt das Profil nur grün, wenn Profil-Kontrakt = gehandelter Kontrakt. |
+| Gespeicherte Position eines anderen Kontrakts | Sie wird nie übernommen. Der Bot sperrt mit Klartext (z. B. „gehört zu MNQZ6, der Chart handelt MNQH7“). |
+| Tick-Recorder | Er legt einen Ordner je Monatskontrakt an (`MNQZ6`, `MNQH7`). Ein Endloskontrakt landet getrennt in `<Name>_endlos`. Die Kontrollzentrale warnt, wenn der Recorder einen anderen Kontrakt aufnimmt als die Strategie handelt. |
+| Journal und Replay | Ein Lauf hat genau einen Kontrakt (`run.json`). Trade-Zeile und Replay-Kopf zeigen ihn. Die Replay-Daten liegen im selben Lauf-Ordner. |
+
+**Folge für Montag:**
+- Das Vortagsprofil ist die NY-Session vom Fr 11.12. aus **MNQH7-Daten**.
+- Liefert der Chart diese Session nicht, steht „NY-Session … fehlt“. Dann gibt es keinen V1-Trade und kein Ersatzlevel.
+- Nach CME-Regel war H7 am 11.12. schon Front, die Volumenbasis sollte also tragen. Geprüft wird das erst am Montag in ATAS.
+
 ### Technischer Simulator-Test (getrennt von B/R0)
 
 Mit der Aktion **„Technischer Testtrade …“** prüfst du die Kette Signal → Order → Fill → Stop+Ziel → Ausstieg → Journal → Replay, ohne auf ein B/R0-Signal zu warten.
+
+**Scharf schalten musst du dafür nicht von Hand.** Der Test schaltet sich mit derselben Simulatorprüfung selbst scharf.
+
+**Nach dem Test ist die Strategie IMMER wieder NICHT scharf.** Das gilt auch, wenn sie vorher scharf war, und auch bei Ablehnung oder Sperre (Journal: `tech-test-end`). Für B/R0 schaltest du danach bewusst neu scharf.
 
 **Bedingung:** Das volle Order-Gate muss frei sein, das heißt:
 - Simulator positiv erkannt
@@ -58,7 +80,7 @@ Mit der Aktion **„Technischer Testtrade …“** prüfst du die Kette Signal �
 2. In ATAS: eigene Orders mit Kommentar `FOB:TECH-…`. Nach dem Ausstieg ist keine Bot-Order mehr offen, die Position ist flach.
 3. `/demo?a=trades`: Die Zeile mit Etikett zeigt Demo-Einstieg und -Ausstieg, Netto nach Gebühren und **Abspielen** (Ticks/Kerzen werden während des Tests mitgeschrieben).
 4. ATAS neu starten (nur ohne offene Position): Der Trade steht weiter im Journal.
-5. Danach „Neue Einstiege stoppen“, wenn B/R0 nicht handeln soll.
+5. Die Kontrollzentrale zeigt danach „nicht scharf“. Das Journal enthält `tech-test-end`.
 
 ## Kurzanleitung (ein Bildschirm)
 
@@ -71,7 +93,7 @@ Mit der Aktion **„Technischer Testtrade …“** prüfst du die Kette Signal �
    ```
    Das Skript schreibt in `%APPDATA%\ATAS\Strategies`. Es beendet nichts. Läuft ATAS mit einer alten Version, bricht es ab.
 2. **ATAS starten** (nicht während einer laufenden Aufnahme neu starten). Verbindung **ATAS Sim** herstellen.
-3. **Chart öffnen:** MNQ (Front-Monat), Zeitrahmen **1 Minute** (Typ „Zeitrahmen“, M1, kein Range/Tick), **Chart-Scale 1** (Preis-Gruppierung aus). Mindestens die **letzten 3 Handelstage** laden, sonst fehlt das Vortagsprofil. Bei falschem Instrument, Zeitrahmen oder Scale rechnet der Bot nicht und steht im Dashboard auf „CHART GESPERRT“ mit Grund.
+3. **Chart öffnen:** Monatskontrakt (am 14.12.2026: **MNQH7**; Endloskontrakt „MNQ“ wird gesperrt), Zeitrahmen **1 Minute** (Typ „Zeitrahmen“, M1, kein Range/Tick), **Chart-Scale 1** (Preis-Gruppierung aus). Mindestens die **letzten 5 Handelstage** laden, sonst fehlt das Vortagsprofil. Bei falschem Instrument, Zeitrahmen oder Scale rechnet der Bot nicht und steht im Dashboard auf „CHART GESPERRT“ mit Grund.
 4. **Strategie hinzufügen:** im Chart **Strategien** öffnen und **„FOB · NY-POC + Eröffnungs-Pullback · DEMO“** wählen.
 5. In der Strategie als **Portfolio** dein ATAS-Sim-Konto wählen. Dieselbe Kennung bei **„Freigegebenes Sim-Portfolio (exakte Kennung)“** eintragen.
 6. Strategie in ATAS **starten** (Start-Schalter der Strategie).

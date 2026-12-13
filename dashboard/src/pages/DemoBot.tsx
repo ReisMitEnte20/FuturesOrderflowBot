@@ -149,7 +149,7 @@ function Trades({ q, go }: { q: URLSearchParams; go: (kv: Record<string, string 
               {rows!.filter((r) => r.day === d).map((r) => (
                 <tr key={r.runId + r.signalId} className="border-t border-[var(--line)] text-[var(--fg)]" data-testid="trade-row">
                   <td className="py-1.5 mono">{NY.format(Date.parse(r.decidedAt))}</td>
-                  <td>{r.technicalTest ? <span className="mr-1 rounded border border-[#f0c35a] px-1 text-[11px] text-[#f0c35a]" data-testid="tech-badge">TECHNISCHER TEST · zählt nicht</span> : null}{r.technicalTest ? "" : r.kind} {r.side} · {r.session}</td>
+                  <td>{r.technicalTest ? <span className="mr-1 rounded border border-[#f0c35a] px-1 text-[11px] text-[#f0c35a]" data-testid="tech-badge">TECHNISCHER TEST · zählt nicht</span> : null}{r.technicalTest ? "" : r.kind} {r.side} · {r.session}{r.contract ? ` · ${r.contract}` : ""}</td>
                   <td className="max-w-[260px]">{r.decision}{r.blockers[0] ? <div className="text-[11px] text-[var(--fg-dim)]">{r.blockers[0]}</div> : null}</td>
                   <td className="mono">{r.demoEntry != null ? `${pts(r.demoEntry)} → ${pts(r.demoExit)}` : "–"}</td>
                   <td className="mono">{r.modelEntry != null ? `${pts(r.modelEntry)} → ${pts(r.modelExit)}` : r.modelSkip ?? "–"}</td>
@@ -228,7 +228,7 @@ function TradeReplay({ run, sig, history, onBack }: { run: string; sig: string; 
     <div className="space-y-3" data-testid="trade-replay">
       <div className="flex flex-wrap items-center gap-2">
         <Back onBack={onBack} />
-        <span className="text-[15px] font-semibold text-[var(--fg)]">{tr.kind} {tr.side} · {tr.session} · {tr.day}</span>
+        <span className="text-[15px] font-semibold text-[var(--fg)]">{tr.kind} {tr.side} · {tr.session} · {tr.day}{tr.contract ? ` · ${tr.contract}` : ""}</span>
         <span className={cn("rounded px-2 py-0.5 text-[12px]", tr.decision.startsWith("HISTORISCH") ? "border border-[#f0c35a] text-[#f0c35a]" : "border border-[var(--line)] text-[var(--fg-dim)]")}>{tr.decision}</span>
       </div>
       <p className={cn("text-[13px]", r.resolution === "ticks" ? "text-[var(--fg-dim)]" : "text-[#f0c35a]")} data-testid="resolution">{r.resolutionText}</p>

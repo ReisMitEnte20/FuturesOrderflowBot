@@ -260,6 +260,13 @@ public sealed class DemoOrderController
             else _log(new DemoEvent { T = Iso(now), Type = "reconcile", Text = foreignActive > 0 ? $"Flach, {foreignActive} fremde Order(s) aktiv (werden nicht angefasst)" : "Flach, keine eigenen Orders – sauber" });
             return Array.Empty<DemoCmd>();
         }
+        if (!string.Equals(rec.Contract, _contract, StringComparison.OrdinalIgnoreCase))
+        {
+            // Kontraktwechsel: die gespeicherte Bot-Position gehört zu einem anderen Kontrakt (z. B. MNQZ6, Chart jetzt MNQH7). Nie übernehmen, nie raten.
+            Halt(now, $"Gespeicherte Bot-Position gehört zu {rec.Contract}, der Chart handelt {_contract} – nicht übernommen. In ATAS einen {rec.Contract}-Chart mit der Strategie öffnen " +
+                      $"oder die {rec.Contract}-Position selbst prüfen/schließen; danach „Sperre nach Abgleich aufheben“.");
+            return Array.Empty<DemoCmd>();
+        }
         int expected = (rec.Long ? 1 : -1) * rec.Qty;
         var s = new Br0Signal(rec.SignalId, rec.Kind, rec.Session, rec.Day, rec.Long, DateTimeOffset.MinValue, rec.AvgFill, rec.Stop, "aus Journal wiederhergestellt");
         if (reportedNet == 0)

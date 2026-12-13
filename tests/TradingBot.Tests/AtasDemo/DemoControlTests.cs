@@ -115,14 +115,14 @@ public sealed class DemoControlTests : IDisposable
             feed = new { connected = true, lastTradeWallUtc = iso(now) },
             account = new { ok = true, blockers = Array.Empty<string>(), kind = "Simulator", approvedSet = true },
             session = new { phase = "Open", current = "New York", currentEndUtc = iso(now.AddHours(1)), closeOutUtc = iso(now.AddMinutes(55)), next = "London", nextStartUtc = iso(now.AddHours(18)),
-                profile = new { ok = true, lower = 21000.25m, upper = 21001.0m, day = "2026-12-11", forSession = "New York" } },
+                profile = new { ok = true, lower = 21000.25m, upper = 21001.0m, day = "2026-12-11", forSession = "New York", contract = "MNQH7" } },
         });
         var v = new DemoNow("nicht scharf", "h", "V1 wartet", true, "vor 1 s", "lebt", "Feed lebt", false, false, new[] { "Nicht scharf geschaltet" }, "sim", "ATAS-Simulator · keine Orders", "MNQ", "B/R0", "1",
             "1.2.0", "r", null, null, "j", Inst(), iso(now), iso(now),
-            new DemoChart(true, Array.Empty<string>(), "MNQZ6", 0.25m, 0.25m, 1m, "TimeFrame", "M1", "MNQ", 0.25m), new DemoToday(now.ToString("yyyy-MM-dd"), 0, 0, 0, 0, 0m));
+            new DemoChart(true, Array.Empty<string>(), "MNQH7", 0.25m, 0.25m, 1m, "TimeFrame", "M1", "MNQ", 0.25m, "MNQH7", "MNQH7", "MNQH7"), new DemoToday(now.ToString("yyyy-MM-dd"), 0, 0, 0, 0, 0m));
         var tech = new DemoTradeRow("r", "TECH-1", "TECH-TEST", "Technischer Test", "d", "Long", iso(now), 1, 1, "gesendet", Array.Empty<string>(), null, 1, 2, 3, "Ziel", null, 1, 6, null,
             null, null, null, null, null, null, true, true, Array.Empty<DemoFillRow>(), true);
-        var c = DemoControlService.Build(v, status, Ticks(new { root = _dir, mode = "live", version = "1.1.0", live = new { written = 1000, older = 0 } }), new[] { tech }, now, TimeZoneInfo.Utc);
+        var c = DemoControlService.Build(v, status, Ticks(new { root = _dir, mode = "live", instrument = "MNQH7", version = "1.2.0", live = new { written = 1000, older = 0 } }), new[] { tech }, now, TimeZoneInfo.Utc);
         c.Checks.Single(x => x.Key == "sim").State.Should().Be("ok");
         c.Checks.Single(x => x.Key == "armed").State.Should().Be("info");
         c.Checks.Single(x => x.Key == "armed").Hint.Should().Contain("nie automatisch");

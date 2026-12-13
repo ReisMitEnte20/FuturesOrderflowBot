@@ -49,7 +49,7 @@ namespace FOB.AtasDemo
     [Description("B/R0: NY-POC V1 + OIP-P, 3 MNQ, Market-Einstieg, Stop + Ziel 2R (OCO), Close-out. Orders nur an ATAS-Simulator + freigegebenes Sim-Portfolio. Standard: AUS.")]
     public class FobBr0DemoStrategy : ChartStrategy
     {
-        public const string AdapterVersion = "1.2.0";
+        public const string AdapterVersion = "1.3.0";
         /// <summary>Kennung technischer Simulator-Tests: eigene Signal-Art, im Dashboard getrennt, nie in der B/R0-Statistik.</summary>
         public const string TechKind = "TECH-TEST";
         private const string Cat = "FOB Demo";
@@ -78,7 +78,7 @@ namespace FOB.AtasDemo
         [Display(Name = "Sperre nach Abgleich aufheben", GroupName = ActCat, Order = 130)]
         public bool ActClearHalt { get => false; set { if (value) Request(() => _ctl?.TryClearHalt(ReportedNet(), Now)); } }
 
-        [Display(Name = "Technischer Testtrade (nur ATAS-Simulator, Long 3 MNQ, Stop 10 Pkt, Ziel 2R, Close-out 10 min – zählt NICHT zu B/R0)", GroupName = ActCat, Order = 140)]
+        [Display(Name = "Technischer Testtrade (nur ATAS-Simulator, Long 3 MNQ, Stop 10 Pkt, Ziel 2R, Close-out 10 min – zählt NICHT zu B/R0; danach automatisch NICHT scharf)", GroupName = ActCat, Order = 140)]
         public bool ActTechTest { get => false; set { if (value) Request(TechTest); } }
 
         // ---------- Zustand ----------
@@ -107,6 +107,7 @@ namespace FOB.AtasDemo
         private bool _restored;
         private string _lastBlockText = "";
         private long _tradesReceived;
+        private readonly DemoTechGuard _tech = new();   // technischer Test läuft: an seinem Ende wird IMMER entschärft (keine Freigabe bleibt stehen)
         private bool TechActive => _ctl is not null && _ctl.Phase != DemoPhase.Flat && (_ctl.CurrentSignalId?.StartsWith("TECH-", StringComparison.Ordinal) ?? false);
 
         private static DateTimeOffset Now => DateTimeOffset.UtcNow;
@@ -147,10 +148,14 @@ namespace FOB.AtasDemo
             // Physische Kontrakt-Tickgröße aus config/instruments – NIE InstrumentInfo.TickSize (das ist die gruppierte Chart-Tickgröße, Scale 4 = 1,00).
             decimal tick = _cfg.Instrument.TickSize;
             _plan = _cfg.Plan;
-            _engine = new Br0LiveEngine(_plan, tick);
+            _chartBlockers = CheckChart();
+            _engine = new Br0LiveEngine(_plan, tick, TradedContract());   // alle Kerzen dieser Engine stammen aus genau diesem Monatskontrakt
             _shadow ??= new Br0ShadowModel(tick, 1m /* nur Preise, USD rechnet das Backend aus config */, ModelSlippageTicks, Br0Core.Contracts, e => _journal!.Write(e));
             _ctl ??= NewController();
         }
+
+        /// <summary>Gehandelter Monatskontrakt (Security.Code, z. B. „MNQH7“) oder null (Endloskontrakt/unbekannt).</summary>
+        private string? TradedContract() => ChartGate.TradedContract(_chartFacts, _cfg?.Instrument, Now);
 
         private DemoOrderController NewController() =>
             new(_cfg!.Instrument.TickSize, Br0Core.Contracts, DemoGate.SimulatorId(Portfolio?.AccountID), Security?.Code ?? "?", _journal!.RunId,
@@ -184,7 +189,7 @@ namespace FOB.AtasDemo
                 j?.Dispose();
                 _arming.Disarm("Chart neu berechnet – bitte erneut scharf schalten");
                 // Neuer Controller = neuer Abgleich aus open-position.json; Instanz gibt die Order-Sperre ab.
-                _restored = false; ReleaseLock();
+                _restored = false; ReleaseLock(); _tech.Reset();
             }
         }
 
@@ -208,6 +213,13 @@ namespace FOB.AtasDemo
             var open = Utc(c.Time);
             _chartBlockers = CheckChart();
             if (_chartBlockers.Count > 0) { _chartOk = false; _chartProblem = _chartBlockers[0]; return; }   // gruppierte/falsche Kerzen nie in Kern oder Journal
+            if (!_engine!.Accepts(TradedContract()))
+            {
+                // Kontrakt hat ohne Neuberechnung gewechselt: Profil/Kerzen der Engine gehören zu einem anderen Kontrakt → nichts übertragen, keine Signale.
+                _chartOk = false; _chartProblem = $"Kontrakt gewechselt ({_engine.Contract ?? "?"} → {TradedContract() ?? "?"}) – Strategie neu berechnen lassen (Chart neu laden). Kein Profil wird übertragen.";
+                _chartBlockers = new List<string> { _chartProblem };
+                return;
+            }
             if (open.Second != 0 || (c.LastTime - c.Time).TotalSeconds >= 60)
             {
                 _chartOk = false; _chartProblem = "Chart ist kein 1-Minuten-Zeitchart – B/R0 braucht 1-Minuten-Kerzen. Keine Signale.";
@@ -269,6 +281,7 @@ namespace FOB.AtasDemo
 
         private DemoGateResult Gate()
         {
+            TechEndCheck();
             var f = Facts();
             _arming.Observe(f.PortfolioId);
             int net = ReportedNet();
@@ -431,6 +444,12 @@ namespace FOB.AtasDemo
                     var now = Now;
                     if (_ctl is null || _engine is null) { WriteBlockedStatus(now); return; }
                     _chartBlockers = CheckChart();
+                    if (!_engine.Accepts(TradedContract()))
+                    {
+                        _chartBlockers.Add($"Kontrakt gewechselt ({_engine.Contract ?? "?"} → {TradedContract() ?? "?"}) – Strategie neu berechnen lassen (Chart neu laden)");
+                        if (_arming.Armed) { _arming.Disarm("Kontraktwechsel"); Log("disarm", "Kontraktwechsel erkannt – nicht mehr scharf"); }
+                    }
+                    TechEndCheck();
                     AutoRestore();
                     if (Portfolio?.AccountID != _lastPortfolioId) { _lastPortfolioId = Portfolio?.AccountID; _arming.Observe(_lastPortfolioId); }
                     Exec(_ctl.OnClock(now));
@@ -459,7 +478,7 @@ namespace FOB.AtasDemo
                         reportedNet = n == int.MinValue ? (int?)null : n,
                         feed = new { lastTradeWallUtc = _lastTradeWall == DateTime.MinValue ? null : DemoJson.Iso(Utc(_lastTradeWall)), lastTradeMarketUtc = _lastTradeMarket == DateTime.MinValue ? null : DemoJson.Iso(Utc(_lastTradeMarket)), connected = Connector?.IsConnected ?? false },
                         lastBarCloseUtc = _engine.LastBarClose is { } lb ? DemoJson.Iso(lb) : null,
-                        tradesReceived = _tradesReceived, account = AccountStatus(), session = SessionStatus(now), techActive = TechActive,
+                        tradesReceived = _tradesReceived, account = AccountStatus(), session = SessionStatus(now), techActive = TechActive, techRunning = _tech.Running,
                     });
                 }
                 catch (Exception ex) { try { Log("error", "Status: " + ex.Message); } catch { } }
@@ -474,6 +493,8 @@ namespace FOB.AtasDemo
                 ok = _chartBlockers.Count == 0, blockers = _chartBlockers, instrument = f?.SecurityCode ?? f?.Instrument, physicalTick = f?.PhysicalTick, chartTick = f?.ChartTick,
                 scale = f is { PhysicalTick: > 0, ChartTick: > 0 } ? f.ChartTick / f.PhysicalTick : (decimal?)null, chartType = f?.ChartType, timeFrame = f?.TimeFrame,
                 expectedInstrument = _cfg?.Instrument.Symbol, expectedTick = _cfg?.Instrument.TickSize, configError = _cfgError,
+                contract = TradedContract(), engineContract = _engine?.Contract,
+                expectedContract = _cfg is null ? null : TradingBot.TickStore.FuturesContract.Front(_cfg.Instrument.Symbol, new TradingBot.TickStore.CmeCalendar().TradingDay(DateTime.UtcNow), _cfg.Instrument.RollDaysBeforeExpiry).Code,
             };
         }
 
@@ -497,7 +518,7 @@ namespace FOB.AtasDemo
             {
                 phase = e.Phase, current = e.Current, currentEndUtc = e.CurrentEndUtc is { } a ? DemoJson.Iso(a) : null, closeOutUtc = e.CloseOutUtc is { } c ? DemoJson.Iso(c) : null,
                 next = e.Next, nextStartUtc = e.NextStartUtc is { } n ? DemoJson.Iso(n) : null,
-                profile = new { ok = e.ProfileOk, lower = e.PocLower, upper = e.PocUpper, missing = e.ProfileMissing, day = e.ProfileDay, forSession = e.ProfileFor },
+                profile = new { ok = e.ProfileOk, lower = e.PocLower, upper = e.PocUpper, missing = e.ProfileMissing, day = e.ProfileDay, forSession = e.ProfileFor, contract = e.ProfileContract },
             };
         }
 
@@ -544,10 +565,14 @@ namespace FOB.AtasDemo
         {
             EnsureCore();
             if (_ctl is null || _engine is null) { Log("tech-test-refused", "Kern nicht bereit"); return; }
-            _chartBlockers = CheckChart();
-            var g = Gate();
-            if (!g.OrdersAllowed) { Log("tech-test-refused", "Order-Gate gesperrt: " + string.Join("; ", g.Blockers)); return; }
+            if (_tech.Running) { Log("tech-test-refused", "Technischer Test läuft bereits"); return; }
             if (_ctl.Phase != DemoPhase.Flat) { Log("tech-test-refused", "Position oder Order offen"); return; }
+            _chartBlockers = CheckChart();
+            // Nur für diesen Test scharf (gleiche Konto-/Simulatorprüfung wie „scharf schalten“). Am Testende wird IMMER entschärft – auch wenn vorher scharf war.
+            if (!_arming.Armed) Arm();
+            if (!_arming.Armed) { Log("tech-test-refused", "Scharfschalten für den Test abgelehnt (siehe arm-refused)"); return; }
+            var g = Gate();
+            if (!g.OrdersAllowed) { Log("tech-test-refused", "Order-Gate gesperrt: " + string.Join("; ", g.Blockers)); DisarmAfterTech("Test nicht gestartet"); return; }
             decimal? ask = Security?.BestAskPrice > 0 ? Security.BestAskPrice : null, bid = Security?.BestBidPrice > 0 ? Security.BestBidPrice : null;
             if (ask is null) { Log("tech-test-refused", "Kein Briefkurs (Ask) vom Simulator"); return; }
             var now = Now;
@@ -560,6 +585,22 @@ namespace FOB.AtasDemo
                 ask.Value, Br0Core.RoundToTick(ask.Value - 40 * tick, tick), "Technischer Simulator-Test auf Nutzeraktion – kein B/R0-Signal, zählt nicht");
             Log("tech-test", $"Technischer Test gestartet: {s.Id} (wird im Dashboard getrennt geführt, nie in der Statistik)");
             Exec(_ctl.OnSignal(s, now, now.AddMinutes(10), g, bid, ask));
+            if (!_tech.Started(_ctl.Phase)) DisarmAfterTech("Test-Einstieg abgelehnt");   // sofort wieder entschärft; sonst Ende in Gate()/Tick()
+        }
+
+        private void DisarmAfterTech(string why)
+        {
+            _tech.Reset();
+            _arming.Disarm("Technischer Test: " + why + " – neue Einstiege AUS");
+            Log("tech-test-end", $"Technischer Test: {why}. Strategie NICHT scharf. Für B/R0 bewusst neu scharf schalten.");
+        }
+
+        /// <summary>Technischer Test beendet (flach oder gesperrt) → entschärfen. Wird vor JEDER Order-Entscheidung (Gate) und alle 5 s geprüft,
+        /// damit nach dem Test keine Handelsfreigabe für B/R0 stehen bleibt.</summary>
+        private void TechEndCheck()
+        {
+            if (_ctl is null || !_tech.EndNow(_ctl.Phase)) return;
+            DisarmAfterTech(_ctl.Phase == DemoPhase.Halted ? "beendet mit Sperre" : "beendet");
         }
 
         private void FlattenOwn()
@@ -575,7 +616,7 @@ namespace FOB.AtasDemo
         {
             lock (_lk)
             {
-                _arming.Disarm("ATAS-Strategie gestoppt");
+                _arming.Disarm("ATAS-Strategie gestoppt"); _tech.Reset();
                 Log("atas-stop", "Strategie in ATAS gestoppt – keine neuen Einstiege; eigene Schutzorders bleiben beim Simulator aktiv; Order-Sperre abgegeben");
                 ReleaseLock();
                 // Beim nächsten Start frisch aus open-position.json abgleichen (kein veralteter Zustand im Speicher).

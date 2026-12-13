@@ -67,8 +67,8 @@ public static class DemoGate
 /// </summary>
 public sealed record ChartFacts(string? Instrument, string? SecurityCode, decimal PhysicalTick, decimal PhysicalTickCost, decimal ChartTick, string? ChartType, string? TimeFrame);
 
-/// <summary>Erwarteter Kontrakt aus config/instruments (Symbol-Wurzel, Tickgröße, Tickwert).</summary>
-public sealed record InstrumentSpec(string Symbol, decimal TickSize, decimal TickValue);
+/// <summary>Erwarteter Kontrakt aus config/instruments (Symbol-Wurzel, Tickgröße, Tickwert, Rolltermin-Regel).</summary>
+public sealed record InstrumentSpec(string Symbol, decimal TickSize, decimal TickValue, int RollDaysBeforeExpiry = 8);
 
 /// <summary>
 /// Chart-Sperre (fail-closed): B/R0 rechnet POC, Footprint, Stop und Ziel in der PHYSISCHEN Tickgröße (Forschung: Rohauflösung 0,25).
@@ -77,7 +77,8 @@ public sealed record InstrumentSpec(string Symbol, decimal TickSize, decimal Tic
 /// </summary>
 public static class ChartGate
 {
-    public static List<string> Blockers(ChartFacts f, InstrumentSpec? spec)
+    /// <param name="now">Für die Kontraktprüfung (Front-Monat am CME-Handelstag). null = jetzt.</param>
+    public static List<string> Blockers(ChartFacts f, InstrumentSpec? spec, DateTimeOffset? now = null)
     {
         var b = new List<string>();
         if (spec is null) { b.Add("Instrument-Konfiguration fehlt (FOB-Demo-lib\\config\\instrument.json) – neu installieren"); return b; }
@@ -85,6 +86,7 @@ public static class ChartGate
         string inst = f.Instrument ?? f.SecurityCode ?? "";
         bool rootOk = code.StartsWith(spec.Symbol, StringComparison.OrdinalIgnoreCase) || inst.StartsWith(spec.Symbol, StringComparison.OrdinalIgnoreCase);
         if (!rootOk) b.Add($"Falsches Instrument: Chart zeigt „{(code.Length > 0 ? code : "unbekannt")}“, erlaubt ist nur {spec.Symbol}");
+        else if (ContractProblem(f, spec, now ?? DateTimeOffset.UtcNow) is { } cp) b.Add(cp);
         if (f.PhysicalTick <= 0) b.Add("Physische Tickgröße des Kontrakts nicht lesbar – keine Orders");
         else if (f.PhysicalTick != spec.TickSize) b.Add($"Kontrakt-Tickgröße {f.PhysicalTick.ToString(System.Globalization.CultureInfo.InvariantCulture)} ≠ {spec.TickSize.ToString(System.Globalization.CultureInfo.InvariantCulture)} laut Konfiguration – falsches Instrument");
         if (f.PhysicalTickCost > 0 && f.PhysicalTickCost != spec.TickValue)
@@ -98,6 +100,30 @@ public static class ChartGate
         if (!string.Equals(f.ChartType, "TimeFrame", StringComparison.OrdinalIgnoreCase) || !string.Equals(f.TimeFrame, "M1", StringComparison.OrdinalIgnoreCase))
             b.Add($"Falscher Zeitrahmen: Chart „{(string.IsNullOrEmpty(f.ChartType) ? "?" : f.ChartType)} {(string.IsNullOrEmpty(f.TimeFrame) ? "?" : f.TimeFrame)}“ – B/R0 braucht einen 1-Minuten-Zeitchart (TimeFrame M1)");
         return b;
+    }
+
+    /// <summary>
+    /// Kontraktwechsel (fail-closed): gehandelt wird Security.Code. Er muss ein Monatskontrakt sein (kein Endloskontrakt – dessen Verlauf ist über Rolls
+    /// verkettet, das NY-Vortagsprofil könnte aus dem alten Kontrakt stammen) und am CME-Handelstag der Front-Kontrakt. Meldet ATAS zusätzlich einen
+    /// Monatskontrakt als Instrument, muss er gleich sein.
+    /// </summary>
+    public static string? ContractProblem(ChartFacts f, InstrumentSpec spec, DateTimeOffset now)
+    {
+        var day = new TradingBot.TickStore.CmeCalendar().TradingDay(now.UtcDateTime);
+        string? traded = !string.IsNullOrWhiteSpace(f.SecurityCode) ? f.SecurityCode : f.Instrument;
+        if (TradingBot.TickStore.FuturesContract.Problem(traded, spec.Symbol, day, spec.RollDaysBeforeExpiry) is { } p) return p;
+        if (TradingBot.TickStore.FuturesContract.TryParse(f.Instrument, spec.Symbol, day, out var i) && TradingBot.TickStore.FuturesContract.TryParse(traded, spec.Symbol, day, out var t) && i.Code != t.Code)
+            return $"Chart-Instrument {i.Code} ≠ Order-Kontrakt {t.Code} – Chart neu öffnen";
+        return null;
+    }
+
+    /// <summary>Gehandelter Monatskontrakt (z. B. „MNQH7“) oder null.</summary>
+    public static string? TradedContract(ChartFacts? f, InstrumentSpec? spec, DateTimeOffset now)
+    {
+        if (f is null || spec is null) return null;
+        var day = new TradingBot.TickStore.CmeCalendar().TradingDay(now.UtcDateTime);
+        string? traded = !string.IsNullOrWhiteSpace(f.SecurityCode) ? f.SecurityCode : f.Instrument;
+        return TradingBot.TickStore.FuturesContract.TryParse(traded, spec.Symbol, day, out var c) ? c.Code : null;
     }
 }
 
@@ -125,4 +151,23 @@ public sealed class DemoArming
     {
         if (_armedFor is not null && !string.Equals(_armedFor, portfolioId, StringComparison.Ordinal)) Disarm("Portfolio gewechselt – Scharfschaltung zurückgesetzt");
     }
+}
+
+/// <summary>
+/// Technischer Simulator-Test: merkt sich, dass ein Test läuft, und meldet GENAU EINMAL sein Ende (flach oder gesperrt).
+/// Der Adapter entschärft dann immer – nach einem Test bleibt keine Handelsfreigabe für B/R0 stehen, auch wenn vorher scharf war.
+/// </summary>
+public sealed class DemoTechGuard
+{
+    public bool Running { get; private set; }
+    /// <summary>Nach dem Senden: läuft nur, wenn der Controller wirklich eine Order offen hat.</summary>
+    public bool Started(DemoPhase phaseAfterSend) => Running = phaseAfterSend != DemoPhase.Flat;
+    /// <summary>true genau einmal, sobald der Test beendet ist → jetzt entschärfen.</summary>
+    public bool EndNow(DemoPhase phase)
+    {
+        if (!Running || phase is not (DemoPhase.Flat or DemoPhase.Halted)) return false;
+        Running = false;
+        return true;
+    }
+    public void Reset() => Running = false;
 }

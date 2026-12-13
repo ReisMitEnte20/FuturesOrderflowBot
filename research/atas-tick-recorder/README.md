@@ -4,6 +4,10 @@ ATAS-Indikator, der eine lokale Nasdaq-Tickdatenbank aufbaut. Pro Trade werden g
 Der Indikator sendet keine Orders, greift auf kein Konto zu und macht keine Netzwerkaufrufe. Den ATAS-Cache liest er nicht.
 Die Daten gehören **nie** ins Repo.
 
+**Ein Ordner je Monatskontrakt (Version 1.2.0):**
+- `MNQZ6` und `MNQH7` werden nie gemischt.
+- Meldet ATAS keinen Monatskontrakt (Endloskontrakt „MNQ“), schreibt der Recorder nach `MNQ_endlos`. Im Status steht dann `contractNote`.
+
 **Speicherordner (Version 1.1.0):** Recorder und Backend lösen ihn gleich auf (`TickRoot.Resolve`):
 1. Feld „Speicherordner“ im Indikator (leer lassen!),
 2. Umgebungsvariable `FOB_TICKS`,

@@ -8,14 +8,15 @@ namespace TradingBot.Tests.AtasDemo;
 /// <summary>Absicherung des ATAS-Demo-Adapters: Chart-Scale/Instrument/Zeitrahmen, Konfiguration aus config/, Order-Sperre, Überfüllung.</summary>
 public class AtasDemoHardeningTests
 {
-    private static readonly InstrumentSpec Mnq = new("MNQ", 0.25m, 0.50m);
-    private static ChartFacts Chart(decimal chartTick = 0.25m, string code = "MNQZ6", decimal phys = 0.25m, decimal cost = 0.50m, string type = "TimeFrame", string tf = "M1") =>
+    private static readonly InstrumentSpec Mnq = new("MNQ", 0.25m, 0.50m, 8);
+    private static readonly DateTimeOffset Now = new(2026, 12, 15, 15, 0, 0, TimeSpan.Zero);   // nach dem Rolltermin Z6 → H7
+    private static ChartFacts Chart(decimal chartTick = 0.25m, string code = "MNQH7", decimal phys = 0.25m, decimal cost = 0.50m, string type = "TimeFrame", string tf = "M1") =>
         new("MNQ", code, phys, cost, chartTick, type, tf);
 
     [Fact]
     public void Scale_1_mnq_one_minute_chart_passes()
     {
-        ChartGate.Blockers(Chart(), Mnq).Should().BeEmpty();
+        ChartGate.Blockers(Chart(), Mnq, Now).Should().BeEmpty();
     }
 
     [Theory]
@@ -24,16 +25,16 @@ public class AtasDemoHardeningTests
     public void Grouped_chart_tick_is_blocked_with_scale_in_reason(decimal chartTick, string scale)
     {
         // ATAS liefert bei Scale 2/4 InstrumentInfo.TickSize 0,50/1,00 – das darf nie die Kontrakt-Tickgröße ersetzen.
-        var b = ChartGate.Blockers(Chart(chartTick), Mnq);
+        var b = ChartGate.Blockers(Chart(chartTick), Mnq, Now);
         b.Should().ContainSingle(x => x.Contains($"Chart-Scale {scale}") && x.Contains("Scale 1"));
     }
 
     [Fact]
     public void Wrong_instrument_and_wrong_tick_value_are_blocked()
     {
-        ChartGate.Blockers(new ChartFacts("NQ", "NQZ6", 0.25m, 5m, 0.25m, "TimeFrame", "M1"), Mnq)
+        ChartGate.Blockers(new ChartFacts("NQ", "NQH7", 0.25m, 5m, 0.25m, "TimeFrame", "M1"), Mnq, Now)
             .Should().Contain(x => x.StartsWith("Falsches Instrument")).And.Contain(x => x.StartsWith("Tickwert"));
-        ChartGate.Blockers(Chart(phys: 0m), Mnq).Should().Contain(x => x.Contains("Physische Tickgröße"));
+        ChartGate.Blockers(Chart(phys: 0m), Mnq, Now).Should().Contain(x => x.Contains("Physische Tickgröße"));
     }
 
     [Theory]
@@ -42,20 +43,20 @@ public class AtasDemoHardeningTests
     [InlineData("", "")]
     public void Wrong_or_unreadable_timeframe_is_blocked(string type, string tf)
     {
-        ChartGate.Blockers(Chart(type: type, tf: tf), Mnq).Should().ContainSingle(x => x.StartsWith("Falscher Zeitrahmen"));
+        ChartGate.Blockers(Chart(type: type, tf: tf), Mnq, Now).Should().ContainSingle(x => x.StartsWith("Falscher Zeitrahmen"));
     }
 
     [Fact]
     public void Missing_config_blocks()
     {
-        ChartGate.Blockers(Chart(), null).Should().ContainSingle(x => x.Contains("Instrument-Konfiguration fehlt"));
+        ChartGate.Blockers(Chart(), null, Now).Should().ContainSingle(x => x.Contains("Instrument-Konfiguration fehlt"));
     }
 
     [Fact]
     public void Chart_blockers_flow_into_the_order_gate()
     {
         var f = new SimulatorFacts("Simulator", false, false, "SIM-1", true, true, true);
-        var g = DemoGate.Evaluate(f, "SIM-1", true, true, true, 0, ChartGate.Blockers(Chart(1.00m), Mnq));
+        var g = DemoGate.Evaluate(f, "SIM-1", true, true, true, 0, ChartGate.Blockers(Chart(1.00m), Mnq, Now));
         g.OrdersAllowed.Should().BeFalse();
         g.Blockers[0].Should().Contain("Chart-Scale 4");
     }
@@ -72,7 +73,7 @@ public class AtasDemoHardeningTests
             File.Copy(Path.Combine(root, "config", "sessions", "london-newyork.example.json"), Path.Combine(dir, "sessions.json"));
             var c = DemoConfig.TryLoad(dir, out var err);
             err.Should().BeNull();
-            c!.Instrument.Should().Be(new InstrumentSpec("MNQ", 0.25m, 0.50m));
+            c!.Instrument.Should().Be(new InstrumentSpec("MNQ", 0.25m, 0.50m, 8));
             c.CloseOutMinutes.Should().Be(5);
             c.Plan.Definitions.Select(d => d.Key).Should().Equal("London", "NewYork");
             DemoConfig.TryLoad(Path.Combine(dir, "fehlt"), out var err2).Should().BeNull();

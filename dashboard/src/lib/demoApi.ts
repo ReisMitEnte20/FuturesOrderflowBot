@@ -31,6 +31,8 @@ export interface DemoTrade {
   signalText: string | null; demoEntry: number | null; demoExit: number | null; demoQty: number; demoExitReason: string | null; demoExitTime: string | null; demoPoints: number | null;
   demoNetUsd: number | null; demoFeeSource: string | null; modelEntry: number | null; modelExit: number | null; modelExitReason: string | null; modelSkip: string | null;
   modelPoints: number | null; modelNetUsd: number | null; hasTicks: boolean; hasBars: boolean; fills: DemoFill[]; technicalTest: boolean;
+  /** Monatskontrakt des Journal-Laufs (run.json), z. B. MNQH7 – Replay-Daten stammen aus demselben Lauf. */
+  contract?: string | null;
 }
 export interface DemoBar { t: string; o: number; h: number; l: number; c: number; v: number }
 export interface DemoTick { t: number; p: number; v: number; s: number }

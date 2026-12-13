@@ -108,6 +108,25 @@ try {
 $old = Join-Path $env:USERPROFILE 'FOB-Ticks'
 if ((Test-Path $old) -and ($old.TrimEnd('\') -ne $root.TrimEnd('\'))) { Info "Ältere Aufnahmen in $old bleiben unverändert dort (nichts wird verschoben oder gelöscht)." }
 
+# ---------------------------------------------------------------- 2b. Front-Kontrakt (gleiche Regel wie Strategie: config/instruments, Rolltermin = Verfall − rollDaysBeforeExpiry)
+$front = $null
+try {
+    $icfg = @('mnq.local.json', 'mnq.json', 'mnq.example.json') | ForEach-Object { Join-Path $repo "config\instruments\$_" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+    $ij = Get-Content $icfg -Raw -Encoding UTF8 | ConvertFrom-Json
+    $et = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, 'Eastern Standard Time')
+    $day = if ($et.Hour -ge 18) { $et.Date.AddDays(1) } else { $et.Date }      # CME-Handelstag beginnt 18:00 ET
+    if ($day.DayOfWeek -eq 'Saturday') { $day = $day.AddDays(2) } elseif ($day.DayOfWeek -eq 'Sunday') { $day = $day.AddDays(1) }
+    $codes = 'FGHJKMNQUVXZ'
+    for ($i = 0; $i -lt 6 -and -not $front; $i++) {
+        $m = (Get-Date -Year $day.Year -Month $day.Month -Day 1).Date.AddMonths($i)
+        if ($m.Month % 3 -ne 0) { continue }
+        $exp = $m; while ($exp.DayOfWeek -ne 'Friday') { $exp = $exp.AddDays(1) }; $exp = $exp.AddDays(14)
+        $roll = $exp.AddDays(-[int]$ij.rollDaysBeforeExpiry)
+        if ($day -lt $roll) { $front = "$($ij.symbol)$($codes[$m.Month - 1])$($m.Year % 10)"; $frontRoll = $roll }
+    }
+    Ok ("Handelstag {0:ddd dd.MM.yyyy}: Front-Kontrakt {1} (bleibt Front bis zu seinem Rolltermin {2:dd.MM.yyyy}). In ATAS GENAU diesen Monatskontrakt wählen, nicht den Endloskontrakt '{3}'." -f $day, $front, $frontRoll, $ij.symbol)
+} catch { Warn 'Front-Kontrakt nicht bestimmbar – in ATAS den aktuellen Monatskontrakt wählen (Kontrollzentrale prüft ihn).' }
+
 # ---------------------------------------------------------------- 3. Installierte ATAS-Bausteine
 $strat = Join-Path $env:APPDATA 'ATAS\Strategies'
 $man = Join-Path $strat 'FOB-Demo-lib\install-manifest.json'
@@ -177,7 +196,8 @@ if ($c) {
     foreach ($x in ($c.checks | Where-Object { $_.state -eq 'bad' } | Select-Object -First 4)) { Write-Host "   ✕ $($x.label): $($x.hint)" -ForegroundColor Red }
 } else { Write-Host '  Kontrollzentrale noch nicht erreichbar.' -ForegroundColor Yellow }
 Write-Host ''
-Write-Host '  In ATAS: MNQ-Chart 1 Minute, Scale 1 · Strategie „FOB · NY-POC + Eröffnungs-Pullback · DEMO“ (Simulator-Portfolio, Kennung eintragen)' -ForegroundColor White
+$fc = if ($front) { $front } else { 'MNQ-Monatskontrakt' }
+Write-Host ('  In ATAS: ' + $fc + '-Chart 1 Minute, Scale 1 · Strategie „FOB · NY-POC + Eröffnungs-Pullback · DEMO“ (Simulator-Portfolio, Kennung eintragen)') -ForegroundColor White
 Write-Host '  · Indikator „FOB Tick-Recorder (nur lesend)“ (Speicherordner leer lassen). Scharf schalten nur bewusst in ATAS.' -ForegroundColor White
 Write-Host "  Status: $ui/demo   ·   Trades: $ui/demo?a=trades" -ForegroundColor White
 Write-Host ''

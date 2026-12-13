@@ -21,8 +21,9 @@ public sealed record DemoConfig(InstrumentSpec Instrument, TradingSessionSchedul
             if (!File.Exists(sp)) { error = "sessions.json fehlt"; return null; }
             using var id = JsonDocument.Parse(File.ReadAllText(ip));
             var ir = id.RootElement;
-            var spec = new InstrumentSpec(ir.GetProperty("symbol").GetString() ?? "", ir.GetProperty("tickSize").GetDecimal(), ir.GetProperty("tickValue").GetDecimal());
-            if (spec.Symbol.Length == 0 || spec.TickSize <= 0 || spec.TickValue <= 0) { error = "instrument.json unvollständig"; return null; }
+            if (!ir.TryGetProperty("rollDaysBeforeExpiry", out var rd) || rd.ValueKind != JsonValueKind.Number) { error = "instrument.json ohne rollDaysBeforeExpiry (Kontraktwechsel nicht prüfbar) – neu installieren"; return null; }
+            var spec = new InstrumentSpec(ir.GetProperty("symbol").GetString() ?? "", ir.GetProperty("tickSize").GetDecimal(), ir.GetProperty("tickValue").GetDecimal(), rd.GetInt32());
+            if (spec.Symbol.Length == 0 || spec.TickSize <= 0 || spec.TickValue <= 0 || spec.RollDaysBeforeExpiry is < 0 or > 30) { error = "instrument.json unvollständig"; return null; }
             using var sd = JsonDocument.Parse(File.ReadAllText(sp));
             var sr = sd.RootElement;
             int closeOut = sr.TryGetProperty("closeOutMinutesBeforeEnd", out var co) ? co.GetInt32() : 0;

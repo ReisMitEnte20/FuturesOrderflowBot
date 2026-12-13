@@ -13,7 +13,8 @@ public sealed record DemoNow(string State, string Headline, string Why, bool Ada
 
 /// <summary>Chart-Prüfung des Adapters (Instrument, Zeitrahmen, Scale). Scale = Chart-Tick / Kontrakt-Tick (MNQ: 0,25 → 1; 1,00 → 4).</summary>
 public sealed record DemoChart(bool Ok, IReadOnlyList<string> Blockers, string? Instrument, decimal? PhysicalTick, decimal? ChartTick, decimal? Scale,
-    string? ChartType, string? TimeFrame, string? ExpectedInstrument, decimal? ExpectedTick);
+    string? ChartType, string? TimeFrame, string? ExpectedInstrument, decimal? ExpectedTick,
+    string? Contract = null, string? ExpectedContract = null, string? EngineContract = null);
 
 /// <summary>Tagesergebnis aus dem Journal (nur ATAS-Demo-Fills; UTC-Kalendertag).</summary>
 public sealed record DemoToday(string Day, int Signals, int Sent, int Blocked, int ClosedTrades, decimal NetUsd);
@@ -26,7 +27,7 @@ public sealed record DemoTradeRow(string RunId, string SignalId, string Kind, st
     string Decision, IReadOnlyList<string> Blockers, string? SignalText,
     decimal? DemoEntry, decimal? DemoExit, int DemoQty, string? DemoExitReason, string? DemoExitTime, decimal? DemoPoints, decimal? DemoNetUsd, string? DemoFeeSource,
     decimal? ModelEntry, decimal? ModelExit, string? ModelExitReason, string? ModelSkip, decimal? ModelPoints, decimal? ModelNetUsd,
-    bool HasTicks, bool HasBars, IReadOnlyList<DemoFillRow> Fills, bool TechnicalTest);
+    bool HasTicks, bool HasBars, IReadOnlyList<DemoFillRow> Fills, bool TechnicalTest, string? Contract = null);
 
 public sealed record DemoReplayBar(string T, decimal O, decimal H, decimal L, decimal C, decimal V);
 public sealed record DemoReplayTick(long T, decimal P, decimal V, int S);
@@ -138,7 +139,8 @@ public sealed class DemoJournalService
             string? CS(string k) => ch.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
             decimal? CD(string k) => ch.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDecimal() : null;
             var cb = ch.TryGetProperty("blockers", out var cbl) && cbl.ValueKind == JsonValueKind.Array ? cbl.EnumerateArray().Select(e => e.GetString() ?? "").ToList() : new List<string>();
-            chart = new DemoChart(cb.Count == 0, cb, CS("instrument"), CD("physicalTick"), CD("chartTick"), CD("scale"), CS("chartType"), CS("timeFrame"), CS("expectedInstrument"), CD("expectedTick"));
+            chart = new DemoChart(cb.Count == 0, cb, CS("instrument"), CD("physicalTick"), CD("chartTick"), CD("scale"), CS("chartType"), CS("timeFrame"), CS("expectedInstrument"), CD("expectedTick"),
+                CS("contract"), CS("expectedContract"), CS("engineContract"));
         }
         string state = !reporting ? "aus" : S("state") ?? "unbekannt";
         string head = state switch
@@ -194,8 +196,9 @@ public sealed class DemoJournalService
             bool hist = File.Exists(Path.Combine(dir, "HISTORICAL"));
             bool hasTicks = new FileInfo(Path.Combine(dir, "ticks.jsonl")) is { Exists: true, Length: > 0 };
             bool hasBars = new FileInfo(Path.Combine(dir, "bars.jsonl")) is { Exists: true, Length: > 0 };
+            string? contract = RunContract(dir);   // Kontrakt des Laufs (run.json) – ein Lauf hat genau einen Kontrakt, Replay-Daten liegen im selben Ordner
             foreach (var g in DemoJournal.ReadEvents(dir).Where(e => e.Sig is not null).GroupBy(e => e.Sig!))
-                if (Build(run, g.Key, g.ToList(), costs, hasTicks, hasBars, tech) is { } row) res.Add(hist ? row with { Decision = "HISTORISCH – keine Order, kein ATAS-Demo-Fill" } : row);
+                if (Build(run, g.Key, g.ToList(), costs, hasTicks, hasBars, tech) is { } row0 && (row0 with { Contract = contract }) is var row) res.Add(hist ? row with { Decision = "HISTORISCH – keine Order, kein ATAS-Demo-Fill" } : row);
         }
         return res.OrderByDescending(r => r.DecidedAt).ToList();
     }
@@ -237,6 +240,20 @@ public sealed class DemoJournalService
         return new DemoTradeRow(run, sig, s.Kind ?? "", s.Session ?? "", s.Day ?? "", s.Side ?? "", s.Mt ?? s.T, s.Ref ?? 0, s.Stop ?? 0, decision, blockers, s.Text,
             de, dx, qty, exit?.Reason, exit?.T, dPts, dNet is null ? null : Math.Round(dNet.Value, 2), qty == 0 ? null : feeReported ? "ATAS-Simulator (gemeldet)" : costs.Src,
             mf?.Px, mx?.Px, mx?.Reason, ms?.Reason, mPts, mNet is null ? null : Math.Round(mNet.Value, 2), hasTicks, hasBars, rows, tech || IsTech(s.Kind, sig));
+    }
+
+    private static string? RunContract(string runDir)
+    {
+        try
+        {
+            var p = Path.Combine(runDir, "run.json");
+            if (!File.Exists(p)) return null;
+            using var d = JsonDocument.Parse(File.ReadAllText(p));
+            foreach (var k in new[] { "contract", "Contract" })
+                if (d.RootElement.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String) return v.GetString();
+        }
+        catch (Exception ex) when (ex is IOException or JsonException) { }
+        return null;
     }
 
     /// <summary>Technischer Simulator-Test (Aktion im Adapter): nie B/R0, nie in Ergebnis/Statistik.</summary>

@@ -91,13 +91,17 @@ public sealed class DemoControlService
         if (ch is null) { c.Add(new("contract", "MNQ-Kontrakt", "bad", "unbekannt", rep ? "Chart-Status fehlt – Strategie neu hinzufügen." : addStrategy)); c.Add(new("scale", "Scale und Tickgröße", "bad", "unbekannt", "Chart: 1 Minute, Scale 1 (MNQ-Tick 0,25).")); }
         else
         {
-            string inst = ch.Instrument ?? v.Contract ?? "?";
-            bool isMnq = ch.ExpectedInstrument is { } ei && inst.StartsWith(ei, StringComparison.OrdinalIgnoreCase);
-            c.Add(isMnq ? new("contract", "MNQ-Kontrakt", "ok", inst, null)
-                : new("contract", "MNQ-Kontrakt", "bad", $"{inst} (erwartet {ch.ExpectedInstrument})", "Chart-Instrument auf MNQ (aktueller Front-Monat) umstellen."));
+            string inst = ch.Contract ?? v.Contract ?? ch.Instrument ?? "?";
+            string exp = ch.ExpectedContract ?? ch.ExpectedInstrument ?? "MNQ";
+            var cblock = ch.Blockers.FirstOrDefault(b => b.Contains("Monatskontrakt") || b.Contains("Front-Kontrakt") || b.Contains("Kontrakt gewechselt") || b.Contains("Quartalskontrakt") || b.Contains("Order-Kontrakt"));
+            bool wrongRoot = ch.ExpectedInstrument is { } ei && !(v.Contract ?? ch.Instrument ?? "").StartsWith(ei, StringComparison.OrdinalIgnoreCase);
+            c.Add(cblock is null && !wrongRoot && ch.Contract is not null
+                ? new("contract", "MNQ-Kontrakt", "ok", $"{inst} = Front-Kontrakt" + (ch.EngineContract is { } ec && ec != inst ? $" (Engine {ec})" : ""), null)
+                : new("contract", "MNQ-Kontrakt", "bad", cblock ?? $"{v.Contract ?? ch.Instrument ?? "?"} (erwartet {exp})",
+                    $"Im Chart das Instrument {exp} (Monatskontrakt, nicht den Endloskontrakt „MNQ“) wählen; Strategie und Recorder bleiben auf dem Chart und rechnen neu."));
             string sc = $"Scale {ch.Scale?.ToString("0.##", De) ?? "?"} · Tick {ch.PhysicalTick?.ToString("0.00", De) ?? "?"} (erwartet {ch.ExpectedTick?.ToString("0.00", De)}) · {ch.ChartType} {ch.TimeFrame}";
-            var other = ch.Blockers.Where(b => !b.Contains("Instrument", StringComparison.OrdinalIgnoreCase)).ToList();
-            c.Add(ch.Ok ? new("scale", "Scale und Tickgröße", "ok", sc, null)
+            var other = ch.Blockers.Where(b => !b.Contains("Instrument", StringComparison.OrdinalIgnoreCase) && !b.Contains("ontrakt", StringComparison.Ordinal)).ToList();
+            c.Add(ch.Ok || other.Count == 0 && ch.Scale == 1 ? new("scale", "Scale und Tickgröße", "ok", sc, null)
                 : new("scale", "Scale und Tickgröße", "bad", sc, (other.FirstOrDefault() ?? ch.Blockers.FirstOrDefault() ?? "Chart passt nicht") + " → Chart: Zeitrahmen 1 Minute, Scale 1."));
         }
 
@@ -108,10 +112,13 @@ public sealed class DemoControlService
             bool? pok = pr.ValueKind == JsonValueKind.Object ? Bool(pr, "ok") : null;
             string? pday = pr.ValueKind == JsonValueKind.Object ? Str(pr, "day") : null, pfor = pr.ValueKind == JsonValueKind.Object ? Str(pr, "forSession") : null;
             decimal? lo = pr.ValueKind == JsonValueKind.Object ? Dec(pr, "lower") : null, hi = pr.ValueKind == JsonValueKind.Object ? Dec(pr, "upper") : null;
+            string? pcon = pr.ValueKind == JsonValueKind.Object ? Str(pr, "contract") : null;
+            // Nur ein Profil aus GENAU dem gehandelten Monatskontrakt zählt; sonst (oder Kontrakt unbekannt) rot – kein POC wird übertragen.
+            if (pok == true && (pcon is null || v.Chart?.Contract is not { } tc || !string.Equals(pcon, tc, StringComparison.OrdinalIgnoreCase))) pok = false;
             c.Add(pok switch
             {
-                true => new("profile", "NY-Vortagsprofil", "ok", $"NY-Session {DayDe(pday)} vorhanden · POC {lo?.ToString("0.00", De)}–{hi?.ToString("0.00", De)} (für {pfor})", null),
-                false => new("profile", "NY-Vortagsprofil", "bad", (pr.ValueKind == JsonValueKind.Object ? Str(pr, "missing") : null) ?? $"NY-Session {DayDe(pday)} fehlt",
+                true => new("profile", "NY-Vortagsprofil", "ok", $"NY-Session {DayDe(pday)} aus {pcon} · POC {lo?.ToString("0.00", De)}–{hi?.ToString("0.00", De)} (für {pfor})", null),
+                false => new("profile", "NY-Vortagsprofil", "bad", (pr.ValueKind == JsonValueKind.Object ? Str(pr, "missing") : null) ?? (lo is not null ? $"Profil-Kontrakt {pcon ?? "unbekannt"} ≠ gehandelter Kontrakt {v.Chart?.Contract ?? "unbekannt"} – nicht verwendet" : $"NY-Session {DayDe(pday)} fehlt"),
                     "Im Chart mehr Historie laden (Chart-Einstellungen → Tage laden: mindestens 5), dann die Strategie neu berechnen lassen. V1 handelt ohne Vortagsprofil nicht."),
                 _ => new("profile", "NY-Vortagsprofil", "info", "keine Session geplant", null),
             });
@@ -140,9 +147,13 @@ public sealed class DemoControlService
         else
         {
             string mode = Str(rec.Value, "mode") ?? "?";
+            string recInst = Str(rec.Value, "instrument") ?? "?";
+            string? traded = v.Chart?.Contract;
             string space = Str(rec.Value, "space", "level") ?? "Ok";
             c.Add(space == "Stopp" ? new("recorder", "Tick-Recorder aktiv", "bad", "pausiert – Laufwerk fast voll", "Platz auf dem Tick-Laufwerk schaffen oder anderes Laufwerk wählen (START-TRADING-DEMO.cmd). Vorhandene Aufnahmen bleiben unangetastet.")
-                : mode == "live" ? new("recorder", "Tick-Recorder aktiv", "ok", $"schreibt live · Version {Str(rec.Value, "version")}" + Depth(rec.Value), null)
+                : recInst.EndsWith("_endlos", StringComparison.Ordinal) ? new("recorder", "Tick-Recorder aktiv", "warn", $"schreibt nach {recInst} – Endloskontrakt, Kontrakte gemischt", "Recorder auf den Chart mit dem Monatskontrakt legen (gleicher Chart wie die Strategie).")
+                : mode == "live" && traded is not null && !string.Equals(recInst, traded, StringComparison.OrdinalIgnoreCase) ? new("recorder", "Tick-Recorder aktiv", "warn", $"nimmt {recInst} auf, Strategie handelt {traded}", $"Recorder auf den {traded}-Chart legen; die {recInst}-Daten bleiben getrennt erhalten.")
+                : mode == "live" ? new("recorder", "Tick-Recorder aktiv", "ok", $"schreibt live {recInst} · Version {Str(rec.Value, "version")}" + Depth(rec.Value), null)
                 : new("recorder", "Tick-Recorder aktiv", "warn", $"Modus: {mode} – getrennter Replay-Ordner", "Für echte Aufnahme den Chart live (nicht im Replay) laufen lassen."));
         }
 
