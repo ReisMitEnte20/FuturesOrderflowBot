@@ -1,0 +1,19 @@
+{
+  "id": "lucid-amt",
+  "frozenAt": "2026-12-13 Ortszeit (vor dem ersten Lauf, keine Ergebnisse bekannt)",
+  "note": "Drei neue Auktions-/Volumen-Mechanismen (docs/AMT_IDEAS_REGISTER.md): M1 London-Inventar-Korrektur (nur NY), M2 Rückkehr ins adaptive VWAP-Band, M3 POC-Wanderung. Je a (Hauptvariante), b (ohne Orderflow-Bedingung), c (Kontrolle). Nur Simulation.",
+  "slipTicks": [1, 2],
+  "minBarIndex": 15,
+  "lastEntryBeforeCloseOutMin": 20,
+  "maxEntriesPerSession": 3,
+  "m1": { "inventoryMin": 0.5, "firstBars": 5, "lastBar": 30 },
+  "m2": { "bandSigma": 2.0, "maxBarsOutside": 10 },
+  "m3": { "lookback": 20, "rangeBars": 15, "rangeFactor": 0.5, "maxBarsAfter": 15, "gridTicks": 4 },
+  "testFrom": "2026-08-01",
+  "topDaysOut": 3,
+  "accountModels": [
+    { "key": "M1", "kinds": ["M1a"] }, { "key": "M2", "kinds": ["M2a"] }, { "key": "M3", "kinds": ["M3a"] },
+    { "key": "B-R0+M1", "kinds": ["V1", "OIP-P", "M1a"] }, { "key": "B-R0+M2", "kinds": ["V1", "OIP-P", "M2a"] }, { "key": "B-R0+M3", "kinds": ["V1", "OIP-P", "M3a"] }
+  ],
+  "reference": "B-R0"
+}
