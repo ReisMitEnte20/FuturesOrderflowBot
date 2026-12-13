@@ -2,6 +2,34 @@
 
 > Stand: **2026-12-13** (oberster Abschnitt). Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
 
+## PROJECT ALPHA III – Abgleich, Geld, P1-Shadow, Terminal (2026-12-13, abends)
+
+- **Branch:** `research/alpha2-pair` (Worktree `A:\Projects\FOB-alpha`), Commits c82168ba … 0777039a. **Nicht gemergt, nicht gepusht.**
+- **Ergebnis** (`docs/alpha/ALPHA3_RESULTS.md`):
+  - Claude = Codex: decisions 2160/2160; accounts nur dokumentierte Definitionen D1/D2; 0 Fehler.
+  - Monatsmedian ab Eval = 0 USD bei P0 und P1.
+  - P1 nur historisch leicht vorn (im Rauschen, Juli-abhängig) → SHADOW-TEST.
+  - P2–P5 und K1–K5 verworfen. ML und 4RxV: DATEN FEHLEN.
+- **Vorwärtsregister** `docs/alpha/ALPHA3_FORWARD_REGISTER.md` (ALPHA3-SHADOW-01, Freeze 13.12.2026 16:00 UTC):
+  - P1 nur virtuell, `orderPermission false`.
+  - Checkpoints bei 20 und 60 Kontotagen, Entscheidung nach 120.
+  - API `GET /api/backtest/ofv2/forward/shadow`; Journal append-only nur im eigenen Worktree.
+- **Dashboard „Research Terminal“** (`/alpha`, 8 Bereiche): Command Center, Strategievergleich, Evaluation, Funded & Auszahlungen, Forward Test,
+  Trade Explorer (Replay pausiert vor dem Signal, 1×, 1m/5m, Delta, Footprint), Research Lab, Datenqualität.
+  API `/api/alpha/alpha3`, `/alpha3/trades`, `/alpha3/session`. Screenshots `F:\FOB-Alpha\alpha3\screens`.
+- **Paket:** `D:\ALPHA_RESEARCH_EXPORT\ALPHA3_PAIR_CLAUDE.zip` (59 Dateien, Prüfsumme in `.sha256`, privat).
+  Builder `research/alpha/export/build_alpha3_package.py`.
+- **Tests:**
+  - dotnet 1251/1251; Build ok.
+  - Clean Clone mit `FobNoPrivate=true`: Build ok, Tests 1244 + 5 übersprungen. 1 Fehler nur durch zu wenig Platz auf C: (4,8 GB < 5 GB Recorder-Schwelle); mit TEMP auf F: grün.
+  - npm 249/249, tsc ok, Vite-Build ok.
+- **Offen:**
+  - C: hat kaum Platz.
+  - Recorder hat noch keinen vollständigen Ticktag (`D:\FOB-Ticks` leer).
+  - Klickpfade im Terminal nur per URL und Unit-Tests geprüft (kein interaktiver Browser).
+  - Merge-Entscheidung liegt beim Nutzer.
+- **Nächster Schritt:** Vorwärtstest laufen lassen, Checkpoint nach 20 Kontotagen (mindestens 10 P1-Trades). Recorder für vollständige Ticktage starten.
+
 ## PROJECT ALPHA II – Doppelprüfung P0–P5 + Auszahlungen (2026-12-13, nachmittags)
 
 - **Branch:** `research/alpha2-pair` im Worktree `A:\Projects\FOB-alpha`, Basis 0686e527. **Nicht gemergt, nicht gepusht** (Auftrag: kein Merge/Push auf main).

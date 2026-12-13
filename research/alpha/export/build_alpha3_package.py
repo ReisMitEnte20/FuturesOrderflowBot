@@ -89,7 +89,7 @@ UNITS = {
     "entry/stop/target/exit": "Indexpunkte MNQ (Front laut Rollkalender)",
     "slip": "Ticks je Seite (1 = Primär, 2 = Stress)",
     "Zeiten *_utc": "UTC ISO-8601; Tage YYYY-MM-DD (Handelstag = Sessiondatum UTC)",
-    "Sessions": "London 08:00–11:00 UTC, NewYork 14:30–17:00 UTC (Fenster laut Register)",
+    "Sessions": "London 08:00–11:00 Europe/London, NewYork 09:30–12:00 America/New_York (Ortszeit; in UTC mit der Sommerzeit verschoben, Werte in den Dateien stets UTC)",
     "Konten": "LucidFlex/Pro 50K, 3 MNQ, Startsaldo 50.000 USD, Werte am Stichtag",
 }
 SANITIZE = [
