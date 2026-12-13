@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- PROJECT ALPHA – lokales Forschungsprogramm (Studien, Optimizer, Benchmark, Reproduktion). Läuft ohne Dashboard und ohne LLM.
+       Nur Simulation auf gespeicherten Forschungsdaten. Keine Execution-, Broker- oder Netzwerk-Referenz. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TradingBot.Alpha\TradingBot.Alpha.csproj" />
+  </ItemGroup>
+
+</Project>

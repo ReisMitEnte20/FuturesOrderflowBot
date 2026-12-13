@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- PROJECT ALPHA – konfigurierbare Forschungsengine (docs/alpha/PROJECT_ALPHA.md). Nur Simulation auf gespeicherten Forschungsdaten.
+       KEINE Execution-, Broker-, ATAS- oder Netzwerk-Referenz. Signale kommen aus den bestehenden Kernen (Br0Core), Fills aus OhlcFillRules,
+       Tagessteuerung aus LtDayControl und Konten aus LucidTraderEngine – dieselben Bausteine wie die Referenzläufe. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TradingBot.Application\TradingBot.Application.csproj" />
+    <ProjectReference Include="..\TradingBot.Backtesting\TradingBot.Backtesting.csproj" />
+    <ProjectReference Include="..\TradingBot.Domain\TradingBot.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.11" />
+  </ItemGroup>
+
+</Project>

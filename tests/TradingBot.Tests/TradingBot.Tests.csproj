@@ -35,6 +35,7 @@
     <ProjectReference Include="..\..\src\TradingBot.Quant\TradingBot.Quant.csproj" />
     <ProjectReference Include="..\..\src\TradingBot.AtasDemo\TradingBot.AtasDemo.csproj" />
     <ProjectReference Include="..\..\src\TradingBot.TickStore\TradingBot.TickStore.csproj" />
+    <ProjectReference Include="..\..\src\TradingBot.Alpha\TradingBot.Alpha.csproj" />
   </ItemGroup>
 
 </Project>

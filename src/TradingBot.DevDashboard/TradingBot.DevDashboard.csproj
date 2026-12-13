@@ -14,6 +14,7 @@
     <!-- Quant-Research-Schicht (Kennzahlen, Validierung, Monte Carlo, Overfitting).
          Reine Auswertung, referenziert NICHT TradingBot.Execution. -->
     <ProjectReference Include="..\TradingBot.Quant\TradingBot.Quant.csproj" />
+    <ProjectReference Include="..\TradingBot.Alpha\TradingBot.Alpha.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
