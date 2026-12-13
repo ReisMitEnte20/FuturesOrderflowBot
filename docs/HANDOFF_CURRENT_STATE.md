@@ -2,6 +2,23 @@
 
 > Stand: **2026-12-13** (oberster Abschnitt). Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
 
+## PROJECT ALPHA – Forschungsplattform + Research Lab (2026-12-13, morgens)
+
+- **Was:** gemeinsame Engine `src/TradingBot.Alpha` (Signale aus Br0Core, Ausführung, Tagessteuerung, Kennzahlen, Lucid-Konten wie E60), CLI `src/TradingBot.AlphaLab`
+  (repro/study/bench/export/status/pause/resume/stop), SQLite-Registry mit Hash-Deduplizierung, vorab registrierte Studien (eingefroren per `prereg.json`),
+  Research Lab im Dashboard (`/alpha`, API `/api/alpha`, nur lesend), Starter `START-ALPHA-RESEARCH.cmd`, `START-ALPHA-OPTIMIZER.cmd`, `PAUSE-/RESUME-ALPHA-RESEARCH.cmd`.
+- **Forschungsdaten nur lokal:** `F:\FOB-Alpha` (über `%APPDATA%\FOB\alpha-local.json`); Research-Paket für Codex auf `D:\ALPHA_RESEARCH_EXPORT\` (FULL nur lokal, SHAREABLE ohne Rohdaten).
+- **Reproduktion:** alle Referenzwerte exakt (V1 142/3.849,50; B-R0 Flex 3 MNQ fair60 59/129, alle 81/165); Python-Reimplementierung Trade für Trade identisch.
+- **Ergebnisse:** keine Variante belastbar besser als B/R0. ALPHA-001 Short stärker, nach Holm nicht signifikant · ALPHA-002 Kandidat 3× ATR/2,5R praktisch gleich ·
+  ALPHA-003 V1 5 MNQ Flex ≈ B/R0 3 MNQ · ALPHA-004 0 von 37 Literatur-Mechanismen bestätigt · ALPHA-006 Funded-Median bis Tag 120 1.935 USD (B/R0 Flex), Monate ≥ 1.400 USD 16,7 % ·
+  ALPHA-007 0 von 270 Indikator-Tests nach Holm · ALPHA-008 10.003 Versuche, kein Kandidat (Reality Check p 0,079). Details `docs/alpha/EVALUATION_RESULTS.md`.
+- **Lucid-Regeln** am 13.12. offiziell geprüft (`docs/alpha/FUNDED_RESULTS.md`); offen: Basis der LucidPro-Scale-DLL.
+- **Unverändert:** B/R0, ATAS-Adapter, Recorder, Referenzberichte.
+- **Tests:** dotnet 1228/1228, npm 242/242, Vite-Build ok; Browser-Prüfung aller 12 Research-Lab-Ansichten auf Testports 5035/5900.
+- **Offen:** ML (Phase 9), Hansen SPA, rollierende WFA, Bayes/evolutionäre Suche; persönliche Orderflow-Strategie blockiert (echte Ticks nötig); Datenlizenz vor Weitergabe des FULL-Pakets klären.
+- **Nächster Schritt:** Vorwärtsdaten sammeln und eine registrierte Bestätigungsstudie B/R0 Strukturstop/2R vs. ATR ~2,5× / 2,5–3R auf Daten nach 24.11.2026.
+- Codex-Einstieg: `docs/CODEX_HANDOFF.md`; Überblick `docs/alpha/PROJECT_ALPHA.md`.
+
 ## Korrektur nach externer Prüfung: CME-Rollkalender + Testtrade-Abbruchpfade (2026-12-13, nachts)
 
 - **CME-Rolltermin:** Die 8-Tage-Regel (Rolltermin Do 10.12.) war falsch. Laut CME-Tabelle ist der Rolltermin **Mo 14.12.2026**.
