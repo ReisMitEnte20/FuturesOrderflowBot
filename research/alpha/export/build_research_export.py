@@ -178,7 +178,8 @@ def privacy_scan(stage: Path) -> dict:
             if v and not re.fullmatch(r"[0-9.\-:]+|true|false", v, flags=re.I) and " " not in v[:3]:
                 cands.add(v)
     # Public vendor/connector type names (already in the public example configs) are not private.
-    cands -= {"Rithmic", "CQG", "AMP Futures", "AmpFutures", "Simulator", "Replay"}
+    # Generic dictionary words that also occur as config values ("Server") are not private either.
+    cands -= {"Rithmic", "CQG", "AMP Futures", "AmpFutures", "Simulator", "Replay", "Server"}
     user = Path.home().name
     hits = {"connector_values": 0, "user_profile_name": 0, "files_scanned": 0}
     for f in stage.rglob("*"):
