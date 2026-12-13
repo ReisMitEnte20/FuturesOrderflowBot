@@ -1,0 +1,16 @@
+{
+  "id": "ALPHA3-SHADOW-01",
+  "frozenAt": "2026-12-13 (vor der London-Session am 14.12.2026)",
+  "freezeUtc": "2026-12-13T16:00:00Z",
+  "note": "Shadow-Vergleich (docs/alpha/ALPHA3_FORWARD_REGISTER.md): P0 = B/R0 unverändert, P1 = dieselben Signale nur Short (Long-Signale vor Positions- und Tagessteuerung verworfen). Beide rein virtuell auf denselben abgeschlossenen Vorwärtssessions des B/R0-Registers. Keine Orderberechtigung, keine Kontoverbindung, kein Eingriff in ATAS oder den Order-Controller.",
+  "baseConfig": "lucid-forward.json",
+  "orderPermission": false,
+  "qty": 3,
+  "primarySlip": 1,
+  "stressSlip": 2,
+  "journalSlips": [0, 1, 2, 3],
+  "strategies": [
+    { "key": "P0", "label": "P0 – B/R0 Demo", "direction": "both" },
+    { "key": "P1", "label": "P1 – Short-only Shadow", "direction": "short" }
+  ]
+}
