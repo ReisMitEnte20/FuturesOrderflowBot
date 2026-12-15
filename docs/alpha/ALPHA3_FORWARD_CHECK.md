@@ -66,12 +66,12 @@ Es gibt keine Forward- oder Demo-Trades seit dem Freeze. Es wurden auch keine er
 
 | Lauf | Konto | eindeutige Entscheidungen | Kontrollen | Status (normalisiert) | Journal |
 |---|---|---|---|---|---|
-| A (Aufruf 1, 2) | `8266733385ef2302` | `4f53cda18c2baa0c` | `40f9ee687345235b` | `9702febf7fa6007d` | nicht vorhanden |
-| B nach Neustart (Aufruf 1, 2) | `8266733385ef2302` | `4f53cda18c2baa0c` | `40f9ee687345235b` | `9702febf7fa6007d` | nicht vorhanden |
-| C ohne `FOB_SHADOW_FORWARD_DIR` | registrierte Ansicht: **4/4 ok** | – | – | neuer Status: **Quelle fehlt** | – |
+| A (Aufruf 1, 2) | `8266733385ef2302` | `4f53cda18c2baa0c` | `40f9ee687345235b` | `97507b81df34cf44` | nicht vorhanden |
+| B nach Neustart (Aufruf 1, 2) | `8266733385ef2302` | `4f53cda18c2baa0c` | `40f9ee687345235b` | `97507b81df34cf44` | nicht vorhanden |
+| C ohne `FOB_SHADOW_FORWARD_DIR` | registrierte Ansicht: **4/4 ok** | `4f53cda18c2baa0c` | `f6ab6aba94832cb4` | neuer Status: **Quelle fehlt** | – |
 
 - Quelle und echtes Register waren nach allen Läufen unverändert (SHA256-Liste verglichen).
-- Der rohe Status unterschied sich zwischen A und B nur im Zeitstempel des Kontrollpunkts.
+- Der rohe Status unterschied sich zwischen A und B nur im Zeitstempel des Kontrollpunkts. Normalisierung (ohne `generatedUtc` und ISO-Zeiten) in `research/alpha/export/build_forward_check.py`; Tabelle `repro_hashes.csv` im Paket.
 
 ## 2. Schärfere Prüfungen (außerhalb des eingefrorenen Pfads)
 
