@@ -10,7 +10,7 @@ namespace TradingBot.DevDashboard.Services.Alpha;
 // Keine Rechnung, keine Prozessstarts, keine Orders. Historische Forschung (Jan.–Nov. 2026) – getrennt vom Vorwärts-Shadow.
 
 public sealed record Alpha3Overview(bool Exists, string? Hint, JsonNode? Xval, JsonNode? Stats, JsonNode? Mech, JsonNode? Ml, JsonNode? Adverse,
-    List<JsonObject> Robustness, List<JsonObject> Daily, JsonNode? Money, List<JsonObject> Inventory);
+    List<JsonObject> Robustness, List<JsonObject> Daily, JsonNode? Money, List<JsonObject> Inventory, JsonNode? Blocks = null, JsonNode? MlDiag = null);
 public sealed record Alpha3Trade(string Variant, int Slip, int SignalId, string Day, string Session, string Kind, string Side, string Decision, string? Reason,
     string? EntryUtc, string? ExitUtc, decimal? Entry, decimal? Stop, decimal? Target, decimal? Exit, string? ExitReason, decimal? Net1);
 /// <summary>1m-Kerze; Lv = Footprint je Preis [Preis, Bid-Volumen, Ask-Volumen] (Minutensumme, keine Reihenfolge).</summary>
@@ -78,7 +78,7 @@ public sealed partial class AlphaLabService
         var inv = CsvObjects(Path.Combine(Home, "alpha3", "data_inventory.csv"));
         return new(true, null, xval, Json(R("ALPHA3-STATS-01", "stats.json")), Json(R("ALPHA3-MECH-01", "mech.json")), Json(R("ALPHA3-ML-01", "ml.json")),
             Json(R("ALPHA3-ROBUST-01", "adverse_gap.json")), CsvObjects(R("ALPHA3-ROBUST-01", "robustness.csv")), CsvObjects(R("ALPHA3-ROBUST-01", "daily.csv")),
-            money, inv);
+            money, inv, Json(R("ALPHA3-MONEY-BLOCKS-01", "blocks_summary.json")), Json(R("ALPHA3-ML-DIAG-01", "ml_diag.json")));
     }
 
     private IEnumerable<Alpha3Trade> PairDecisions()
