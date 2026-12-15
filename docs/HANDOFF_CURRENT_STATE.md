@@ -1,6 +1,31 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-13** (oberster Abschnitt). Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
+> Stand: **2026-12-15** (oberster Abschnitt). Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
+
+## ALPHA III – Prüfung des Vorwärtstests (2026-12-15)
+
+- **Branch und Commits:** `research/alpha2-pair`, Commits f14be2be … 8c663183. Nicht gemergt, nicht gepusht. Register 01 und seine geschützten Dateien sind unverändert (Test).
+- **Befund** (`docs/alpha/ALPHA3_FORWARD_CHECK.md`):
+  - Der Vergleich läuft **nicht**.
+  - Seit dem Freeze (13.12., 16:00 UTC) wurde keine Session aufgenommen; der PC war am 14.12. aus. Das B/R0-Ledger ist leer.
+  - Die Shadow-Quelle hängt an der nicht gesetzten Variable `FOB_SHADOW_FORWARD_DIR`. Die registrierten Kontrollen „4/4“ sind auch ohne Quelle grün.
+  - Frühester Kontostart: 16.12. in MNQH7. Das 11.12.-Profil stammt aus MNQZ6 und ist nicht übertragbar.
+- **Nächster Klick:**
+  - Vor 08:00 UTC `START-TRADING-DEMO.cmd` starten.
+  - Nach jeder Session im Dashboard 5899: `/backtesting?view=results&e60=e60-20261211-011303` → Vorwärtstest → „Neue Sessions einlesen“.
+- **Neu:**
+  - API `GET /api/backtest/ofv2/forward/shadow/status` und `/forward/shadow/session` (`OrderflowV2Service.ShadowStatus.cs`).
+  - Dashboard: Datenstand oben (Command Center und Forward Test); Sessions → Tag → Journal → Replay → zurück.
+  - Blockauswertung `ALPHA3-MONEY-BLOCKS-01` und ML-Diagnose `ALPHA3-ML-DIAG-01`.
+  - Entwurf `docs/alpha/ALPHA3_FORWARD_REGISTER_02_DRAFT.md`: Kernfixes F1–F7 und Bootstrap-Festlegung. **Nicht aktiv.**
+- **Tests:**
+  - dotnet: Build mit 0 Fehlern; 1261 von 1262 Tests grün. Der eine Fehler (DemoControlTests) entsteht nur durch zu wenig Platz auf C: (1 GB); mit TEMP auf F: ist er grün.
+  - npm 249/249, tsc ok, Vite-Build ok.
+  - Klicktest (Edge headless, CDP) bei 1440, 820 und 390 px: alle Schritte ok.
+- **Offen:**
+  - Echte Vorwärtssessions aufnehmen.
+  - Freigabe des Entwurfs 02 entscheidet der Nutzer.
+  - C: hat sehr wenig Platz. Der Tick-Ordner liegt auf D: und ist nicht betroffen.
 
 ## PROJECT ALPHA III – Abgleich, Geld, P1-Shadow, Terminal (2026-12-13, abends)
 
