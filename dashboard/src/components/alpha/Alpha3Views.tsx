@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Go, Patch } from "@/pages/AlphaLab";
 import { alphaApi, type Alpha3Overview, type Alpha3Session, type Alpha3Trade } from "@/lib/alphaApi";
-import { forwardApi, type ShadowView as ShadowData, type ShadowSide } from "@/lib/forwardApi";
+import { forwardApi, type ShadowReadiness, type ShadowView as ShadowData, type ShadowSide } from "@/lib/forwardApi";
 import { deDate, num, pct, pval, usd, utcTime } from "@/lib/alphaFormat";
 import { equityCurve, monthly, inPeriod, PERIODS, replayStartIndex, STRAT_COLOR, to5m, visibleMarks, type DayRow, type Period } from "@/lib/alpha3Format";
 import { REPLAY_SPEEDS } from "@/lib/replayPrefs";
@@ -52,14 +52,16 @@ const VERDICTS: { key: string; label: string; v: string; why: string }[] = [
 export function CommandCenter({ go }: ViewProps) {
   const a3 = useAsync((s) => alphaApi.alpha3(s), []);
   const sh = useAsync((s) => forwardApi.shadow(s), []);
+  const rd = useAsync((s) => forwardApi.shadowStatus(s), []);
   return (
     <>
-      <PageHead title="Command Center" sub="Was läuft, wie steht es heute, wie viel Abstand bleibt – P0 und P1 nebeneinander." />
-      <Panel eyebrow="Jetzt" title="Was läuft" className="mb-3">
+      <PageHead title="Command Center" sub="Datenstand zuerst: Läuft der Vorwärtsvergleich wirklich? Dann P0 und P1 nebeneinander." />
+      <Async state={rd} what="Datenstand Vorwärtstest">{(r) => <ReadinessPanel r={r} compact onOpen={() => go("shadow")} />}</Async>
+      <Panel eyebrow="Rollen" title="Wer handelt was" className="mb-3">
         <div className="grid gap-2 sm:grid-cols-2">
           <div className="rounded-lg border border-[var(--line-2)] px-3 py-2" data-testid="cc-running-p0">
-            <p className="text-[13px] text-[var(--fg)]"><StratDot s="P0" /><b>P0 – B/R0 Demo</b> <Tag tone="ok">läuft in ATAS (Simulator)</Tag></p>
-            <p className="mt-1 text-[11px] text-[var(--fg-faint)]">Bedienung nur in ATAS. Hier: virtuelle Nachrechnung auf denselben Sessions.</p>
+            <p className="text-[13px] text-[var(--fg)]"><StratDot s="P0" /><b>P0 – B/R0 Demo</b> <Tag tone="neutral" title="Diese Ansicht sieht ATAS nicht. Ob die Demo gerade läuft, zeigt nur ATAS selbst.">Referenz · Demo-Strategie in ATAS</Tag></p>
+            <p className="mt-1 text-[11px] text-[var(--fg-faint)]">Ob ATAS gerade läuft, ist von hier nicht prüfbar. Hier nur: virtuelle Nachrechnung auf denselben aufgenommenen Sessions (Datenstand oben).</p>
           </div>
           <div className="rounded-lg border border-[var(--line-2)] px-3 py-2" data-testid="cc-running-p1">
             <p className="text-[13px] text-[var(--fg)]"><StratDot s="P1" /><b>P1 – Short-only Shadow</b> <Tag tone="info">nur virtuell</Tag></p>
@@ -93,13 +95,13 @@ function ShadowKpis({ v, go }: { v: ShadowData; go: Go }) {
   const started = v.accountStart != null;
   return (
     <Panel eyebrow={`Vorwärts ab Freeze ${deDate(freezeDay)} · ${v.config.id}`} title="Heute und seit Freeze (virtuell, 3 MNQ, 1 Tick)" className="mb-3"
-      right={<Tag tone={v.checks.every((c) => c.ok) ? "ok" : "bad"}>{v.checks.filter((c) => c.ok).length}/{v.checks.length} Kontrollen</Tag>}>
+      right={<Tag tone={v.checks.every((c) => c.ok) ? "neutral" : "bad"} title="Registrierte Teilprüfung: sagt nichts darüber, ob Daten ankommen. Maßgeblich ist der Datenstand oben.">Teilprüfung {v.checks.filter((c) => c.ok).length}/{v.checks.length}</Tag>}>
       {!started && <Note tone="info" className="mb-2">Noch kein Kontotag: Das Konto startet am ersten Tag nach dem Freeze, an dem London und New York vollständig aufgenommen sind. Abgeschlossene Vorwärtssessions in der Quelle: <b>{v.completeSessions}</b>.</Note>}
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         {v.sides.map((s) => (
           <BigNum key={s.strategy} testid={`cc-today-${s.strategy}`} label={<><StratDot s={s.strategy} />{s.label} · heute</>}
-            value={usd(sideToday(s, today), 0, true)} tone={sideToday(s, today) > 0 ? "ok" : sideToday(s, today) < 0 ? "bad" : "neutral"}
-            sub={`seit Freeze ${usd(s.primary.netAfterCosts, 0, true)} · ${s.taken} Trades`} onClick={() => go("shadow")} />
+            value={started ? usd(sideToday(s, today), 0, true) : "–"} tone={!started ? "neutral" : sideToday(s, today) > 0 ? "ok" : sideToday(s, today) < 0 ? "bad" : "neutral"}
+            sub={started ? `seit Freeze ${usd(s.primary.netAfterCosts, 0, true)} · ${s.taken} Trades` : "kein Kontotag – keine Daten, kein Nulltag"} onClick={() => go("shadow")} />
         ))}
         {v.sides.map((s) => (
           <BigNum key={`b${s.strategy}`} testid={`cc-buffer-${s.strategy}`} label={`${s.strategy} Restabstand zur MLL`} value={usd(s.primary.buffer)}
@@ -109,7 +111,7 @@ function ShadowKpis({ v, go }: { v: ShadowData; go: Go }) {
       <div className="mt-2 grid gap-2 sm:grid-cols-3">
         <BigNum label="Auszahlung (virtuell)" value={usd(Math.max(...v.sides.map((s) => s.primary.payableNow)))} sub="heute zulässig, größeres Konto · echte Zahlungen nur mit Beleg" />
         <BigNum label="Kontotage" value={num(v.accountDays.length)} sub={v.incompleteFrom ? `unvollständig ab ${deDate(v.incompleteFrom)}` : started ? `seit ${deDate(v.accountStart)}` : "noch nicht gestartet"} />
-        <BigNum label="Neue Daten" value={num(v.completeSessions)} sub="abgeschlossene Vorwärtssessions im B/R0-Register (nur lesend)" />
+        <BigNum label="Neue Daten" value={num(v.completeSessions)} sub="abgeschlossene Vorwärtssessions im B/R0-Register (nur lesend) – 0 heißt: keine Daten, nicht: kein Signal" />
       </div>
     </Panel>
   );
@@ -120,13 +122,14 @@ function HistoryKpis({ d, go }: { d: Alpha3Overview; go: Go }) {
   const b = d.stats?.bootstrap_P1_minus_P0?.["1"];
   const ev = (k: string) => d.money?.scenarios?.find((s: any) => s.key === k);
   const evalMed = (k: string, h: number) => ev(k)?.eval?.horizons?.find((x: any) => x.h === h)?.receivedTrader?.median;
-  const fundedBlock = (k: string) => ev(k)?.funded?.blocks30?.received?.median;
+  const blk = (k: string) => d.blocks?.scenarios?.[k];
+  const n13 = d.blocks?.nov13_1t;
   return (
     <Panel eyebrow={HIST} title="P0 gegen P1 – Forschungshistorie" right={<button onClick={() => go("p0p1")} className="text-[12px] text-[var(--cyan)] hover:underline">Vergleich öffnen →</button>}>
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         {STRATS.map((s) => (
           <BigNum key={s} testid={`cc-pass-${s}`} label={<><StratDot s={s} />{s} Bestehen bis Tag 60</>}
-            value={`${rob(`${s}|1|base|ref`)?.fair_pass60 ?? "–"} / 129`} sub={`ohne alle 5 Schlüsseltage: ${rob(`${s}|1|drop_all5|ref`)?.fair_pass60 ?? "–"}`}
+            value={`${rob(`${s}|1|base|ref`)?.fair_pass60 ?? "–"} / 129`} sub={`Fair60, 3 MNQ, 1 Tick · ohne alle 5 Schlüsseltage: ${rob(`${s}|1|drop_all5|ref`)?.fair_pass60 ?? "–"}`}
             onClick={() => go("p0p1", { cs: s })} />
         ))}
         <BigNum label="P1 − P0 je Tag (1 MNQ)" value={usd(b?.mean_usd_day, 2, true)} sub={b ? `95 %-KI ${num(b.ci95[0], 1)} … ${num(b.ci95[1], 1)} → im Rauschen` : ""} tone="warn" onClick={() => go("lab3")} />
@@ -134,13 +137,21 @@ function HistoryKpis({ d, go }: { d: Alpha3Overview; go: Go }) {
       </div>
       <div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         {STRATS.map((s) => (
-          <BigNum key={`m${s}`} testid={`cc-money-${s}`} label={`${s} Eingang bis Tag 60 ab Eval (Median)`} value={usd(evalMed(`${s}-Flex-1T`, 60))}
-            sub={`je 30-Tage-Block ab Funded: Median ${usd(fundedBlock(`${s}-Flex-1T`))}`} onClick={() => go("money", { ms: `${s}-Flex-1T` })} />
+          <BigNum key={`m${s}`} testid={`cc-money-${s}`} label={`${s} ab Eval-Kauf: Eingang bis Tag 60 (Median)`} value={usd(evalMed(`${s}-Flex-1T`, 60))}
+            sub={blk(`${s}-Flex-1T`) ? `hypothetischer Funded-Start, gleiche 129 Starts: kumuliert Tag 60 ${usd(blk(`${s}-Flex-1T`).fair60_cum_day60?.median)} · Block 1+2 ohne Zahlung ${blk(`${s}-Flex-1T`).fair60_first2?.zero}/${blk(`${s}-Flex-1T`).fair60_first2?.blocks} · modelliert` : "modelliert"}
+            onClick={() => go("money", { ms: `${s}-Flex-1T` })} />
         ))}
         <BigNum label="Claude = Codex?" value={d.xval?.decisions?.classes?.IDENTISCH === 2160 ? "ja" : "prüfen"} tone="ok"
           sub={`2160/2160 Entscheidungen · ${num(d.xval?.accounts?.classes?.["ANDERE DEFINITION"])} Kontozeilen andere Definition`} onClick={() => go("lab3")} />
         <BigNum label="Einstieg +1 Minute" value={`${rob("P0|1|base|delay1")?.fair_lost60 ?? "–"} verloren`} tone="bad" sub="P0, 129 Starts: Verzögerung ist das größte Ausführungsrisiko" onClick={() => go("lab3")} />
       </div>
+      {n13 && (
+        <Note tone="warn" className="mt-2">
+          <span data-testid="cc-nov13"><b>Ein Tag trägt den Vorsprung:</b> P1 − P0 gesamt {usd(n13.diff_total_1mnq, 0, true)} (1 MNQ, 1 Tick), davon am 13.11.2026 {usd(n13.diff_on_day, 0, true)} – ohne diesen Tag {usd(n13.diff_without_day, 0, true)}.
+            Getrennte Größe: Fair60-Bestehen mit 3 MNQ {rob("P0|1|base|ref")?.fair_pass60 ?? "–"}:{rob("P1|1|base|ref")?.fair_pass60 ?? "–"} (P0:P1).{" "}
+            <button className="text-[var(--cyan)] hover:underline" onClick={() => go("explorer", { ev: "P1", em: "2026-11-13" })}>13.11. im Explorer (historisches Beispiel) →</button></span>
+        </Note>
+      )}
     </Panel>
   );
 }
@@ -194,9 +205,8 @@ function CompareCharts({ d, slip, qty, go }: { d: Alpha3Overview; slip: number; 
       <Panel eyebrow="Drawdown (überlagert)" title="Abstand zum bisherigen Hoch" className="mb-3"><EChart option={ddOpt} height={180} ariaLabel="Drawdown P0 und P1" /></Panel>
       <Panel eyebrow="Monatskalender" title="Netto je Monat (Klick → Trades des Monats)" className="mb-3">
         <TableWrap maxH="40vh">
-          <table className="w-full text-[12px]" data-testid="p0p1-calendar">
             <thead><tr><Th>Monat</Th>{STRATS.map((s) => <Th key={s} right><StratDot s={s} />{s}</Th>)}<Th right>P1 − P0</Th></tr></thead>
-            <tbody>{months[0].map((m, i) => {
+            <tbody data-testid="p0p1-calendar">{months[0].map((m, i) => {
               const m1 = months[1][i];
               return (
                 <tr key={m.month} className="border-t border-[var(--line)]">
@@ -206,7 +216,6 @@ function CompareCharts({ d, slip, qty, go }: { d: Alpha3Overview; slip: number; 
                 </tr>
               );
             })}</tbody>
-          </table>
         </TableWrap>
       </Panel>
     </>
@@ -317,23 +326,22 @@ export function MoneyView({ q, patch }: ViewProps) {
               <Seg value={persp} onChange={(v) => patch({ mp: v === "eval" ? null : v })} options={[{ value: "eval", label: "ab Eval-Kauf" }, { value: "funded", label: "ab Funded-Start" }, { value: "fundedFair60", label: "Funded, faire 60 T" }]} />
             </div>
             <div className="mb-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-              <BigNum label="Median je 30-Tage-Block" value={usd(p.blocks30?.received?.median)} tone={(p.blocks30?.received?.median ?? 0) > 0 ? "ok" : "warn"} sub={`ohne Eingang: ${pct(p.blocks30?.zeroShare, 0, true)} der Blöcke`} />
+              <BigNum label="Median je 30-Tage-Block (gepoolt über alle Starts)" value={usd(p.blocks30?.received?.median)} tone="neutral" sub={`ohne Eingang: ${pct(p.blocks30?.zeroShare, 0, true)} der Blöcke · Starts mit vielen Blöcken zählen mehrfach`} />
               <BigNum label="Median bis Tag 60" value={usd(p.horizons.find((h: any) => h.h === 60)?.receivedTrader?.median)} sub={`ohne Auszahlung: ${pct(p.horizons.find((h: any) => h.h === 60)?.shareNoPayout, 0, true)}`} />
-              <BigNum label="1. Auszahlung (Median)" value={`${num(p.paymentTimes?.[0]?.days?.median)} Tage`} sub={`${p.paymentTimes?.[0]?.accountsWithPayment ?? 0} von ${p.paymentTimes?.[0]?.of ?? 0} Konten`} />
+              <BigNum label="1. Auszahlung – nur Konten mit Eingang (Median)" value={`${num(p.paymentTimes?.[0]?.days?.median)} Tage`} sub={`${p.paymentTimes?.[0]?.accountsWithPayment ?? 0} von ${p.paymentTimes?.[0]?.of ?? 0} Konten mit Eingang; übrige: kein Eingang beobachtet`} />
               <BigNum label="Verschiedene Funded-Verläufe" value={num(p.uniqueFundedPaths)} tone="warn" sub={`${p.accounts} überlappende Starts – keine unabhängigen Stichproben`} />
             </div>
+            <BlocksPanel b={d.blocks} slip={s.key.endsWith("2T") ? "2T" : "1T"} />
             <Panel eyebrow="P0 und P1 im selben Szenariotyp" title="Median nach Split je Horizont" className="mb-3"><EChart option={chartOpt} height={220} ariaLabel="Median-Eingang je Horizont" /></Panel>
             <Panel eyebrow="Sieben Ebenen" title="Median je Stichtag (nicht beobachtbar ≠ 0)">
               <TableWrap>
-                <table className="w-full text-[12px]" data-testid="money-layers">
                   <thead><tr><Th>Tag</Th><Th right>beobachtbar</Th>{LAYERS.map((l) => <Th key={l.key} right>{l.label}</Th>)}<Th right>P5 / P95 nach Split</Th><Th right>ohne Auszahlung</Th><Th right>verloren</Th></tr></thead>
-                  <tbody>{p.horizons.map((h: any) => (
+                  <tbody data-testid="money-layers">{p.horizons.map((h: any) => (
                     <tr key={h.h} className="border-t border-[var(--line)]"><Td mono>{h.h}</Td><Td right mono>{h.observable || "nicht beobachtbar"}</Td>
                       {LAYERS.map((l) => <Td key={l.key} right mono>{h.observable ? usd(h[l.key]?.median) : "–"}</Td>)}
                       <Td right mono>{h.observable ? `${num(h.receivedTrader?.p5)} / ${num(h.receivedTrader?.p95)}` : "–"}</Td>
                       <Td right mono>{h.observable ? pct(h.shareNoPayout, 0, true) : "–"}</Td><Td right mono>{h.observable ? pct(h.shareLost, 0, true) : "–"}</Td></tr>
                   ))}</tbody>
-                </table>
               </TableWrap>
               <p className="mt-2 text-[11px] text-[var(--fg-faint)]">Ebene 7 „Netto nach Kosten“ fehlt: Lucid veröffentlicht die Preise nicht prüfbar. Break-even-Preise stehen in money.json. Details: docs/alpha/ALPHA3_MONEY.md.</p>
             </Panel>
@@ -344,17 +352,182 @@ export function MoneyView({ q, patch }: ViewProps) {
   );
 }
 
+/** Drei getrennte Geld-Perspektiven aus ALPHA3-MONEY-BLOCKS-01. Gepoolte und gewichtete Mediane werden nie vermischt. */
+function BlocksPanel({ b, slip }: { b: any; slip: "1T" | "2T" }) {
+  if (!b?.scenarios) return <Note tone="warn" className="mb-3">ALPHA3-MONEY-BLOCKS-01 fehlt – Blockauswertung nicht verfügbar.</Note>;
+  const g = (st: string) => b.scenarios[`${st}-Flex-${slip}`] ?? {};
+  const z = (x: any) => (x ? `${x.zero} / ${x.blocks}` : "–");
+  const rows: { grp: string; label: string; f: (x: any) => string; testid?: string }[] = [
+    { grp: "Ab Eval-Kauf (Kaufdatum = Tag 1)", label: "30-Tage-Blöcke ohne Zahlung", f: (x) => z(x.eval_pooled) },
+    { grp: "Ab Eval-Kauf (Kaufdatum = Tag 1)", label: "1. Eingang: Konten mit Beleg im Modell · Ø / Median Tage", f: (x) => x.first_payout_eval ? `${x.first_payout_eval.observed} von ${x.first_payout_eval.starts} · ${num(x.first_payout_eval.mean_days, 2)} / ${num(x.first_payout_eval.median_days, 1)}` : "–", testid: "money-first" },
+    { grp: "Ab hypothetischem Funded-Start – gleiche 129 faire Starts", label: "Block 1+2 ohne Zahlung", f: (x) => z(x.fair60_first2), testid: "money-fair-first2" },
+    { grp: "Ab hypothetischem Funded-Start – gleiche 129 faire Starts", label: "Median Block 1+2 (gepoolt)", f: (x) => usd(x.fair60_first2?.median, 2) },
+    { grp: "Ab hypothetischem Funded-Start – gleiche 129 faire Starts", label: "Median Block 1 / Block 2", f: (x) => `${usd(x.fair60_block1?.median, 2)} / ${usd(x.fair60_block2?.median, 2)}` },
+    { grp: "Ab hypothetischem Funded-Start – gleiche 129 faire Starts", label: "Median kumuliert bis Funded-Tag 60", f: (x) => usd(x.fair60_cum_day60?.median, 2), testid: "money-cum60" },
+    { grp: "Ab hypothetischem Funded-Start – alle Starts, alle Blöcke", label: "gepoolter Median (jeder Block zählt einmal)", f: (x) => x.pooled_funded ? `${usd(x.pooled_funded.median, 2)} · ${x.pooled_funded.blocks} Blöcke / ${x.pooled_funded.starts} Starts` : "–", testid: "money-pooled" },
+    { grp: "Ab hypothetischem Funded-Start – alle Starts, alle Blöcke", label: "gewichteter Median (Gewicht 1 / Blockzahl je Start)", f: (x) => x.weighted_funded ? `${usd(x.weighted_funded.weighted_median, 2)} · Nullanteil ${pct(x.weighted_funded.weighted_zero_share, 1, true)}` : "–", testid: "money-weighted" },
+    { grp: "Ab hypothetischem Funded-Start – alle Starts, alle Blöcke", label: "Nullen nach Kontoverlust (bekannt) / Block nach Beobachtungsgrenze", f: (x) => x.zero_after_loss_funded ? `${x.zero_after_loss_funded.lost_before_block} / ${x.zero_after_loss_funded.beyond_obs_limit}` : "–" },
+  ];
+  let last = "";
+  return (
+    <Panel eyebrow={`Blockauswertung · Flex · ${slip === "1T" ? "1 Tick" : "2 Ticks"} · ${b.unit}`} title="Drei Perspektiven, nie vermischt" className="mb-3">
+      <TableWrap maxH="none">
+        <thead><tr><Th>Kennzahl</Th><Th right><StratDot s="P0" />P0</Th><Th right><StratDot s="P1" />P1</Th></tr></thead>
+        <tbody data-testid="money-blocks">
+          {rows.flatMap((r) => {
+            const head = r.grp !== last ? [<tr key={`g-${r.grp}`} className="border-t border-[var(--line-2)]"><td colSpan={3} className="px-2 pt-2 text-[10.5px] uppercase tracking-wide text-[var(--fg-faint)]">{r.grp}</td></tr>] : [];
+            last = r.grp;
+            return [...head, <tr key={r.label} className="border-t border-[var(--line)]" data-testid={r.testid}><Td>{r.label}</Td><Td right mono>{r.f(g("P0"))}</Td><Td right mono>{r.f(g("P1"))}</Td></tr>];
+          })}
+          <tr className="border-t border-[var(--line-2)]"><td colSpan={3} className="px-2 pt-2 text-[10.5px] uppercase tracking-wide text-[var(--fg-faint)]">Echte Zahlungen</td></tr>
+          <tr className="border-t border-[var(--line)]"><Td>Belegte Auszahlungen</Td><Td right mono>keine Belege</Td><Td right mono>keine Belege</Td></tr>
+        </tbody>
+      </TableWrap>
+      <ul className="mt-2 list-disc pl-5 text-[11px] text-[var(--fg-faint)]">
+        <li>Der gepoolte P1-Median zählt Starts mit vielen Blöcken mehrfach. Gewichtet (1 / Blockzahl je Start) ist er für P0 und P1 gleich 0. Das ist kein Median der Mediane.</li>
+        <li>Erster Eingang nur für Konten mit Eingang im Modell. Alle anderen Konten haben im Beobachtungsfenster keinen Eingang. Das ist kein pauschaler Wert.</li>
+        <li>Alle Beträge sind modelliert. Echte Zahlungen erscheinen nur mit Beleg.</li>
+      </ul>
+    </Panel>
+  );
+}
+
 // ================================================================ Forward: P0 | P1 Shadow
 
 export function ShadowCompareView({ q, patch, go }: ViewProps) {
   const sh = useAsync((s) => forwardApi.shadow(s), []);
+  const rd = useAsync((s) => forwardApi.shadowStatus(s), []);
   const period = (PERIODS.some((p) => p.value === q.get("fp")) ? q.get("fp") : "freeze") as Period;
+  const fday = q.get("fday"); const fsess = q.get("fsess");
   return (
     <>
       <PageHead title="Forward Test: P0 | P1" sub="Nur Vorwärtsdaten ab dem Freeze, beide virtuell auf denselben Sessions. Historische Forschung erscheint hier nie."
         right={<Seg value={period} onChange={(v) => patch({ fp: v === "freeze" ? null : v })} options={PERIODS} />} />
-      <Async state={sh} what="Shadow">{(v) => <ShadowBody v={v} period={period} go={go} />}</Async>
+      <Async state={rd} what="Datenstand">{(r) => (
+        <>
+          <ReadinessPanel r={r} />
+          {fday && fsess
+            ? <Async state={sh} what="Shadow">{(v) => <DayDetail r={r} v={v} day={fday} session={fsess} replay={q.get("frep") === "1"} patch={patch} go={go} />}</Async>
+            : <SessionsPanel r={r} onPick={(d, s) => patch({ fday: d, fsess: s, frep: null })} />}
+        </>
+      )}</Async>
+      <SourcesNote go={go} />
+      {!fday && <Async state={sh} what="Shadow">{(v) => <ShadowBody v={v} period={period} go={go} />}</Async>}
     </>
+  );
+}
+
+const STAGE_TONE: Record<string, "ok" | "warn" | "bad" | "info" | "neutral"> = {
+  "gehandelt": "ok", "vollständig ohne Signal": "ok", "verworfen": "ok", "geplant": "neutral", "Börse geschlossen": "neutral", "laufende Session": "info", "Vorlauf": "info",
+};
+function stateTone(s: string) { return STAGE_TONE[s] ?? "bad"; }
+const CHECK_TONE: Record<string, "ok" | "warn" | "bad" | "neutral"> = { ok: "ok", Fehler: "bad", "keine Daten": "warn", Hinweis: "neutral" };
+const dt = (u: string | null) => (u ? `${deDate(u.slice(0, 10))} ${utcTime(u)} UTC` : "nie");
+
+/** Datenstand oben: nie grün aus technischen Prüfungen allein. Grün nur, wenn das Konto gestartet ist, keine Lücke besteht und keine Prüfung fehlschlägt (Backend: ShadowDiag.Overall). */
+function ReadinessPanel({ r, compact, onOpen }: { r: ShadowReadiness; compact?: boolean; onOpen?: () => void }) {
+  return (
+    <Panel eyebrow={`Datenstand Vorwärtstest · erzeugt ${dt(r.generatedUtc)}`} title="Läuft der Vergleich tatsächlich?" className="mb-3"
+      right={<span data-testid="readiness-status"><Tag tone={r.tone} title={r.statusText}>{r.status}</Tag></span>}>
+      <div className="grid gap-2 sm:grid-cols-3 xl:grid-cols-6" data-testid="readiness-kpis">
+        <BigNum label="vollständige Sessions" value={num(r.completeSessions)} sub={`Ledger-Einträge ${r.ledgerEntries}`} tone={r.completeSessions > 0 ? "neutral" : "warn"} />
+        <BigNum label="Kontotage" value={num(r.accountDays)} sub={r.accountStart ? `seit ${deDate(r.accountStart)}` : "noch nicht gestartet"} tone={r.incompleteFrom ? "bad" : "neutral"} />
+        <BigNum label="Trades P0 / P1" value={`${r.tradesP0} / ${r.tradesP1}`} sub="virtuell, ab Kontostart" />
+        <BigNum label="letztes Einlesen" value={r.lastIngestUtc ? deDate(r.lastIngestUtc.slice(0, 10)) : "nie"} sub={r.lastIngestUtc ? `${utcTime(r.lastIngestUtc)} UTC` : "keine Session importiert"} tone={r.lastIngestUtc ? "neutral" : "warn"} />
+        <BigNum label="Journal" value={num(r.journalLines)} sub={r.lastJournalUtc ? `letzte Zeile ${dt(r.lastJournalUtc)}` : "keine Zeile"} />
+        <BigNum label="Zwischenstand / Entscheid" value={`${r.interimAllowed ? "ja" : "nein"} / ${r.decisionAllowed ? "ja" : "nein"}`} sub="ab 20 Kontotagen und 10 P1-Trades / ab 120 Kontotagen" />
+      </div>
+      {r.blockReason && <Note tone={r.tone === "bad" ? "danger" : "warn"} className="mt-2"><span data-testid="readiness-block"><b>Sperrgrund:</b> {r.blockReason}</span></Note>}
+      <Note tone="info" className="mt-2"><span data-testid="readiness-next"><b>Nächster Schritt:</b> {r.nextStep}</span></Note>
+      {compact ? (
+        <button className="mt-2 text-[12px] text-[var(--cyan)] hover:underline" data-testid="readiness-open" onClick={onOpen}>Sessions und Prüfungen im Vorwärtstest →</button>
+      ) : (
+        <div className="mt-3 grid gap-3 lg:grid-cols-2">
+          {[{ t: "Technische Prüfungen", xs: r.technical, id: "readiness-tech" }, { t: "Datenbereitschaft", xs: r.data, id: "readiness-data" }].map((g) => (
+            <div key={g.t}>
+              <p className="mb-1 text-[11px] uppercase tracking-wide text-[var(--fg-faint)]">{g.t}</p>
+              <ul className="space-y-1 text-[12px]" data-testid={g.id}>{g.xs.map((c) => (
+                <li key={c.name} title={`erwartet: ${c.expected}`}><Tag tone={CHECK_TONE[c.state] ?? "neutral"}>{c.state}</Tag> {c.name}: <span className="text-[var(--fg-dim)]">{c.actual}</span></li>
+              ))}</ul>
+            </div>
+          ))}
+          <ul className="list-disc pl-5 text-[11px] text-[var(--fg-faint)] lg:col-span-2">{r.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function SessionsPanel({ r, onPick }: { r: ShadowReadiness; onPick: (day: string, session: string) => void }) {
+  return (
+    <Panel eyebrow={`Erwartete Sessions seit Shadow-Freeze ${dt(r.shadowFreezeUtc)}`} title="Welche vollständigen neuen Tage liegen vor?" className="mb-3">
+      {r.sessions.length === 0 ? <p className="text-[12px] text-[var(--fg-faint)]">Keine erwarteten Sessions im Zeitraum.</p> : (
+        <TableWrap>
+          <thead><tr><Th>Tag</Th><Th>Session</Th><Th>Zustand</Th><Th>Kontrakt erwartet / gesehen</Th><Th right>Rohtrades</Th><Th right>Minuten</Th><Th>Ledger</Th><Th>NY-Vortagsprofil</Th><Th right>P0 / P1</Th><Th /></tr></thead>
+          <tbody data-testid="fw-sessions">{r.sessions.map((s) => (
+            <tr key={`${s.day}-${s.session}`} className="border-t border-[var(--line)]">
+              <Td>{deDate(s.day)}</Td><Td>{s.session}</Td><Td><Tag tone={stateTone(s.state)}>{s.state}</Tag></Td>
+              <Td mono>{s.expectedContract} / {s.contract}</Td><Td right mono>{s.rawTrades != null ? num(s.rawTrades) : "–"}</Td>
+              <Td right mono>{s.minutes != null ? `${s.minutes}/${s.expectedMinutes ?? "?"}` : "–"}</Td><Td>{s.ledgerStatus ?? "kein Eintrag"}</Td>
+              <Td className="max-w-[260px]">{s.session !== "London" ? s.nyPrior : "–"}</Td><Td right mono>{s.takenP0} / {s.takenP1}</Td>
+              <Td><button data-testid="fw-day" className="text-[var(--cyan)] hover:underline" onClick={() => onPick(s.day, s.session)}>Tag öffnen</button></Td>
+            </tr>
+          ))}</tbody>
+        </TableWrap>
+      )}
+      <p className="mt-2 text-[11px] text-[var(--fg-faint)]">Eine fehlende Aufnahme ist nie ein Nulltag. Fehlt eine Session nach dem Kontostart, endet der Versuch; ein Neustart braucht einen neuen Freeze. Vor dem Kontostart verschiebt eine fehlende Session nur den Start.</p>
+    </Panel>
+  );
+}
+
+function DayDetail({ r, v, day, session, replay, patch, go }: { r: ShadowReadiness; v: ShadowData; day: string; session: string; replay: boolean; patch: Patch; go: Go }) {
+  const s = r.sessions.find((x) => x.day === day && x.session === session);
+  const sig = v.signals.filter((x) => x.day === day && x.session === session);
+  const canReplay = !!s && s.sessionFileReadable === true;
+  const why = !s ? "Session liegt außerhalb des Prüfzeitraums." : s.sessionFileReadable == null ? `keine Sessionsdatei – Zustand „${s.state}“ (${s.stage})` : !s.sessionFileReadable ? "Sessionsdatei unlesbar" : "";
+  return (
+    <Panel eyebrow={`Vorwärtstag · ${deDate(day)} ${session}`} title={s ? <>Zustand <Tag tone={stateTone(s.state)}>{s.state}</Tag></> : "unbekannte Session"} className="mb-3"
+      right={<button data-testid="fw-back" onClick={() => patch({ fday: null, fsess: null, frep: null })} className="text-[12px] text-[var(--fg-dim)] hover:text-[var(--fg)]">← zurück zu den Sessions</button>}>
+      {s && (
+        <dl className="mb-3 grid gap-x-4 gap-y-1 text-[12px] sm:grid-cols-2" data-testid="fw-day-facts">
+          {[["Zeitfenster", `${utcTime(s.startUtc)}–${utcTime(s.endUtc)} UTC`], ["Monatskontrakt erwartet / gesehen", `${s.expectedContract} / ${s.contract}`], ["Aufnahme", s.captureId ?? "keine"],
+            ["Rohtrades / Minuten", `${s.rawTrades ?? "–"} / ${s.minutes ?? "–"} von ${s.expectedMinutes ?? "?"}`], ["Ledger", `${s.ledgerStatus ?? "kein Eintrag"}${s.ledgerReason ? ` – ${s.ledgerReason}` : ""}`],
+            ["Sessionsdatei", s.sessionFileReadable == null ? "fehlt" : s.sessionFileReadable ? "lesbar" : "unlesbar"], ["NY-Vortagsprofil", s.session !== "London" ? s.nyPrior : "–"],
+            ["Stufe / Detail", `${s.stage} · ${s.detail}`]].map(([k, x]) => (
+            <div key={k} className="flex gap-2 border-b border-[var(--line)] py-1"><dt className="w-48 shrink-0 text-[var(--fg-faint)]">{k}</dt><dd className="text-[var(--fg)]">{x}</dd></div>
+          ))}
+        </dl>
+      )}
+      <p className="mb-1 text-[11px] uppercase tracking-wide text-[var(--fg-faint)]">Journal dieses Tages (Modell, virtuell)</p>
+      {sig.length === 0 ? <p className="mb-2 text-[12px] text-[var(--fg-faint)]" data-testid="fw-day-journal">Keine Entscheidung – {s && ["vollständig ohne Signal"].includes(s.state) ? "Session vollständig, kein Signal (legitim)." : "keine verwertbaren Daten für diesen Tag."}</p> : (
+        <TableWrap maxH="40vh">
+          <thead><tr><Th>Strategie</Th><Th>Zeit</Th><Th>Richtung</Th><Th>Entscheidung</Th><Th right>Stop (Pkt)</Th><Th right>Netto</Th></tr></thead>
+          <tbody data-testid="fw-day-journal">{sig.map((x) => (
+            <tr key={`${x.strategy}-${x.kind}-${x.id}`} className="border-t border-[var(--line)]"><Td><StratDot s={x.strategy} />{x.strategy}</Td><Td mono>{utcTime(x.decidedAt)}</Td><Td>{x.long ? "Long" : "Short"}</Td>
+              <Td>{x.decision}</Td><Td right mono>{num(x.stopPts, 2)}</Td><Td right mono><Signed v={x.net}>{usd(x.net, 0, true)}</Signed></Td></tr>
+          ))}</tbody>
+        </TableWrap>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <button data-testid="fw-replay" disabled={!canReplay} onClick={() => patch({ frep: replay ? null : "1" })}
+          className="h-8 rounded-md border border-[var(--cyan)] px-3 text-[12px] font-semibold text-[var(--cyan)] disabled:cursor-not-allowed disabled:border-[var(--line-2)] disabled:text-[var(--fg-faint)]">{replay ? "Replay schließen" : "Replay dieses Tages"}</button>
+        {!canReplay && <span className="text-[11px] text-[var(--fg-faint)]" data-testid="fw-replay-why">Replay nicht möglich: {why}</span>}
+        <button className="ml-auto text-[12px] text-[var(--cyan)] hover:underline" onClick={() => go("forward")}>Einlesen im Vorwärts-Datenordner →</button>
+      </div>
+      {replay && canReplay && (
+        <div className="mt-3"><SessionReplay load={(sg) => forwardApi.shadowSession(day, session, sg)} deps={[day, session]} label={`Vorwärts-Replay ${deDate(day)} ${session} · Modell (virtuell), keine Simulator-Fills`} onClose={() => patch({ frep: null })} /></div>
+      )}
+    </Panel>
+  );
+}
+
+function SourcesNote({ go }: { go: Go }) {
+  return (
+    <Note tone="info" className="mb-3">
+      <span data-testid="fw-sources">Drei Quellen, getrennt: <b>echte Simulator-Fills</b> stehen nur im Demo-Journal von ATAS und werden hier nicht gezeigt · <b>Modell</b> = diese Ansicht, virtuelle Nachrechnung auf aufgenommenen Vorwärtssessions ·{" "}
+        <b>historisches Beispiel</b> = Forschungshistorie, z. B. 13.11.2026 #176 (P1 nimmt, P0 lehnt ab – zulässig){" "}
+        <button className="text-[var(--cyan)] hover:underline" onClick={() => go("explorer", { ev: "P1", em: "2026-11-13" })}>im Explorer →</button></span>
+    </Note>
   );
 }
 
@@ -394,14 +567,12 @@ function ShadowBody({ v, period, go }: { v: ShadowData; period: Period; go: Go }
       <Panel eyebrow="Journal" title="Jede Entscheidung (beide Strategien)" className="mb-3">
         {v.signals.length === 0 ? <p className="text-[12px] text-[var(--fg-faint)]">Noch keine Signale nach dem Freeze.</p> : (
           <TableWrap>
-            <table className="w-full text-[12px]" data-testid="shadow-journal">
               <thead><tr><Th>Strategie</Th><Th>Tag</Th><Th>Session</Th><Th>Zeit</Th><Th>Richtung</Th><Th>Entscheidung</Th><Th right>Stop (Pkt)</Th><Th right>MAE/MFE (R)</Th><Th right>Netto</Th><Th right>entgangen</Th></tr></thead>
-              <tbody>{v.signals.filter((x) => inPeriod(x.day, period, today, freezeDay)).map((x) => (
+              <tbody data-testid="shadow-journal">{v.signals.filter((x) => inPeriod(x.day, period, today, freezeDay)).map((x) => (
                 <tr key={`${x.strategy}-${x.kind}-${x.id}`} className="border-t border-[var(--line)]"><Td><StratDot s={x.strategy} />{x.strategy}</Td><Td>{deDate(x.day)}</Td><Td>{x.session}</Td><Td mono>{utcTime(x.decidedAt)}</Td>
                   <Td>{x.long ? "Long" : "Short"}</Td><Td>{x.decision}</Td><Td right mono>{num(x.stopPts, 2)}</Td><Td right mono>{x.maeR != null ? `${num(x.maeR, 2)} / ${num(x.mfeR, 2)}` : "–"}</Td>
                   <Td right mono><Signed v={x.net}>{usd(x.net, 0, true)}</Signed></Td><Td right mono>{usd(x.missedNet, 0, true)}</Td></tr>
               ))}</tbody>
-            </table>
           </TableWrap>
         )}
       </Panel>
@@ -438,9 +609,8 @@ export function ExplorerView({ q, patch }: ViewProps) {
             {sel && <TradeReplay key={`${v}-${slip}-${sel.signalId}`} t={sel} onClose={() => patch({ sig: null })} />}
             <Panel eyebrow={`${LABEL[v]} · ${f.length} Zeilen`} title="Trades" right={filters.length > 0 && <button className="text-[12px] text-[var(--cyan)] hover:underline" onClick={() => patch({ em: null, eside: null, esess: null, edec: null })}>Filter löschen ({filters.map((k) => q.get(k)).join(", ")})</button>}>
               <TableWrap>
-                <table className="w-full text-[12px]" data-testid="explorer-table">
                   <thead><tr><Th>#</Th><Th>Tag</Th><Th>Session</Th><Th>Typ</Th><Th>Richtung</Th><Th>Entscheidung</Th><Th right>Einstieg</Th><Th right>Stop</Th><Th right>Ziel</Th><Th right>Ausstieg</Th><Th>Grund</Th><Th right>Netto 1 MNQ</Th><Th /></tr></thead>
-                  <tbody>{f.map((r) => (
+                  <tbody data-testid="explorer-table">{f.map((r) => (
                     <tr key={r.signalId} className={`border-t border-[var(--line)] ${String(r.signalId) === sig ? "bg-[rgba(34,184,240,0.08)]" : ""}`}>
                       <Td mono>{r.signalId}</Td><Td>{deDate(r.day)}</Td><Td>{r.session}</Td><Td>{r.kind}</Td><Td>{r.side}</Td><Td>{r.decision === "taken" ? "genommen" : r.reason ?? r.decision}</Td>
                       <Td right mono>{num(r.entry, 2)}</Td><Td right mono>{num(r.stop, 2)}</Td><Td right mono>{num(r.target, 2)}</Td><Td right mono>{num(r.exit, 2)}</Td><Td>{r.exitReason ?? "–"}</Td>
@@ -448,7 +618,6 @@ export function ExplorerView({ q, patch }: ViewProps) {
                       <Td>{r.decision === "taken" ? <button data-testid="explorer-replay" className="text-[var(--cyan)] hover:underline" onClick={() => patch({ sig: String(r.signalId) })}>Replay</button> : null}</Td>
                     </tr>
                   ))}</tbody>
-                </table>
               </TableWrap>
             </Panel>
           </>
@@ -461,15 +630,43 @@ export function ExplorerView({ q, patch }: ViewProps) {
 function TradeReplay({ t, onClose }: { t: Alpha3Trade; onClose: () => void }) {
   const st = useAsync<Alpha3Session>((s) => alphaApi.alpha3Session(t.day, t.session, s), [t.day, t.session]);
   return (
-    <Panel eyebrow={`Replay · ${t.variant} #${t.signalId} · ${deDate(t.day)} ${t.session}`} title={`${t.side === "long" ? "Long" : "Short"} ${t.kind} · ${t.exitReason ?? ""}`} className="mb-3"
+    <Panel eyebrow={`Replay · historisches Beispiel · ${t.variant} #${t.signalId} · ${deDate(t.day)} ${t.session}`} title={`${t.side === "long" ? "Long" : "Short"} ${t.kind} · ${t.exitReason ?? ""}`} className="mb-3"
       right={<button onClick={onClose} className="text-[12px] text-[var(--fg-dim)] hover:text-[var(--fg)]">Schließen ✕</button>}>
       <Async state={st} what="Session">{(d) => d.exists ? <ReplayBody d={d} t={t} /> : <Note tone="warn">{d.hint}</Note>}</Async>
     </Panel>
   );
 }
 
-function ReplayBody({ d, t }: { d: Alpha3Session; t: Alpha3Trade }) {
-  const start = useMemo(() => replayStartIndex(d.bars, t.entryUtc), [d.bars, t.entryUtc]);
+/** Replay einer beliebigen Session-Quelle (z. B. Vorwärtstag). Trade-Auswahl aus den Trades der Session; ohne Trade nur Kerzen. */
+function SessionReplay({ load, deps, label, onClose }: { load: (s: AbortSignal) => Promise<Alpha3Session>; deps: unknown[]; label: string; onClose: () => void }) {
+  const st = useAsync<Alpha3Session>(load, deps);
+  const [pick, setPick] = useState(0);
+  return (
+    <div className="rounded-lg border border-[var(--line-2)] p-3" data-testid="fw-replay-panel">
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-[12px]">
+        <span className="text-[var(--fg-dim)]">{label}</span>
+        <button onClick={onClose} className="ml-auto text-[var(--fg-dim)] hover:text-[var(--fg)]">Schließen ✕</button>
+      </div>
+      <Async state={st} what="Session">{(d) => {
+        if (!d.exists) return <Note tone="warn">{d.hint}</Note>;
+        const t = d.trades[pick] ?? null;
+        return (
+          <>
+            {d.trades.length > 1 && (
+              <select aria-label="Trade" value={pick} onChange={(e) => setPick(Number(e.target.value))} className="mb-2 h-8 rounded-md border border-[var(--line-2)] bg-[var(--panel)] px-2 text-[12px]">
+                {d.trades.map((x, i) => <option key={`${x.variant}-${x.signalId}`} value={i}>{x.variant} #{x.signalId} {x.side} {x.decision}</option>)}
+              </select>
+            )}
+            <ReplayBody key={t ? `${t.variant}-${t.signalId}` : "none"} d={d} t={t} />
+          </>
+        );
+      }}</Async>
+    </div>
+  );
+}
+
+function ReplayBody({ d, t }: { d: Alpha3Session; t: Alpha3Trade | null }) {
+  const start = useMemo(() => (t ? replayStartIndex(d.bars, t.entryUtc) : Math.min(30, d.bars.length)), [d.bars, t]);
   const [cursor, setCursor] = useState(start);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
@@ -482,15 +679,15 @@ function ReplayBody({ d, t }: { d: Alpha3Session; t: Alpha3Trade }) {
   }, [playing, speed, d.bars.length]);
   useEffect(() => { if (cursor >= d.bars.length) setPlaying(false); }, [cursor, d.bars.length]);
   const vis = d.bars.slice(0, cursor);
-  const marks = visibleMarks(d.bars, cursor, t);
+  const marks = t ? visibleMarks(d.bars, cursor, t) : { signal: false, entry: false, exit: false };
   const bars = tf === "1m" ? vis : to5m(vis);
   const lines: any[] = [];
-  if (marks.signal) lines.push({ name: "Signal", xAxis: utcTime(new Date(Date.parse(t.entryUtc!) - 60_000).toISOString()), lineStyle: { color: CHART.dim, type: "dashed" } });
+  if (t && marks.signal) lines.push({ name: "Signal", xAxis: utcTime(new Date(Date.parse(t.entryUtc!) - 60_000).toISOString()), lineStyle: { color: CHART.dim, type: "dashed" } });
   const priceLines: any[] = [];
-  if (marks.entry && t.entry != null) priceLines.push({ name: "Einstieg", yAxis: t.entry, lineStyle: { color: "#eefcf6" } });
-  if (marks.entry && t.stop != null) priceLines.push({ name: "Stop", yAxis: t.stop, lineStyle: { color: "#f0566a", type: "dashed" } });
-  if (marks.entry && t.target != null) priceLines.push({ name: "Ziel", yAxis: t.target, lineStyle: { color: "#3cf0a0", type: "dashed" } });
-  if (marks.exit && t.exit != null) priceLines.push({ name: "Ausstieg", yAxis: t.exit, lineStyle: { color: "#f0c35a" } });
+  if (t && marks.entry && t.entry != null) priceLines.push({ name: "Einstieg", yAxis: t.entry, lineStyle: { color: "#eefcf6" } });
+  if (t && marks.entry && t.stop != null) priceLines.push({ name: "Stop", yAxis: t.stop, lineStyle: { color: "#f0566a", type: "dashed" } });
+  if (t && marks.entry && t.target != null) priceLines.push({ name: "Ziel", yAxis: t.target, lineStyle: { color: "#3cf0a0", type: "dashed" } });
+  if (t && marks.exit && t.exit != null) priceLines.push({ name: "Ausstieg", yAxis: t.exit, lineStyle: { color: "#f0c35a" } });
   const opt = {
     grid: [{ left: 64, right: 16, top: 12, height: "62%" }, { left: 64, right: 16, top: "78%", height: "16%" }],
     tooltip: { ...CHART.tooltip, trigger: "axis" },
@@ -521,7 +718,7 @@ function ReplayBody({ d, t }: { d: Alpha3Session; t: Alpha3Trade }) {
       </div>
       <div className="mt-2 grid gap-2 text-[11px] text-[var(--fg-faint)] sm:grid-cols-2">
         <p>Linien erscheinen erst ab ihrem Zeitpunkt: Signal nach Schluss der Signalkerze, Einstieg/Stop/Ziel ab dem Fill, Ausstieg nach der Ausstiegskerze. Keine Zukunftsinformation.</p>
-        <p><b>4RxV: nicht verfügbar</b> – für die Forschungshistorie gibt es keine echten Ticks, nur Bid/Ask je Preis und Minute. Quelle: {d.source}. POI (V1-Level) ist im Ergebnis nicht gespeichert und wird nicht erfunden.</p>
+        <p><b>4RxV: nicht verfügbar</b> – das Replay zeigt nur Bid/Ask je Preis und Minute, keine Reihenfolge der Ticks. Quelle: {d.source}. POI (V1-Level) ist nicht gespeichert und wird nicht erfunden.</p>
       </div>
     </>
   );
@@ -600,10 +797,41 @@ export function Lab3View({ go }: ViewProps) {
                 ))}</tbody></table>
               <button className="mt-2 text-[12px] text-[var(--cyan)] hover:underline" onClick={() => go("research")}>Frühere Studien →</button>
             </Panel>
+            <MlDiagPanel m={d.mlDiag} />
           </div>
         );
       }}</Async>
     </>
+  );
+}
+
+const VARIANT_LABEL: Record<string, string> = {
+  original_seeded: "Original, Zufall fest", embargo_trading_day: "Embargo in Handelstagen", base_rate_from_train: "Basisrate aus Training",
+  stop_from_signal: "Stop aus Signal statt Fill", all_corrections: "alle Korrekturen",
+};
+/** ML-Diagnose (ALPHA3-ML-DIAG-01): Original bleibt unverändert, Korrekturen nur als getrennte Varianten. */
+function MlDiagPanel({ m }: { m: any }) {
+  if (!m) return <Note tone="warn">ALPHA3-ML-DIAG-01 fehlt.</Note>;
+  const models = Object.keys(m.variants?.original_seeded ?? {});
+  const unf = m.variants?.original_seeded?.[models[0]]?.net_unfiltered_usd_1c;
+  const byRs: any[] = m.elastic_net_random_state?.by_random_state ?? [];
+  return (
+    <Panel eyebrow="ML-Diagnose · Original unverändert" title="Warum Export 2/+361 und Wiederholung 12/−66?" className="xl:col-span-2">
+      <ul className="mb-2 list-disc pl-5 text-[12px] text-[var(--fg-dim)]" data-testid="lab-mldiag">
+        <li>Eingabematrix: {m.matrix_compare?.rows_json} Zeilen, Reihenfolge {m.matrix_compare?.same_row_order ? "gleich" : "verschieden"}, bitgleich {m.matrix_compare?.bitwise_identical ? "ja" : "nein"} (JSON gegen Parquet).</li>
+        <li>Ursache Elastic Net: Der saga-Löser ohne festen Zufallsstartwert nutzt den globalen NumPy-Zufall. Je Startwert 0–19: {byRs.map((x) => `${x.taken}/${usd(x.net_filtered_usd_1c, 0, true)}`).filter((v, i, a) => a.indexOf(v) === i).join(" · ")}. Der Export (2/+361) entspricht Startwert 3, mit festem globalem Startwert ergibt sich zweimal 12/−66.</li>
+        <li>stop_pts aus dem Fill ändert sich, wenn der Fill um 1 Punkt verschoben wird (bei {m.invariance_stop_pts?.trades_fill_differs_from_signal} von {m.invariance_stop_pts?.trades} Trades weicht der Fill vom Signal ab). Korrigiert: aus dem Signalpreis, invariant {m.invariance_stop_pts?.corrected_invariant ? "ja" : "nein"}.</li>
+        <li>Versionen: Python {m.versions?.python} · NumPy {m.versions?.numpy} · scikit-learn {m.versions?.sklearn}. {m.original_untouched}.</li>
+      </ul>
+      <TableWrap maxH="none">
+        <thead><tr><Th>Variante</Th>{models.map((k) => <Th key={k} right>{k}: genommen / Netto / Log-Loss (Basis)</Th>)}</tr></thead>
+        <tbody>{Object.entries(m.variants ?? {}).map(([vn, v]: [string, any]) => (
+          <tr key={vn} className="border-t border-[var(--line)]"><Td>{VARIANT_LABEL[vn] ?? vn}</Td>
+            {models.map((k) => <Td key={k} right mono>{v[k]?.taken} / {usd(v[k]?.net_filtered_usd_1c, 1, true)} / {num(v[k]?.log_loss, 3)} ({num(v[k]?.log_loss_base_rate, 3)})</Td>)}</tr>
+        ))}</tbody>
+      </TableWrap>
+      <p className="mt-2 text-[11px] text-[var(--fg-faint)]">Ungefiltert: {usd(unf, 1, true)} (1 MNQ, außerhalb der Stichprobe). {m.verdict?.text}: {m.verdict?.no_filter_beats_unfiltered ? "bestätigt" : "nicht bestätigt"}. Kein Training auf Vorwärtstagen.</p>
+    </Panel>
   );
 }
 
@@ -631,13 +859,11 @@ export function Data3View() {
             </div>
             <Panel eyebrow="Inventur" title={`${inv.length} Zeilen`}>
               <TableWrap>
-                <table className="w-full text-[12px]" data-testid="data3-table">
                   <thead><tr><Th>Tag</Th><Th>Kontrakt</Th><Th>Quelle</Th><Th right>Ticks</Th><Th>fehlende Stunden</Th><Th>vollständig</Th><Th>4RxV</Th><Th>Absorption</Th><Th>HVN</Th></tr></thead>
-                  <tbody>{inv.map((r, i) => (
+                  <tbody data-testid="data3-table">{inv.map((r, i) => (
                     <tr key={i} className="border-t border-[var(--line)]"><Td mono>{String(r.day)}</Td><Td>{String(r.contract)}</Td><Td>{String(r.source)}</Td><Td right mono>{num(Number(r.ticks))}</Td>
                       <Td>{String(r.missing_hours)}</Td><Td>{String(r.complete_session)}</Td><Td>{String(r.ok_4rxv)}</Td><Td>{String(r.ok_absorption)}</Td><Td>{String(r.ok_hvn)}</Td></tr>
                   ))}</tbody>
-                </table>
               </TableWrap>
             </Panel>
           </>

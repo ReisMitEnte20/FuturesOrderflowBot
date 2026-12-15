@@ -108,6 +108,7 @@ export interface PairAccount { exists: boolean; hint: string | null; variant: st
 export interface Alpha3Overview {
   exists: boolean; hint: string | null; xval: any | null; stats: any | null; mech: any | null; ml: any | null; adverse: any | null;
   robustness: Record<string, any>[]; daily: Record<string, any>[]; money: any | null; inventory: Record<string, any>[];
+  /** getrennt beschriftete Blockstatistiken (ALPHA3-MONEY-BLOCKS-01) */ blocks?: any | null; /** ML-Diagnose (ALPHA3-ML-DIAG-01) */ mlDiag?: any | null;
 }
 export interface Alpha3Trade {
   variant: string; slip: number; signalId: number; day: string; session: string; kind: string; side: string; decision: string; reason: string | null;
