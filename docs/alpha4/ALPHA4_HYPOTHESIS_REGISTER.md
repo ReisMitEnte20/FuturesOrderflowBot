@@ -82,10 +82,49 @@ H4-D05 bleibt nach registrierter Regel **verworfen**.
 - Unverändert: Long von Eröffnung bis Schluss am Statement-Tag, Stop {kein, 1 ATR} = 2 Konfigurationen. Kriterium und Splits wie in Charge 1; Auswahl nach der neuen Regel (kleinste Holm-p).
 - Die Uhrzeit des Statements ist für den Tageshandel ohne Bedeutung. Vor 2013 ist sie unverifiziert (14:15 ET nach Regel).
 
-## Charge P – Erweiterungen auf P0 (nur explorativ, Klasse F/B)
+## Charge P – Erweiterungen auf P0 (nur explorativ, Klasse F/B; registriert 2026-12-16 vor dem Lauf)
 
-Wird nach der P0-Reproduktion und vor dem jeweiligen Lauf eingetragen.
+Datengrundlage: P0-Ledger 2026 (172 Trades, 231 Sessiontage). Diese Daten sind bereits intensiv beforscht; es gibt **keinen Holdout**.
+Ergebnis höchstens EXPLORATORY. Kriterium laut Protokoll („Filter auf P0“): ≥ 30 entfernte Trades, P0-Netto steigt bei 1 **und** 2 Ticks;
+verpasste Gewinner und der Frequenzverlust werden ausgewiesen. Zusätzlich: fair60-Pass-Rate LucidFlex mit 3 MNQ auf identischen Startfenstern.
 
-## Charge 2 – Mechanismen aus der Literaturdatenbank
+| ID | Mechanismus (Literatur) | Regel | Raster |
+|---|---|---|---|
+| H4-P01 | L4-M22 Event-Tag-Risiko (CPI/FOMC/NFP) | An Tagen mit geplantem CPI, NFP oder FOMC-Statement keine P0-Trades | 1 Konfiguration |
+| H4-P02 | L4-M57 Tagesverlust-Stopp | Nach dem 1. bzw. 2. Verlusttrade eines Tages keine weiteren P0-Trades | 2 Konfigurationen |
 
-Wird nach Abschluss der Literaturphase und vor dem jeweiligen Lauf eingetragen.
+Nicht in dieser Charge: L4-M38/M60 Zeit-Exit (braucht Preispfade je Trade, nächster Schritt) und L4-M03 Range-Ziel.
+
+## Charge 2 – Mechanismen aus der Literaturdatenbank (registriert 2026-12-16 vor dem Lauf)
+
+**Daten:** Kaggle NQ 1m (tgtanalytics, 26.12.2022–11.12.2025, Klasse C mit Herkunftsvorbehalt, nur intern). Diese Daten sind **unabhängig** von den 2026-Sessions.
+Aufteilung laut Protokoll Zeile „C NQ-Minuten“: Entwicklung = erste 60 % der Handelstage, Validierung = Rest, **kein Holdout**.
+Beste erreichbare Stufe ist daher 3 (PROMISING). SHADOW_ONLY erfordert zusätzliche, unabhängige Daten.
+
+**Ausführung und Kosten:**
+- Einstieg zur Eröffnung der Minute nach dem Signal, Ausstieg zur Eröffnung der Ausstiegsminute. Nur Zeitausstieg, kein Stop; die MAE wird ausgewiesen.
+- Kosten MNQ: 0,50 USD je Seite, Slippage 1/2 Ticks je Seite. Höchstens eine offene Position je Hypothese und Konfiguration.
+
+**Datenregeln (vorab):**
+- RTH 09:30–16:00 ET.
+- Tage mit einer 1m-Rendite über 2 % Betrag werden als Daten- oder Rollfehler ausgeschlossen.
+- Tage mit weniger als 95 % der RTH-Minuten werden ausgeschlossen.
+- σ = Standardabweichung derselben Größe über die 20 vorangehenden Handelstage (kausal).
+
+**Entwicklungskriterium:**
+- Matched Controls: gleiche Uhrzeit und Richtung an zufälligen Tagen gleichen Wochentags und Vola-Terzils derselben Aufteilung (1 000 Ziehungen, Seed 4242).
+- p_ctrl < 0,025 nach Holm innerhalb der Hypothese, Mittel > 2× Round-Trip-Kosten (1 Tick) und ≥ 100 Trades.
+- Auswahl für die Validierung: kleinste Holm-p, dann größeres n, dann höheres Mittel.
+
+**Validierung:** ≥ 40 Trades, Netto-Mittel > 0 bei 2 Ticks, Block-Bootstrap p < 0,05, p_ctrl < 0,10; ohne die besten 5 Tage weiterhin Netto > 0.
+
+| ID | Mechanismus | Regel | Raster (Anzahl) |
+|---|---|---|---|
+| H4-C01 | L4-M02 London-Open-Vorzeichen | Vorzeichen der Rendite 08:00→08:30 UTC; ab 08:30 UTC in diese Richtung, nur wenn \|r\| > θ·σ | θ {0; 0,5} × Ausstieg {11:00 UTC; 11:00 ET} = 4 |
+| H4-C02 | L4-M12 Short-only Opening-Reversal (0DTE) | Wenn r(09:30→09:30+w) > θ·σ: Short ab 09:30+w, Ausstieg X. Der Long-Spiegel wird nur als Kontrolle berichtet, nicht ausgewählt | w {5; 15 min} × θ {0; 1} × X {10:30; 11:00 ET} = 8 |
+| H4-C03 | L4-M13 Asymmetrische Erholung nach Abwärtsstoß | 5-min-Rendite (09:45–15:30 ET, Raster ab 09:30) z-normiert über σ derselben Tageszeit; z < −k: Long für h min. Der Spiegel z > +k Short wird nur als Kontrolle berichtet | k {2; 2,5; 3} × h {15; 30} = 6 |
+
+**Nicht registriert:**
+- L4-M55 Sektor-ETF-Sentiment: INSUFFICIENT_DATA, nur 3 der 11 Sektor-ETFs sind frei geladen.
+- L4-M17 Vola-Überraschung: UNTESTED, nächster Schritt.
+- Mikrostruktur-Mechanismen L4-M24 bis M36: WAITING_FOR_TICKS.
