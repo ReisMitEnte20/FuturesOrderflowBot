@@ -1,0 +1,39 @@
+{
+  "project": "PROJECT ALPHA IV",
+  "branch": "research/alpha4-autonomous-quant",
+  "worktree": "<repo>",
+  "researchRoot": "F:/FOB-Alpha/alpha4",
+  "python": "F:/FOB-Alpha/alpha4/venv/Scripts/python.exe",
+  "protectedPorts": [5034, 5036, 5899],
+  "researchPorts": [5035, 5900],
+  "phase": "1-3 (parallel)",
+  "completed": [
+    "PHASE 0: Git/Worktree/Speicher/Prozesse geprueft; Branch aus research/alpha2-pair + Merge feature/data-engine-v2 (bb5c3547)",
+    "PHASE 0: Research-venv auf F: (C: unveraendert 5,8 GB frei)"
+  ],
+  "running": [
+    "Literatur-Agent: research/alpha4/literature, F:/FOB-Alpha/alpha4/lit",
+    "Daten-Agent: research/alpha4/data, F:/FOB-Alpha/alpha4/data",
+    "Lucid-Regel-Agent: docs/alpha4/ALPHA4_PROP_RULES.md",
+    "Bestands-Agent: docs/alpha4/WHAT_WE_ALREADY_TRIED.md"
+  ],
+  "next": [
+    "P0-Referenz reproduzieren (172 Trades / 4386 USD / 59 von 129)",
+    "Vorregistrierung: Charter, Hypothesen, Daten, Validierung",
+    "Event Studies auf freien Langzeitdaten",
+    "Prop-Simulator mit Statuswerten PASSED/FAILED/ACTIVE/RISK_BLOCKED/INSUFFICIENT_DATA/RULE_UNCERTAIN"
+  ],
+  "missingData": [
+    "Volle echte MNQ-Tickhistorie (Data Engine V2: 1 Tag PARTIAL, Jahreslauf nicht gestartet)",
+    "Historische Optionsdaten (Gamma)",
+    "Point-in-time Makro-Konsens"
+  ],
+  "failedDownloads": [],
+  "reservedData": "Alle MNQ-Daten ab Handelstag 2026-12-14 sind Forward/Out-of-Sample (Freeze 13.12.2026) - nicht fuer Suche/Optimierung.",
+  "budget": {
+    "screeningConfigsMax": null,
+    "note": "wird im Validation Protocol vor dem ersten Ergebnislauf festgelegt"
+  },
+  "lastCheckpoint": "2026-12-15 Phase 0",
+  "nextDecision": "Nach P0-Reproduktion: Vorregistrierung einfrieren, dann erster Screening-Lauf"
+}
