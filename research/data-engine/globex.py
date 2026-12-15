@@ -1,0 +1,226 @@
+"""CME-Globex-Handelstag fuer Aktienindex-Futures (MNQ/NQ/MES/ES).
+
+Handelstag D = [D-1 18:00 ET, D 17:00 ET). Zeitzone America/New_York (Sommer-/Winterzeit automatisch).
+Wochenende gehoert zum Montag (Sitzung ab So 18:00 ET). Alle Grenzen werden als UTC geliefert.
+
+Feiertage (CME Globex, Aktienindex):
+  CLOSED: kein Handelstag (Neujahr, Karfreitag, Weihnachten).
+  EARLY:  Handelsstopp vor 17:00 ET (z. B. 13:00 ET an US-Feiertagen, 13:15 ET am Tag nach Thanksgiving / Heiligabend).
+Die Tabelle ist nach den bekannten CME-Regeln erstellt und NICHT gegen die offiziellen CME-Feiertagskalender
+geprueft ('verified': False). Abweichungen fuehren nie zu falschen Daten, nur zu einer anderen Statusbewertung
+(z. B. PARTIAL statt COMPLETE bei einem nicht erfassten fruehen Schluss).
+
+Front-Kontrakt: config/calendars/cme-equity-rolls.json (dieselbe Datei wie Backend/Recorder). Vor dem ersten
+und nach dem letzten Rolltermin ist kein Front-Kontrakt bestimmbar (None, fail-closed).
+"""
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta, timezone, tzinfo
+from zoneinfo import ZoneInfo
+
+class _UsEastern(tzinfo):
+    """America/New_York nach US-Regel ab 2007 (2. So im Maerz 02:00 -> 1. So im Nov 02:00). Ersatz, wenn tzdata fehlt."""
+
+    @staticmethod
+    def _sunday(y: int, m: int, n: int) -> date:
+        d = date(y, m, 1)
+        d += timedelta(days=(6 - d.weekday()) % 7)
+        return d + timedelta(weeks=n - 1)
+
+    def _dst_local(self, dt: datetime) -> bool:
+        y = dt.year
+        if y < 2007:
+            raise ValueError("US-Sommerzeitregel vor 2007 nicht hinterlegt")
+        start = datetime.combine(self._sunday(y, 3, 2), time(2, 0))
+        end = datetime.combine(self._sunday(y, 11, 1), time(1, 0))  # 02:00 EDT = 01:00 EST; mehrdeutige Stunde -> Winterzeit
+        naive = dt.replace(tzinfo=None)
+        return start <= naive < end
+
+    def utcoffset(self, dt):
+        return timedelta(hours=-4) if self._dst_local(dt) else timedelta(hours=-5)
+
+    def dst(self, dt):
+        return timedelta(hours=1) if self._dst_local(dt) else timedelta(0)
+
+    def tzname(self, dt):
+        return "EDT" if self._dst_local(dt) else "EST"
+
+    def fromutc(self, dt):
+        y = dt.year
+        start_utc = datetime.combine(self._sunday(y, 3, 2), time(7, 0))   # 02:00 EST = 07:00 UTC
+        end_utc = datetime.combine(self._sunday(y, 11, 1), time(6, 0))    # 02:00 EDT = 06:00 UTC
+        naive = dt.replace(tzinfo=None)
+        off = timedelta(hours=-4) if start_utc <= naive < end_utc else timedelta(hours=-5)
+        return (naive + off).replace(tzinfo=self)
+
+
+try:
+    ET = ZoneInfo("America/New_York")
+    ET_SOURCE = "zoneinfo"
+except Exception:  # noqa: BLE001  (Windows ohne tzdata)
+    ET = _UsEastern()
+    ET_SOURCE = "builtin-us-rule-2007"
+OPEN = time(18, 0)
+CLOSE = time(17, 0)
+
+# (Datum, Art, Schluss ET oder None, Bezeichnung)
+HOLIDAYS: dict[date, tuple[str, time | None, str]] = {}
+
+
+def _h(d: str, kind: str, close: str | None, name: str) -> None:
+    y, m, dd = (int(x) for x in d.split("-"))
+    HOLIDAYS[date(y, m, dd)] = (kind, time.fromisoformat(close) if close else None, name)
+
+
+for _y, _rows in {
+    2023: [("2023-01-02", "CLOSED", None, "Neujahr (beobachtet)"), ("2023-01-16", "EARLY", "13:00", "Martin Luther King Jr. Day"),
+           ("2023-02-20", "EARLY", "13:00", "Presidents Day"), ("2023-04-07", "CLOSED", None, "Karfreitag"),
+           ("2023-05-29", "EARLY", "13:00", "Memorial Day"), ("2023-06-19", "EARLY", "13:00", "Juneteenth"),
+           ("2023-07-03", "EARLY", "13:15", "Vortag Independence Day"), ("2023-07-04", "EARLY", "13:00", "Independence Day"),
+           ("2023-09-04", "EARLY", "13:00", "Labor Day"), ("2023-11-23", "EARLY", "13:00", "Thanksgiving"),
+           ("2023-11-24", "EARLY", "13:15", "Tag nach Thanksgiving"), ("2023-12-25", "CLOSED", None, "Weihnachten")],
+    2024: [("2024-01-01", "CLOSED", None, "Neujahr"), ("2024-01-15", "EARLY", "13:00", "Martin Luther King Jr. Day"),
+           ("2024-02-19", "EARLY", "13:00", "Presidents Day"), ("2024-03-29", "CLOSED", None, "Karfreitag"),
+           ("2024-05-27", "EARLY", "13:00", "Memorial Day"), ("2024-06-19", "EARLY", "13:00", "Juneteenth"),
+           ("2024-07-03", "EARLY", "13:15", "Vortag Independence Day"), ("2024-07-04", "EARLY", "13:00", "Independence Day"),
+           ("2024-09-02", "EARLY", "13:00", "Labor Day"), ("2024-11-28", "EARLY", "13:00", "Thanksgiving"),
+           ("2024-11-29", "EARLY", "13:15", "Tag nach Thanksgiving"), ("2024-12-24", "EARLY", "13:15", "Heiligabend"),
+           ("2024-12-25", "CLOSED", None, "Weihnachten")],
+    2025: [("2025-01-01", "CLOSED", None, "Neujahr"), ("2025-01-09", "EARLY", "09:30", "National Day of Mourning (Carter)"),
+           ("2025-01-20", "EARLY", "13:00", "Martin Luther King Jr. Day"), ("2025-02-17", "EARLY", "13:00", "Presidents Day"),
+           ("2025-04-18", "CLOSED", None, "Karfreitag"), ("2025-05-26", "EARLY", "13:00", "Memorial Day"),
+           ("2025-06-19", "EARLY", "13:00", "Juneteenth"), ("2025-07-03", "EARLY", "13:15", "Vortag Independence Day"),
+           ("2025-07-04", "EARLY", "13:00", "Independence Day"), ("2025-09-01", "EARLY", "13:00", "Labor Day"),
+           ("2025-11-27", "EARLY", "13:00", "Thanksgiving"), ("2025-11-28", "EARLY", "13:15", "Tag nach Thanksgiving"),
+           ("2025-12-24", "EARLY", "13:15", "Heiligabend"), ("2025-12-25", "CLOSED", None, "Weihnachten")],
+    2026: [("2026-01-01", "CLOSED", None, "Neujahr"), ("2026-01-19", "EARLY", "13:00", "Martin Luther King Jr. Day"),
+           ("2026-02-16", "EARLY", "13:00", "Presidents Day"), ("2026-04-03", "CLOSED", None, "Karfreitag"),
+           ("2026-05-25", "EARLY", "13:00", "Memorial Day"), ("2026-06-19", "EARLY", "13:00", "Juneteenth"),
+           ("2026-07-03", "EARLY", "13:00", "Independence Day (beobachtet)"), ("2026-09-07", "EARLY", "13:00", "Labor Day"),
+           ("2026-11-26", "EARLY", "13:00", "Thanksgiving"), ("2026-11-27", "EARLY", "13:15", "Tag nach Thanksgiving"),
+           ("2026-12-24", "EARLY", "13:15", "Heiligabend"), ("2026-12-25", "CLOSED", None, "Weihnachten")],
+    2027: [("2027-01-01", "CLOSED", None, "Neujahr"), ("2027-01-18", "EARLY", "13:00", "Martin Luther King Jr. Day"),
+           ("2027-02-15", "EARLY", "13:00", "Presidents Day"), ("2027-03-26", "CLOSED", None, "Karfreitag"),
+           ("2027-05-31", "EARLY", "13:00", "Memorial Day"), ("2027-06-18", "EARLY", "13:00", "Juneteenth (beobachtet)"),
+           ("2027-07-05", "EARLY", "13:00", "Independence Day (beobachtet)"), ("2027-09-06", "EARLY", "13:00", "Labor Day"),
+           ("2027-11-25", "EARLY", "13:00", "Thanksgiving"), ("2027-11-26", "EARLY", "13:15", "Tag nach Thanksgiving"),
+           ("2027-12-24", "CLOSED", None, "Weihnachten (beobachtet)")],
+}.items():
+    for _r in _rows:
+        _h(*_r)
+
+HOLIDAY_TABLE_RANGE = (date(2023, 1, 1), date(2027, 12, 31))
+HOLIDAY_TABLE_VERIFIED = False
+
+
+def to_utc(d: date, t: time) -> datetime:
+    return datetime.combine(d, t, tzinfo=ET).astimezone(timezone.utc)
+
+
+def trading_day_of(ts_utc: datetime) -> date:
+    et = ts_utc.astimezone(ET)
+    d = et.date()
+    if et.time() >= OPEN:
+        d += timedelta(days=1)
+    while d.weekday() >= 5:
+        d += timedelta(days=1)
+    return d
+
+
+@dataclass(frozen=True)
+class Session:
+    day: date
+    kind: str              # REGULAR | EARLY | CLOSED | WEEKEND
+    start_utc: datetime | None
+    end_utc: datetime | None
+    note: str
+    calendar_verified: bool
+
+    @property
+    def is_trading(self) -> bool:
+        return self.kind in ("REGULAR", "EARLY")
+
+    def as_dict(self) -> dict:
+        return {"day": self.day.isoformat(), "kind": self.kind, "startUtc": iso(self.start_utc), "endUtc": iso(self.end_utc),
+                "note": self.note, "calendarVerified": self.calendar_verified}
+
+
+def iso(t: datetime | None) -> str | None:
+    return None if t is None else t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def session(d: date) -> Session:
+    in_table = HOLIDAY_TABLE_RANGE[0] <= d <= HOLIDAY_TABLE_RANGE[1]
+    verified = False
+    if d.weekday() >= 5:
+        return Session(d, "WEEKEND", None, None, "Wochenende (gehoert zum Montag)", verified)
+    start = to_utc(d - timedelta(days=1), OPEN)
+    h = HOLIDAYS.get(d)
+    if h and h[0] == "CLOSED":
+        return Session(d, "CLOSED", None, None, h[2], verified)
+    if h and h[0] == "EARLY":
+        return Session(d, "EARLY", start, to_utc(d, h[1]), h[2], verified)
+    note = "" if in_table else "ausserhalb der Feiertagstabelle 2023-2027 (Feiertage unbekannt)"
+    return Session(d, "REGULAR", start, to_utc(d, CLOSE), note, verified)
+
+
+def days(start: date, end: date):
+    d = start
+    while d <= end:
+        if d.weekday() < 5:
+            yield d
+        d += timedelta(days=1)
+
+
+# ---------------- Rollkalender ----------------
+
+MONTHS = "FGHJKMNQUVXZ"
+
+
+@dataclass(frozen=True)
+class Roll:
+    month: str
+    year: int
+    roll: date
+    last_trade: date
+    verified: bool
+
+
+def load_rolls(path: str) -> list[Roll]:
+    with open(path, encoding="utf-8") as f:
+        j = json.load(f)
+    out = []
+    for r in j["rolls"]:
+        c = r["contract"]
+        out.append(Roll(c[0], 2000 + int(c[1:]), date.fromisoformat(r["rollDate"]), date.fromisoformat(r["lastTradeDate"]),
+                        "verified" not in r))
+    for a, b in zip(out, out[1:]):
+        if b.roll <= a.roll:
+            raise ValueError("Rollkalender nicht aufsteigend")
+    return out
+
+
+def default_rolls_path() -> str:
+    """Neben dem Skript (ausgeliefertes Collector-Paket) oder im Repo unter config/calendars/."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    beside = os.path.join(here, "cme-equity-rolls.json")
+    if os.path.exists(beside):
+        return beside
+    return os.path.normpath(os.path.join(here, "..", "..", "config", "calendars", "cme-equity-rolls.json"))
+
+
+def contract_code(root: str, month: str, year: int) -> str:
+    return f"{root}{month}{year % 10}"
+
+
+def front(root: str, d: date, rolls: list[Roll]) -> str | None:
+    """Front-Kontrakt am Handelstag d (ab Rolltermin gilt der naechste). None vor dem ersten / nach dem letzten Rolltermin."""
+    if not rolls or d < rolls[0].roll:
+        return None
+    for r in rolls:
+        if d < r.roll:
+            return contract_code(root, r.month, r.year)
+    return None
