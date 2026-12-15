@@ -50,15 +50,18 @@ for (const w of WIDTHS) {
     await sleep(300);
     const m = await ev(`(()=>({sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
       wide: [...document.querySelectorAll('[data-testid="${v.tid}"] *')].filter(e=>{const r=e.getBoundingClientRect(); return r.right>document.documentElement.clientWidth+1 && !e.closest('.overflow-auto')}).length,
+      // Element ragt rechts aus seinem Panel (die Seite selbst scrollt in einem overflow-auto-Container, daher zusätzlich je Panel prüfen)
+      outPanel: [...document.querySelectorAll('[data-testid="${v.tid}"] .panel *')].filter(e=>{const p=e.closest('.panel'); const s=e.parentElement && e.parentElement.closest('.overflow-auto, .overflow-x-auto');
+        if (s && p.contains(s)) return false; const r=e.getBoundingClientRect(), q=p.getBoundingClientRect(); return r.width>0 && r.right>q.right+1}).length,
       falseGreen: !!document.querySelector('[role=alert]') || /failed to fetch/i.test(document.body.innerText)}))()`);
     const name = `${v.name ?? v.view}_${w}`;
     const shot = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
     writeFileSync(`${OUT}/${name}.png`, Buffer.from(shot.result.data, "base64"));
-    report.push({ width: w, view: v.name ?? v.view, loaded: ok, pageOverflowX: m.sw > m.cw + 1, elementsBeyondViewport: m.wide, errorText: m.falseGreen, consoleErrors: [...errors] });
+    report.push({ width: w, view: v.name ?? v.view, loaded: ok, pageOverflowX: m.sw > m.cw + 1, elementsBeyondViewport: m.wide, elementsOutOfPanel: m.outPanel, errorText: m.falseGreen, consoleErrors: [...errors] });
   }
 }
 writeFileSync(`${OUT}/report.json`, JSON.stringify(report, null, 1));
-const bad = report.filter((r) => !r.loaded || r.pageOverflowX || r.elementsBeyondViewport || r.errorText || r.consoleErrors.length);
+const bad = report.filter((r) => !r.loaded || r.pageOverflowX || r.elementsBeyondViewport || r.elementsOutOfPanel || r.errorText || r.consoleErrors.length);
 console.log(JSON.stringify({ checks: report.length, failing: bad.length, bad }, null, 1));
 await send("Target.closeTarget", { targetId: tgt.id }).catch(() => {});
 ws.close();
