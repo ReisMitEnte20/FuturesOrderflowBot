@@ -51,6 +51,8 @@ Vorregistrierung und Kriterien: `ALPHA4_HYPOTHESIS_REGISTER.md`, `ALPHA4_VALIDAT
 | L4-M38/M60 Zeit-Exit/No-Progress für P0 | UNTESTED | braucht Preispfad je Trade |
 | L4-M03 Range-Prognose als P0-Ziel | UNTESTED | nächster Schritt |
 | L4-M20 HAR-Semivarianz-Sizing | UNTESTED | – |
-| Mikrostruktur L4-M24 bis M36 (OFI, VPIN, Queue, Hawkes, Absorption) | WAITING_FOR_TICKS | Klasse A fehlt (1 Tag PARTIAL) |
+| Mikrostruktur L4-M24, M27–M33, M35, M36, M56 (OFI, VPIN, Queue, Hawkes, Absorption) | WAITING_FOR_TICKS | Klasse A fehlt (1 Tag PARTIAL) |
+| L4-M34 Volumen-/Informationsbars | UNTESTED | Klasse B, mit Minutendaten testbar |
+| L4-M37 VA-Rand → POC mit Testzähler, L4-M09 Fehlausbruch × Trendregime, L4-M39 KDE-Profil | UNTESTED | offen laut Literatur-Priorisierung |
 | Persönliches 4RxV/Absorptions-Muster | WAITING_FOR_TICKS | unverändert laut Auftrag |
 | Gamma/0DTE-Positionierung | INSUFFICIENT_DATA | keine freie Optionshistorie |

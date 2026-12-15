@@ -1,0 +1,3 @@
+# grosses Forschungsartefakt (6 MB Metadaten) - liegt lokal bzw. in den Export-Paketen, nicht im Repo
+library_meta.jsonl.gz
+__pycache__/
