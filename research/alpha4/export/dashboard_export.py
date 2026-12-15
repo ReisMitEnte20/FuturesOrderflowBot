@@ -95,6 +95,15 @@ def registry_counts():
     return {"configs": total, "by_stage": by, "hypotheses": hyps, "sealed_openings": [{"h": h, "at": a} for h, a in sealed]}
 
 
+NAMES = {
+    "H4-D01": "Monatswechsel (Turn of Month)", "H4-D02": "Vor-Feiertag", "H4-D03": "FOMC-Tag Long", "H4-D04a": "Gap Fade",
+    "H4-D04b": "Gap Follow", "H4-D05": "Umkehr/Fortsetzung nach großer Sitzungsbewegung", "H4-D06": "Zeitreihen-Momentum (TSMOM)",
+    "H4-D07": "Nach VIX-Spitze Long", "H4-D08": "Intraday-Short-Bias (RTH)", "H4-D09": "Wochentagseffekt", "H4-D10": "Verfallstag (Opex)",
+    "H4-D11": "Narrow-Range-Ausbruch", "H4-C01": "London-Open-Vorzeichen (L4-M02)", "H4-C02": "Short-only Opening-Reversal 0DTE (L4-M12)",
+    "H4-C03": "Erholung nach Abwärtsstoß (L4-M13)", "H4-P01": "P0 ohne CPI/NFP/FOMC-Tage (L4-M22)", "H4-P02": "P0 Tagesstopp nach Verlusttrades (L4-M57)",
+}
+
+
 def board_and_graveyard():
     b1 = jload(ROOT / "runs" / "batch1" / "results.json", {}) or {}
     # Teillaeufe (--only) ueberschreiben die jeweilige Hypothese, z. B. H4-D03 nach Eintreffen der FOMC-Termine
@@ -131,7 +140,7 @@ def board_and_graveyard():
         reason = None
         if status == "REJECTED":
             reason = "Entwicklung: Kriterium verfehlt" if not h.get("dev_passed") else "Validierung 2017–2021 nicht bestanden"
-        row = {"id": hid, "name": hid, "data_class": "D", "status": status, "configs": len(cfgs),
+        row = {"id": hid, "name": NAMES.get(hid, hid), "data_class": "D", "status": status, "configs": len(cfgs),
                "dev_passed": h.get("dev_passed"), "val_passed": h.get("val_passed"),
                "best_dev_mean_1t": best.get("mean_1t") if best else None, "best_dev_n": best.get("n") if best else None,
                "best_dev_params": best.get("params") if best else None, "reason": reason}
@@ -153,6 +162,26 @@ def board_and_graveyard():
         grave.append({"id": "H4-I01", "name": "Intraday-Momentum (erste Stunde → letzte halbe Stunde)", "data_class": "D/C",
                       "status": "REJECTED", "reason": "Entwicklung: beste Holm-p 0,47; NQ-Replikation vorzeichenwechselnd",
                       "configs": 4})
+    # Charge 2 (NQ 1m Kaggle, Klasse C) und Charge P (P0-Filter, Klasse B/F explorativ)
+    c2 = jload(ROOT / "runs" / "charge2" / "results.json", {}) or {}
+    for hid, h in (c2.get("hypotheses") or {}).items():
+        cfgs = h.get("configs") or []
+        best = min(cfgs, key=lambda c: c.get("p_ctrl_holm", 1.0)) if cfgs else None
+        ok = bool(h.get("val_passed"))
+        row = {"id": hid, "name": NAMES.get(hid, hid), "data_class": "C", "status": "PROMISING" if ok else "REJECTED", "configs": len(cfgs),
+               "dev_passed": h.get("dev_passed"), "val_passed": h.get("val_passed"),
+               "best_dev_mean_1t": best.get("mean_1t") if best else None, "best_dev_n": best.get("n") if best else None,
+               "best_dev_params": best.get("params") if best else None,
+               "reason": None if ok else ("Entwicklung: Ereignis nicht besser als Kontrollen (beste Holm-p %.2f)" % best["p_ctrl_holm"]
+                                          if best and not h.get("dev_passed") else "Validierung nicht bestanden")}
+        (rows if ok else grave).append(row)
+    cp = jload(ROOT / "runs" / "chargeP" / "results.json", {}) or {}
+    for hid, h in (cp.get("hypotheses") or {}).items():
+        for c in h.get("configs") or []:
+            grave.append({"id": f'{hid}/{c["params"]["rule"]}', "name": NAMES.get(hid, hid), "data_class": "B/F", "status": "REJECTED",
+                          "configs": 1, "net_usd": c.get("delta_1t"), "trades": c.get("removed"),
+                          "reason": f'P0-Filter: {c.get("removed")} Trades entfernt ({c.get("removed_winners")} Gewinner), Netto Δ1t {c.get("delta_1t"):+.0f} / Δ2t {c.get("delta_2t"):+.0f} USD',
+                          "result": f'fair60 PASSED 1t/2t {c["fair60_1t"].get("PASSED")}/{c["fair60_2t"].get("PASSED")} (P0: {cp["base"]["fair60_1t"]["PASSED"]}/{cp["base"]["fair60_2t"]["PASSED"]}), explorativ, kein Holdout'})
     # prior research (ALPHA I-III)
     prior = jload(REPO / "research" / "alpha4" / "experiments" / "prior_tried.json", [])
     if isinstance(prior, dict):
