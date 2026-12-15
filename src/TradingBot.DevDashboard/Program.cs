@@ -865,6 +865,8 @@ ofv2.MapGet("/forward/session", (string key, string day, bool? probe, IServicePr
     Fwd(sp, s => s.ForwardReplay(key, day, probe ?? false) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Session nicht gefunden." })));
 // ALPHA3-SHADOW-01: P0 (B/R0) und P1 (nur Short) virtuell auf denselben Vorwärtssessions; nur Rechnung, keine Orders (docs/alpha/ALPHA3_FORWARD_REGISTER.md).
 ofv2.MapGet("/forward/shadow", (IServiceProvider sp) => Fwd(sp, s => Results.Ok(s.ShadowCompare())));
+ofv2.MapGet("/forward/shadow/status", (IServiceProvider sp) => Fwd(sp, s => Results.Ok(s.ShadowStatus())));
+ofv2.MapGet("/forward/shadow/session", (string day, string session, IServiceProvider sp) => Fwd(sp, s => Results.Ok(s.ShadowSession(day, session))));
 ofv2.MapPost("/forward/decisions", (TradingBot.DevDashboard.Services.Research.FwdDecisionRequest q, IServiceProvider sp) => Fwd(sp, s => Results.Ok(s.AddDecision(q))));
 static IResult Fwd(IServiceProvider sp, Func<TradingBot.DevDashboard.Services.Research.OrderflowV2Service, IResult> f)
 {
