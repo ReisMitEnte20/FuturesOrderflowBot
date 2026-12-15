@@ -18,7 +18,9 @@ export function Layout() {
     ? "alpha"
     : "default";
   const [chatPref, setChatPref] = useState<Record<string, boolean>>({});
-  const chatOpen = chatPref[area] ?? area === "default";
+  // Schmale Bildschirme (< 1024 px): Session-Spalte standardmäßig eingeklappt, sonst bleibt für den Inhalt kein Platz.
+  const [narrow] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(max-width: 1023px)").matches);
+  const chatOpen = chatPref[area] ?? (area === "default" && !narrow);
 
   return (
     // Kein eigener Hintergrund: Raster und Leuchten des <body> bleiben wie im Banner sichtbar.

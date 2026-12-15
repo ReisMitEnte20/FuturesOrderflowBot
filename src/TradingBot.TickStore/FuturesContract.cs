@@ -58,6 +58,7 @@ public sealed record FuturesContract(string Root, char Month, int Year)
     {
         if (calendar is null) return "CME-Rollkalender fehlt (config/calendars/cme-equity-rolls.json) – neu installieren; ohne Kalender keine Signale.";
         var front = calendar.Front(root, tradingDay);
+        if (front is null && tradingDay < calendar.ValidFrom) return $"CME-Rollkalender beginnt erst am {calendar.ValidFrom:dd.MM.yyyy} – für frühere Tage ist kein Front-Kontrakt bestimmbar.";
         if (front is null) return $"CME-Rollkalender endet am {calendar.ValidUntil:dd.MM.yyyy} – Kalender ergänzen und neu installieren; bis dahin keine Signale.";
         string rollTxt = calendar.Of(front)!.RollDate.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
         if (!TryParse(code, root, tradingDay, out var c))

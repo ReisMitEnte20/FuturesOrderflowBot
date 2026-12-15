@@ -71,10 +71,10 @@ export function Topbar() {
   };
 
   return (
-    <header className="relative z-20 h-14 flex-shrink-0 flex items-center justify-between gap-4 px-5 bg-[rgba(4,16,34,0.78)] backdrop-blur">
-      <div className="flex items-baseline gap-3 min-w-0">
-        <h1 className="display text-[17px] leading-none text-[var(--fg)] whitespace-nowrap">{page.title}</h1>
-        <span className="eyebrow truncate">{page.subtitle}</span>
+    <header className="relative z-20 h-14 flex-shrink-0 flex items-center justify-between gap-2 md:gap-4 px-3 md:px-5 bg-[rgba(4,16,34,0.78)] backdrop-blur">
+      <div className="flex items-baseline gap-3 min-w-0 overflow-hidden">
+        <h1 className="display text-[17px] leading-none text-[var(--fg)] whitespace-nowrap truncate">{page.title}</h1>
+        <span className="hidden sm:inline eyebrow truncate">{page.subtitle}</span>
       </div>
 
       <div className="flex items-center gap-3 flex-shrink-0">

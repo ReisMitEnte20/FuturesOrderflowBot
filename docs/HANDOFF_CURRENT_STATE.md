@@ -84,6 +84,24 @@
 - **Offen:** ML (Phase 9), Hansen SPA, rollierende WFA, Bayes/evolutionäre Suche; persönliche Orderflow-Strategie blockiert (echte Ticks nötig); Datenlizenz vor Weitergabe des FULL-Pakets klären.
 - **Nächster Schritt:** Vorwärtsdaten sammeln und eine registrierte Bestätigungsstudie B/R0 Strukturstop/2R vs. ATR ~2,5× / 2,5–3R auf Daten nach 24.11.2026.
 - Codex-Einstieg: `docs/CODEX_HANDOFF.md`; Überblick `docs/alpha/PROJECT_ALPHA.md`.
+## Data Engine V2: ATAS-Replay repariert, Tickdatenbank, Data Center (2026-12-15, Branch `feature/data-engine-v2`)
+
+- **Ursache 100×-Fehler (bewiesen):** In ATAS 8.0.16 hat der Geschwindigkeitsknopf keinen Namen mehr (Wert im inneren
+  TextBlock, Menü nur per echtem Klick) → alte Probe las „?“ (rc=8). Zusätzlich spielte der Collector am 15.12. den
+  Endloskontrakt `#MNQH7` ohne Kontraktprüfung (0 Daten).
+- **Probe 1.6.0:** Geschwindigkeit, Replay-Datenmodus/Auto-Wiederholung, Kontrakt-/Datentyp-Gate vor Play, Datenbankmodus.
+  Geprüft 03.12.2026 08:00–08:05Z MNQZ6: 1×/10×/100× Ticks und 10× Ticks+L2 identisch zum Live-Mitschnitt (9.221 Trades).
+  Ticks+L2: ATAS bietet höchstens 10× an.
+- **Ganzer Tag 03.12.2026 (MNQZ6, 100×):** 3.571.350 Trades bis 21:34:43Z, dann wurde ATAS manuell geschlossen →
+  `PARTIAL`. Parquet 26,1 MB unter `<TickDB>/MNQ/MNQZ6/2026/`. Gegen Live-Mitschnitt: Replay enthält alle Live-Trades
+  plus 119.417 Trades aus drei Aussetzern des Live-Mitschnitts.
+- **Neu:** `research/data-engine/` (globex, tickdb, dlm + 19 Tests), Rollkalender bis H23 (berechnet, ungeprüft),
+  Collector 1.6.0 mit Leiste „Tick-Datenbank“, Dashboard `/datacenter` + `/api/datacenter` (nur lesend),
+  schmale Bildschirme im Layout. `research/atas-api-probe/` gebaut, **nicht** in ATAS ausgeführt.
+- **Tests:** dotnet 1222/1222, npm 238/238, tsc + Vite-Build ok, Python 19/19, Probe-Regress bestanden.
+- **Offen:** Instrumentwechsel im Chart per Automatisierung gesperrt (Knopf `IsEnabled=False`) → andere Kontrakte
+  (H6/M6/U6) brauchen manuelles Umstellen; zweiter Tag + Stopp/Fortsetzen live (Phase G); API-Probe live;
+  Jahreslauf konfiguriert (`%LOCALAPPDATA%\AtasSessionCollector\tickdb-download.json`), **nicht gestartet**.
 
 ## Korrektur nach externer Prüfung: CME-Rollkalender + Testtrade-Abbruchpfade (2026-12-13, nachts)
 

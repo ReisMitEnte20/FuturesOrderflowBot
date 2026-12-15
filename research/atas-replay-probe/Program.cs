@@ -34,6 +34,8 @@ internal static partial class Program
             return cmd switch
             {
                 "api-scan" => ApiScan(args.Length > 1 ? args[1] : null),
+                "replaysettings" => ReplaySettingsCmd(args),
+                "typedump" => TypeDump(args.Length > 1 ? args[1] : "Cumulative", args.FirstOrDefault(a => a.EndsWith(".txt"))),
                 "uia-dump" => UiaDump(args.Length > 1 ? args[1] : null),
                 "chartdiag" => ChartDiag(args.Skip(1).FirstOrDefault(a => !a.StartsWith("-"))),
                 "diagpack" => DiagPack(args.Skip(1).FirstOrDefault(a => !a.StartsWith("-"))),
@@ -75,6 +77,7 @@ internal static partial class Program
                 "twojobs" => TwoJobs(args.FirstOrDefault(a => a.EndsWith(".txt"))),
                 "collect" => Collect(args.Skip(1).FirstOrDefault(a => a.EndsWith(".json")), args.FirstOrDefault(a => a.EndsWith(".txt"))),
                 "speedprobe" => SpeedProbe(args.FirstOrDefault(a => a.EndsWith(".txt"))),
+                "speedset" => SpeedSetCmd(args.Length > 1 ? args[1] : "100x", args.Length > 2 ? args[2] : null),
                 "rmrec" => RemoveRecorderCommand(args.Skip(1).FirstOrDefault(a => !a.StartsWith("-"))),
                 "playerprobe" => PlayerProbe(args.FirstOrDefault(a => a.EndsWith(".txt"))),
                 "replaymenu" => ReplayMenu(args.FirstOrDefault(a => a.EndsWith(".txt"))),
@@ -463,7 +466,7 @@ internal static partial class Program
         var modul = FindButtonByName(replayWin, "Modul auswählen");
 
         W($"Control PlayButton     : {(play != null ? "gefunden  " + PatInfo(play) : "NICHT gefunden")}");
-        W($"Control Speed (NNx)    : {(speed != null ? $"gefunden '{Safe(() => speed.Current.Name)}'  " + PatInfo(speed) : "NICHT gefunden")}");
+        W($"Control Speed (NNx)    : {(speed != null ? $"gefunden '{ReadSpeedLabel(speed)}'  " + PatInfo(speed) : "NICHT gefunden")}");
         W($"Control 'Datum auswählen': {(datum != null ? "gefunden (Range/Load)" : "nicht gefunden")}");
         W($"Control 'Modul auswählen': {(modul != null ? "gefunden (Instrument)" : "nicht gefunden")}");
 
@@ -1192,6 +1195,7 @@ internal static partial class Program
         Check("Readback ' 100X ' ~ '100x' -> ok", SpeedReadbackOk("100x", " 100X "));
         Check("Readback '1x' != '100x' -> NICHT ok (kein stilles falsches Tempo)", !SpeedReadbackOk("100x", "1x"));
         Check("Readback leer -> NICHT ok", !SpeedReadbackOk("100x", ""));
+        RegressSpeed816((n, ok) => Check(n, ok));
         Check("SpeedToFactor('100x') == 100", Math.Abs(SpeedToFactor("100x") - 100.0) < 1e-9);
         Check("SpeedToFactor('1x') == 1", Math.Abs(SpeedToFactor("1x") - 1.0) < 1e-9);
         Check("SpeedToFactor(unbekannt) == 1 (Fallback)", Math.Abs(SpeedToFactor("schnell") - 1.0) < 1e-9);
@@ -2099,7 +2103,7 @@ internal static partial class Program
         W($"[setup] Ladevorgang im Log ausgeloest={loadFired}");
         for (int i = 0; i < 30 && !IsEnabledSafe(FindIdAny("PlayButton")); i++) Thread.Sleep(1000);
         if (!IsEnabledSafe(FindIdAny("PlayButton"))) { W("BLOCKER: PlayButton nicht bereit."); Flush(sb, outFile); return 6; }
-        var speed = FindSpeedAny(); W($"[setup] Speed='{(speed != null ? Safe(() => speed.Current.Name) : "?")}'");
+        var speed = FindSpeedAny(); W($"[setup] Speed='{(ReadSpeedLabel(speed))}'");
         var baseLines = TailLines(AtasLogPath(), 2_000_000); int baseN = baseLines.Length;
         var play = FindIdAny("PlayButton"); W("[play] Play (KEIN manuelles Pause - natuerliches Ende abwarten) …"); Invoke(play);
         // Falls die Wiedergabe nicht anlaeuft (Titel nicht 'laeuft'), EINMAL erneut Play.
@@ -2283,6 +2287,9 @@ internal static partial class Program
         string? attrFolder = null; string attrRunId = ""; int rc = -1; bool cleanupOk = false;
         var alog = new IncrementalAtasLog(Path.GetDirectoryName(AtasLogPath())!);
         var exec = new ReplayExecution();
+        var jobLog = new List<string>();                                 // Roh-Logzeilen DIESES Auftrags (Kontrakt/Datentyp-Pruefung)
+        List<string> RN() { var n = alog.ReadNew(); jobLog.AddRange(n); return n; }
+        _lastReplaySecurity = null; _lastReplayDataType = null;
         bool? speedVerified = null;
         bool recorderAddedByJob = false;  // dieser Auftrag hat einen Recorder angehaengt -> bei fruehem Abbruch wieder entfernen
         HashSet<string> preJobFolders = new();
@@ -2396,6 +2403,16 @@ internal static partial class Program
                 W($"[4] UIA-Transport NICHT verfuegbar (custom-gerendert, 0 UIA-Buttons) -> VISUELLER FALLBACK (OCR) AKTIV: " +
                   $"Start-Modus={vt!.StartMode}, 'Datum'@{vt.StartClick.x},{vt.StartClick.y}, Play@{(vt.PlayClick?.x ?? -1)},{(vt.PlayClick?.y ?? -1)}, Leiste y{vt.BarY}.");
             }
+            // ---- 2.0 Phase 4b: Datenart + Auto-Wiederholung im Dialog 'Market Replay-Einstellungen' setzen und zuruecklesen ----
+            // Befund 15.12.: ATAS setzt die Datenart beim Schliessen/Oeffnen des Replays selbst zurueck -> vor JEDEM Laden setzen.
+            if (!visualMode && (WantReplayMode != null || WantAutoRepeat != null))
+            {
+                W($"[4b] Replay-Einstellungen: Soll Datenart={WantReplayMode ?? "(unveraendert)"} Auto-Wiederholung={(WantAutoRepeat is bool wa ? (wa ? "an" : "aus") : "(unveraendert)")}");
+                ReplaySettingsState? rss = null;
+                for (int a = 0; a < 3 && rss == null; a++) { if (a > 0) Thread.Sleep(2000); rss = EnsureReplaySettings(WantReplayMode, WantAutoRepeat, s => W("     " + s.Trim())); }
+                if (rss == null) throw new AbortRun(9, "BLOCKER (systematisch): Replay-Einstellungen nicht setzbar/zuruecklesbar (Datenart/Auto-Wiederholung). Kein Laden.");
+                W($"[4b] verifiziert: Datenart={rss.ModeKey} Auto-Wiederholung={(rss.AutoRepeat == true ? "an" : rss.AutoRepeat == false ? "aus" : "?")}");
+            }
             // ---- Phase 5: In den Datum-Auswahl-Modus bringen ('Bar'/'Zeitraum' != 'Datum' erkennen & gezielt umschalten) ----
             if (visualMode)
             {
@@ -2458,7 +2475,7 @@ internal static partial class Program
                 return sw != null && sw.Value.ToUniversalTime() >= loadClick && ReadMetaField(meta, "instrument").Contains("MNQ", StringComparison.OrdinalIgnoreCase);
             }).ToList();
             bool ready = false; var cands = new List<string>(); string lastLog = "";
-            int loadTimeout = Math.Max(180, windowSec / 20);   // session-abhaengig: grosse Fenster brauchen laenger zum Laden (1-Min-Fenster bleibt 180s)
+            int loadTimeout = Math.Max(Math.Max(180, windowSec / 20), LoadTimeoutOverride);   // 2.0: L2-Modus laedt die Orderbuch-Historie vor (Messung 15.12.: ~225 s fuer 5 min)   // session-abhaengig: grosse Fenster brauchen laenger zum Laden (1-Min-Fenster bleibt 180s)
             // 1.3.5 (VM-Befund 17.11.: ATAS meldete 'Initialized', aber KEINE neue Recorder-Instanz -> die Probe wartete bis zu
             // 450 s ohne jede Ausgabe und kam nie zu Play). Jetzt: Statuszeile alle 10 s; Ladeende aus dem ATAS-Protokoll DIESES
             // Ladevorgangs; danach begrenzte Nachfrist, belegte Ersatzwege, sonst sofortiger Abbruch mit Diagnose.
@@ -2478,7 +2495,7 @@ internal static partial class Program
             while (swLoad.ElapsedMilliseconds < loadTimeout * 1000L && !ready)
             {
                 Thread.Sleep(1000); cands = NewLocked();
-                var newLines = alog.ReadNew(); exec.Feed(newLines);
+                var newLines = RN(); exec.Feed(newLines);
                 foreach (var nl in newLines)
                 {
                     if (nl.Contains("Replay") && nl.Contains("-> Initializing")) sawInit = true;
@@ -2569,7 +2586,7 @@ internal static partial class Program
             if (!ready) throw new AbortRun(6, "BLOCKER: Abspielbereitschaft (PlayButton) nicht erreicht. [Zustand gesichert, siehe 7-DIAG]");
             tLoad += swL.Elapsed.TotalSeconds;
             // Ladebereich VOR Play pruefen, soweit ATAS ihn schon meldet ('... warmed before <Start>Z').
-            exec.Feed(alog.ReadNew());
+            exec.Feed(RN());
             if (exec.WarmStartUtc is DateTime warm)
             {
                 W($"[7] ATAS-Ladebestaetigung Start={warm:yyyy-MM-dd HH:mm:ss}Z (Zeile: {exec.WarmLine})");
@@ -2578,6 +2595,20 @@ internal static partial class Program
                         $"(Abweichung {(warm - sUtc).TotalMinutes:+0;-0} min). Dialog-Zeitzone passt nicht ({zone.Source}). Kein Play, keine Veroeffentlichung.");
             }
             else W("[7] ATAS meldet den Startzeitpunkt vor Play nicht im Protokoll -> Pruefung erfolgt sofort bei Play ('Playing from').");
+            // 2.0 (Befund 15.12.: Endloskontrakt '#MNQH7' fuer Januar abgespielt, 0 Daten, kein Abbruch): Kontrakt + Datentyp fail-closed.
+            {
+                var (secJob, typePre) = ParseReplayIdentity(jobLog);
+                string metaInstr = ReadMetaField(Path.Combine(RecordingsDir, attrFolder, "meta.json"), "instrument");
+                string? secTail = null; try { secTail = ParseReplayIdentity(TailLines(AtasLogPath(), 1_000_000)).Security; } catch { }
+                var rs = ResolveReplaySecurity(secJob, metaInstr, secTail);
+                W($"[7] Wertpapier-Quellen: Auftrags-Log='{secJob ?? "-"}' Recorder-meta='{(metaInstr == "" ? "-" : metaInstr)}' Log vor Auftrag='{secTail ?? "-"}' -> '{rs.Security ?? "?"}' ({rs.Source})");
+                if (rs.Conflict != null) throw new AbortRun(9, "BLOCKER (systematisch): " + rs.Conflict + ". Kein Play, keine Veroeffentlichung.");
+                var secPre = rs.Security;
+                _lastReplaySecurity = secPre; _lastReplayDataType = typePre;
+                W($"[7] Replay-Identitaet laut ATAS-Log: Wertpapier='{secPre ?? "(noch nicht belegt)"}' Datentyp='{typePre ?? "(noch nicht belegt)"}' | Erwartung Kontrakt='{ExpectContract}' Datentyp='{ExpectDataType}'");
+                if (secPre != null) { var g = ContractGate(secPre, ExpectContract); if (!g.Ok) throw new AbortRun(9, "BLOCKER (systematisch): " + g.Why + ". Kein Play, keine Veroeffentlichung."); W("[7] Kontrakt ok: " + g.Why); }
+                if (typePre != null) { var g = DataTypeGate(typePre, ExpectDataType); if (!g.Ok) throw new AbortRun(9, "BLOCKER (systematisch): " + g.Why + ". Kein Play, keine Veroeffentlichung."); W("[7] Datentyp ok: " + g.Why); }
+            }
             if (exec.Started)
                 throw new AbortRun(7, $"BLOCKER: Wiedergabe lief bereits vor dem Play der Steuerung (manuell gestartet? {exec.RangeLine}). " +
                     "Ein weiterer Play-Klick wuerde pausieren; Zuordnung nicht sauber. Bitte waehrend des Laufs nicht in ATAS klicken.");
@@ -2678,11 +2709,11 @@ internal static partial class Program
             _verifiedReplayEndUtc = null;
             int playWatchdog = PlayWatchdogSeconds(windowSec, Math.Max(1.0, SpeedToFactor(speedName) * 0.5), loadFlushFloorSeconds: 240);
             var swp = Stopwatch.StartNew();
-            DateTime? lastMt = null, maxMp = null, firstMt = null; double stallMs = 0; bool rangeChecked = false, rangeMismatch = false;
+            DateTime? lastMt = null, maxMp = null, firstMt = null; double stallMs = 0; bool rangeChecked = false, rangeMismatch = false, identChecked = false;
             var lastStreams = DateTime.MinValue; var lastReport = DateTime.MinValue; string stopCause = "";
             while (swp.Elapsed.TotalSeconds < playWatchdog)
             {
-                exec.Feed(alog.ReadNew());
+                exec.Feed(RN());
                 if (!rangeChecked && exec.Range is { } lr)
                 {
                     rangeChecked = true;
@@ -2692,6 +2723,21 @@ internal static partial class Program
                         rangeMismatch = true;
                         stopCause = $"Ladebereich weicht vom Soll ab: ATAS [{lr.startUtc:HH:mm:ss}Z, {lr.endUtc:HH:mm:ss}Z] statt [{sUtc:HH:mm:ss}Z, {eUtc:HH:mm:ss}Z] " +
                                     $"(Start {(lr.startUtc - sUtc).TotalMinutes:+0;-0} min). Dialog-Zeitzone: {zone.Source}.";
+                        break;
+                    }
+                }
+                if (!identChecked && exec.Range != null)
+                {
+                    identChecked = true;
+                    var (sec, typ) = ParseReplayIdentity(jobLog);
+                    if (sec != null && _lastReplaySecurity != null && ResolveReplaySecurity(sec, _lastReplaySecurity, null).Conflict is { } cf) { sec = null; _lastReplaySecurity = null; W("[9] " + cf); }
+                    _lastReplaySecurity = sec ?? _lastReplaySecurity; _lastReplayDataType = typ ?? _lastReplayDataType;
+                    var gc = ContractGate(_lastReplaySecurity, ExpectContract); var gt = DataTypeGate(_lastReplayDataType, ExpectDataType);
+                    W($"[9] Replay-Identitaet bei Play: Wertpapier='{_lastReplaySecurity ?? "?"}' Datentyp='{_lastReplayDataType ?? "?"}' -> Kontrakt {(gc.Ok ? "ok" : "FEHLER")}: {gc.Why} | Datentyp {(gt.Ok ? "ok" : "FEHLER")}: {gt.Why}");
+                    if (!gc.Ok || !gt.Ok)
+                    {
+                        rangeMismatch = true;   // gleicher fail-closed Pfad: Wiedergabe beenden, AbortRun(7), keine Veroeffentlichung
+                        stopCause = "Replay-Identitaet passt nicht (systematisch): " + (!gc.Ok ? gc.Why : gt.Why) + ".";
                         break;
                     }
                 }
@@ -2750,7 +2796,7 @@ internal static partial class Program
             foreach (var ev in exec.Evidence) W($"      Beleg: {ev}");
             foreach (var h in exec.Hints.Take(8)) W($"      Hinweis (kein Abbruchgrund): {h}");
             if (exec.LoopRestarted) W("      ATAS hat nach dem Abschluss automatisch neu gestartet (Auto-Loop); diese Daten liegen in einer eigenen, NICHT zugeordneten Instanz.");
-            if (rangeMismatch) throw new AbortRun(7, "BLOCKER: " + stopCause + " Keine Veroeffentlichung.");
+            if (rangeMismatch) throw new AbortRun(stopCause.StartsWith("Replay-Identitaet") ? 9 : 7, "BLOCKER: " + stopCause + " Keine Veroeffentlichung.");
 
             var fin = FolderStreams(dir); fin.TryGetValue("ticks.ndjson", out var fv);
             span = fv?.FirstMt != null ? $"{fv.FirstMt:yyyy-MM-dd HH:mm:ss}->{fv.LastMt:HH:mm:ss}Z" : "-";
@@ -2919,6 +2965,13 @@ internal static partial class Program
             py = r.TryGetProperty("python", out var vp) ? vp.GetString()! : "python";
             script = r.TryGetProperty("collectorScript", out var vs) ? vs.GetString()! : Path.Combine(AppContext.BaseDirectory, "bridge", "atas_collect.py");
             keepAttached = r.TryGetProperty("keepRecorderAttached", out var vk) && vk.GetBoolean();
+            // 2.0: fail-closed Erwartung an das abgespielte Wertpapier und den Datentyp (Standard: konkreter Monatskontrakt, echte Ticks).
+            ExpectContract = r.TryGetProperty("expectContract", out var vec) ? (vec.GetString() ?? "month") : "month";
+            ExpectDataType = r.TryGetProperty("expectDataType", out var vet) ? (vet.GetString() ?? "ticks") : "ticks";
+            LoadTimeoutOverride = r.TryGetProperty("loadTimeoutSeconds", out var vlt) ? vlt.GetInt32() : 0;
+            AppendCollection = !r.TryGetProperty("appendCollection", out var vac) || vac.GetBoolean();
+            WantReplayMode = r.TryGetProperty("replayMode", out var vrm) ? ReplayModeKey(vrm.GetString()) ?? throw new FormatException("replayMode: ticks | ticksl2 | candles") : null;
+            WantAutoRepeat = r.TryGetProperty("autoRepeat", out var var2) ? var2.GetBoolean() : null;
             foreach (var w in r.GetProperty("windows").EnumerateArray())
             {
                 // Bevorzugt UTC-Grenzen (ab 1.3.3); Berlin-Wandzeit bleibt fuer aeltere Konfigurationen lesbar.
@@ -2934,6 +2987,7 @@ internal static partial class Program
         W($"# ATAS Sammellauf  {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
         W($"# Programme: Probe {ProgramVersion()} | {RecorderIdentity()}");
         W($"# Session='{session}' Jahr={year} TZ='{tz}' Speed='{speed}' keepAttached={keepAttached}");
+        W($"# Erwartung: Kontrakt='{ExpectContract}' Datentyp='{ExpectDataType}' (fail-closed; Abweichung = systematischer Fehler -> Lauf pausiert)");
         W($"# Gemeinsame CSV: {Path.Combine(collDir, "trades.csv")}");
         W($"# Collector: {py} \"{script}\"");
         if (!DriveReadyWritable(collDir, out var crs)) { W("BLOCKER: " + crs); Flush(sb, outFile); return 3; }
@@ -2993,6 +3047,25 @@ internal static partial class Program
             if (rc != 0) { stopReason = $"Aufnahme-Auftrag {j.jobId} nicht bestanden (rc={rc})"; break; }
             if (_lastJobFolder == null || !_lastJobFinalizedClean) { stopReason = $"Instanz fuer {j.jobId} nicht finalisiert (folder={_lastJobFolder ?? "-"})"; break; }
             string recDir = Path.Combine(RecordingsDir, _lastJobFolder);
+            if (!AppendCollection)
+            {
+                // 2.0 Datenbank-Modus: keine gemeinsame CSV; das Ergebnis (Aufnahme + Belege) geht an den Download-Manager.
+                var jr = new Dictionary<string, object?>
+                {
+                    ["jobId"] = j.jobId, ["startUtc"] = j.sUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"), ["endUtc"] = j.eUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"),
+                    ["recordingDir"] = recDir, ["recording"] = _lastJobFolder, ["runId"] = _lastJobRunId, ["finalizedClean"] = _lastJobFinalizedClean,
+                    ["replaySecurity"] = _lastReplaySecurity, ["atasDataType"] = _lastReplayDataType,
+                    ["expectContract"] = ExpectContract, ["expectDataType"] = ExpectDataType,
+                    ["contractVerified"] = ContractGate(_lastReplaySecurity, ExpectContract).Ok, ["dataTypeVerified"] = DataTypeGate(_lastReplayDataType, ExpectDataType).Ok,
+                    ["speedRequested"] = speed, ["speedChosen"] = _lastSpeedChosen, ["replayEndProven"] = true, ["probe"] = ProgramVersion(),
+                    ["writtenUtc"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"),
+                };
+                var jp = Path.Combine(collDir, $"job_result_{j.jobId}.json");
+                File.WriteAllText(jp, System.Text.Json.JsonSerializer.Serialize(jr, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+                W($"[collect] Datenbank-Modus: kein CSV-Anhaengen; Ergebnis -> {jp}");
+                done++;
+                continue;
+            }
             var (code, outp, err) = RunPython(py, new[] {
                 script, "append", "--collection", collDir, "--recording", recDir, "--job-id", j.jobId,
                 "--start", $"{j.sUtc:yyyy-MM-ddTHH:mm:ssZ}", "--end", $"{j.eUtc:yyyy-MM-ddTHH:mm:ssZ}",
@@ -3220,9 +3293,9 @@ internal static partial class Program
 
                 // ---- Schritt 6: 1x setzen+zuruecklesen, Play bis Marktzeit-Ende ----
                 var swW = Stopwatch.StartNew();
-                var speed = FindSpeedAny(); string sp = speed != null ? Safe(() => speed.Current.Name) : "?";
+                var speed = FindSpeedAny(); string sp = ReadSpeedLabel(speed);
                 if (speed != null && !Regex.IsMatch(sp, @"^\s*1x\s*$", RegexOptions.IgnoreCase))
-                { Invoke(speed); Thread.Sleep(800); var it = FindMenuItemByName(new Regex(@"^\s*1x\s*$", RegexOptions.IgnoreCase)); if (it != null) { Invoke(it); Thread.Sleep(500); } speed = FindSpeedAny(); sp = speed != null ? Safe(() => speed.Current.Name) : "?"; }
+                { Invoke(speed); Thread.Sleep(800); var it = FindMenuItemByName(new Regex(@"^\s*1x\s*$", RegexOptions.IgnoreCase)); if (it != null) { Invoke(it); Thread.Sleep(500); } speed = FindSpeedAny(); sp = ReadSpeedLabel(speed); }
                 bool is1x = Regex.IsMatch(sp, @"^\s*1x\s*$", RegexOptions.IgnoreCase);
                 W($"  [6] Speed='{sp}' {(is1x ? "OK" : "!! nicht 1x")}");
                 var play = FindIdAny("PlayButton");
@@ -3511,7 +3584,7 @@ internal static partial class Program
 
             // --- 1x bestaetigen ---
             var speed = FindButtonByNameRegex(rw, new Regex(@"^\s*\d+(\.\d+)?x\s*$", RegexOptions.IgnoreCase));
-            string spName = speed != null ? Safe(() => speed.Current.Name) : "?";
+            string spName = ReadSpeedLabel(speed);
             bool is1x = Regex.IsMatch(spName, @"^\s*1x\s*$", RegexOptions.IgnoreCase);
             W($"[speed] '{spName}' {(is1x ? "OK" : "!! nicht 1x")}");
 
@@ -3776,13 +3849,7 @@ internal static partial class Program
         return null;
     }
 
-    private static AutomationElement? FindSpeedIn(AutomationElement root)
-    {
-        var rx = new Regex(@"^\s*\d+(\.\d+)?x\s*$", RegexOptions.IgnoreCase);
-        try { foreach (AutomationElement b in root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)))
-            if (rx.IsMatch(Safe(() => b.Current.Name) ?? "")) return b; } catch { }
-        return null;
-    }
+    private static AutomationElement? FindSpeedIn(AutomationElement root) => FindSpeedSelectorIn(root);
 
     /// <summary>Findet genau EINEN bedienbaren Replay-Transport. Bei 0/Mehrdeutigkeit -> null + Diagnose in diag.</summary>
     private static ReplayTransport? FindReplayTransport(out string diag)
@@ -4153,54 +4220,35 @@ internal static partial class Program
         return 0;
     }
 
-    // Gezielte Diagnose des Replay-Speed-Selektors: oeffnet den '1x'-Button per ExpandCollapse (nicht nur Invoke)
-    // und listet NUR innerhalb der ATAS-Prozessfenster alle Menu-/List-/Text-Eintraege, die wie eine Geschwindigkeit
-    // aussehen ('Nx', 'xN', reine Zahl) bzw. editierbare Felder. Antwortet die Frage: ist 100x ueberhaupt waehlbar/lesbar?
+    // Diagnose des Replay-Speed-Selektors (ATAS 8.0.16): oeffnet das Menue, listet angebotene und verborgene Stufen,
+    // schliesst es OHNE Aenderung. Antwortet: welche Stufen bietet der aktive Modus an, ist die Anzeige lesbar?
     private static int SpeedProbe(string? outFile)
     {
         var sb = new StringBuilder();
         void W(string s = "") { sb.AppendLine(s); Console.WriteLine(s); if (outFile != null) { try { File.WriteAllText(outFile, sb.ToString()); } catch { } } }
         W($"# SpeedProbe {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-        var rw = ReplayWindow();
-        if (rw == null) { W("BLOCKER: Replay-Transport nicht offen (zuerst open-replay)."); Flush(sb, outFile); return 4; }
         var speed = FindSpeedAny();
-        if (speed == null) { W("BLOCKER: Speed-Button (Nx) nicht gefunden."); Flush(sb, outFile); return 4; }
-        W($"[speed] Name='{Safe(() => speed.Current.Name)}' rect={Rect(speed)} pat=[{string.Join(",", SupportedPatterns(speed))}]");
-        var pids = Process.GetProcessesByName("OFT.Platform").Select(p => p.Id).ToHashSet();
-        var before = TopWindows(pids);
-
-        bool opened = false;
-        try { if (speed.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out var ep)) { ((ExpandCollapsePattern)ep).Expand(); opened = true; } } catch (Exception ex) { W($"[expand] Fehler: {ex.Message}"); }
-        if (!opened) { try { Invoke(speed); opened = true; W("[open] via Invoke (kein ExpandCollapse)"); } catch { } } else W("[open] via ExpandCollapse.Expand");
-        Thread.Sleep(1000);
-
-        var rxSpeed = new Regex(@"^\s*(x\s*)?\d+(\.\d+)?\s*x?\s*$", RegexOptions.IgnoreCase);
-        var newWins = TopWindows(pids).Where(a => !before.Any(b => SameRuntimeId(a, b))).ToList();
-        W($"[popups] neue ATAS-Fenster: {newWins.Count} [{string.Join(", ", newWins.Select(w => $"'{Trunc(Safe(() => w.Current.Name), 30)}'"))}]");
-
-        // NUR ATAS-Prozessfenster durchsuchen (kein Desktop-Rauschen): Menu/List/Text/Edit mit speed-aehnlichem Namen.
-        int hits = 0;
-        var roots = new List<AutomationElement>(newWins) { rw };
-        foreach (AutomationElement w in AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition))
-        { try { if (pids.Contains(w.Current.ProcessId)) roots.Add(w); } catch { } }
-        foreach (var root in roots.Distinct())
-            foreach (var ct in new[] { ControlType.MenuItem, ControlType.ListItem, ControlType.Text, ControlType.Edit, ControlType.Button, ControlType.Slider })
-            {
-                AutomationElementCollection coll;
-                try { coll = root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ct)); } catch { continue; }
-                foreach (AutomationElement mi in coll)
-                {
-                    string n = Safe(() => mi.Current.Name); string val = "";
-                    try { if (mi.TryGetCurrentPattern(ValuePattern.Pattern, out var vp)) val = ((ValuePattern)vp).Current.Value ?? ""; } catch { }
-                    try { if (string.IsNullOrEmpty(val) && mi.TryGetCurrentPattern(RangeValuePattern.Pattern, out var rp)) { var r = (RangeValuePattern)rp; val = $"{r.Current.Value} [{r.Current.Minimum}..{r.Current.Maximum}]"; } } catch { }
-                    bool speedish = (!string.IsNullOrEmpty(n) && n.Length <= 10 && rxSpeed.IsMatch(n)) || ct == ControlType.Slider || (!string.IsNullOrEmpty(val) && rxSpeed.IsMatch(val));
-                    if (speedish) { W($"  [{ct.ProgrammaticName.Replace("ControlType.", "")}] Name='{Trunc(n, 16)}' Val='{Trunc(val, 24)}' Id='{Safe(() => mi.Current.AutomationId)}' enabled={IsEnabledSafe(mi)} pat=[{string.Join(",", SupportedPatterns(mi))}] rect={Rect(mi)}"); hits++; }
-                }
-            }
-        W($"[info] speed-aehnliche Eintraege: {hits}");
-        try { if (speed.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out var ep2)) ((ExpandCollapsePattern)ep2).Collapse(); } catch { }
+        if (speed == null) { W("BLOCKER: Speed-Selektor nicht gefunden (AutomationId 'ReplaySpeedButton' / Tempo-Button)."); Flush(sb, outFile); return 4; }
+        W($"[speed] Anzeige='{ReadSpeedLabel(speed)}' aid='{Safe(() => speed.Current.AutomationId)}' name='{Safe(() => speed.Current.Name)}' rect={Rect(speed)} pat=[{string.Join(",", SupportedPatterns(speed))}]");
+        var opts = OpenSpeedMenu(speed, W);
+        foreach (var o in opts) W($"  [option] {o.Label,-6} angeboten={o.Available} aid='{(o.Element != null ? Safe(() => o.Element.Current.AutomationId) : "")}' rect={(o.Element != null ? Rect(o.Element) : "-")} off={(o.Element != null ? Safe(() => o.Element.Current.IsOffscreen.ToString()) : "-")} en={(o.Element != null ? Safe(() => o.Element.Current.IsEnabled.ToString()) : "-")}");
+        CloseSpeedMenu(speed);
+        W($"[ergebnis] Optionen={opts.Count} angeboten={string.Join(" ", opts.Where(o => o.Available).Select(o => o.Label))} Anzeige danach='{ReadSpeedLabel(FindSpeedAny())}'");
         Flush(sb, outFile);
-        return 0;
+        return opts.Count > 0 ? 0 : 5;
+    }
+
+    // Praktischer Test: Tempo setzen und zuruecklesen (kein Play, keine Aufnahme). 'max' = hoechste angebotene Stufe.
+    private static int SpeedSetCmd(string requested, string? outFile)
+    {
+        var sb = new StringBuilder();
+        void W(string s = "") { sb.AppendLine(s); Console.WriteLine(s); if (outFile != null) { try { File.WriteAllText(outFile, sb.ToString()); } catch { } } }
+        W($"# SpeedSet {DateTime.Now:yyyy-MM-dd HH:mm:ss} angefordert='{requested}'");
+        var rb = SetReplaySpeed(requested, W);
+        bool ok = SpeedReadbackOk(requested, rb);
+        W($"[ergebnis] angefordert='{requested}' zurueckgelesen='{rb}' verifiziert={ok}");
+        Flush(sb, outFile);
+        return ok ? 0 : 8;
     }
 
     // Toolbar-Buttons inkl. HelpText auflisten + Speed-Menue oeffnen, um '1x' und Stop sicher zu identifizieren.
@@ -4219,7 +4267,7 @@ internal static partial class Program
         }
 
         var speed = FindButtonByNameRegex(rw, new Regex(@"^\s*\d+(\.\d+)?x\s*$", RegexOptions.IgnoreCase));
-        Console.WriteLine($"\nSpeed-Button: {(speed != null ? $"'{Safe(() => speed.Current.Name)}'" : "nicht gefunden")}");
+        Console.WriteLine($"\nSpeed-Button: {(speed != null ? $"'{ReadSpeedLabel(speed)}'" : "nicht gefunden")}");
         if (speed != null)
         {
             Invoke(speed); Thread.Sleep(800);
@@ -4400,7 +4448,7 @@ internal static partial class Program
         W($"# ATAS RClickChart  {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
         var pids = Process.GetProcessesByName("OFT.Platform").Select(p => p.Id).ToHashSet();
         var roots = TopWindows(pids);
-        var header = FindInRoots(roots, ControlType.Button).FirstOrDefault(b => Safe(() => b.Current.Name).StartsWith("MNQ 4RXV Chart", StringComparison.OrdinalIgnoreCase));
+        var header = FindInRoots(roots, ControlType.Button).FirstOrDefault(b => IsRxvHeader(Safe(() => b.Current.Name)));
         if (header == null) { W("4RXV-Header nicht gefunden."); Flush(sb, outFile); return 4; }
         System.Windows.Rect hr; try { hr = header.Current.BoundingRectangle; } catch { hr = System.Windows.Rect.Empty; }
         var pane = FindInRoots(roots, ControlType.Pane).Where(p => Safe(() => p.Current.Name) == "VulkanChartWpf")
@@ -4676,9 +4724,15 @@ internal static partial class Program
     }
 
     // Liest den zuletzt geloggten replayModule-Zustand des MNQ-4RXV-Charts (True/False/unbekannt).
+    // 4RXV-Chartkopf: Endloskontrakt ("MNQ 4RXV Chart") ODER Monatskontrakt ("MNQZ6 4RXV Chart"); im ATAS-Log ist der
+    // Name auf 4 Zeichen gekuerzt ("NQZ6 4RXV Chart"). Frueher fest "MNQ 4RXV Chart" -> nach Kontraktwechsel nie gefunden.
+    private static readonly System.Text.RegularExpressions.Regex RxvHeaderRx = new(@"^#?MNQ\w*\s+4RXV Chart", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    private static readonly System.Text.RegularExpressions.Regex RxvLogRx = new(@"\bM?NQ\w*\s+4RXV Chart\b");
+    private static bool IsRxvHeader(string? name) => name != null && RxvHeaderRx.IsMatch(name);
+
     private static bool? Rxv4ReplayModule()
     {
-        var line = TailLines(AtasLogPath(), 262144).Where(l => l.Contains("MNQ 4RXV Chart") && l.Contains("replayModule=")).LastOrDefault();
+        var line = TailLines(AtasLogPath(), 262144).Where(l => RxvLogRx.IsMatch(l) && l.Contains("replayModule=")).LastOrDefault();
         if (line == null) return null;
         var m = Regex.Match(line, "replayModule=(True|False)");
         return m.Success ? m.Groups[1].Value == "True" : (bool?)null;
@@ -4700,7 +4754,7 @@ internal static partial class Program
         W($"[4rxv] replayModule aktuell: {(st == null ? "unbekannt" : st.ToString())}");
         if (st == true) { W("[4rxv] bereits True -> keine Korrektur noetig."); Flush(sb, outFile); return 0; }
 
-        var header = FindInRoots(TopWindows(pids), ControlType.Button).FirstOrDefault(b => Safe(() => b.Current.Name).StartsWith("MNQ 4RXV Chart", StringComparison.OrdinalIgnoreCase));
+        var header = FindInRoots(TopWindows(pids), ControlType.Button).FirstOrDefault(b => IsRxvHeader(Safe(() => b.Current.Name)));
         if (header == null) { W("[4rxv] Header nicht gefunden."); Flush(sb, outFile); return 4; }
         W("[4rxv] EINE Korrektur: Invoke Header, dann Reload + Verifikation …");
         Invoke(header); Thread.Sleep(1000);
@@ -4708,7 +4762,7 @@ internal static partial class Program
         var st2 = Rxv4ReplayModule();
         W($"[4rxv] replayModule nach Korrektur: {(st2 == null ? "unbekannt" : st2.ToString())}");
         W("[log] 4RXV-Zustand (letzte 2):");
-        foreach (var l in TailLines(AtasLogPath(), 262144).Where(l => l.Contains("MNQ 4RXV Chart") && l.Contains("chart state")).Select(ShortLog).TakeLast(2)) W("   " + l);
+        foreach (var l in TailLines(AtasLogPath(), 262144).Where(l => RxvLogRx.IsMatch(l) && l.Contains("chart state")).Select(ShortLog).TakeLast(2)) W("   " + l);
         Flush(sb, outFile);
         return st2 == true ? 0 : 8;
     }
@@ -4726,7 +4780,7 @@ internal static partial class Program
         var roots = TopWindows(pids);
 
         // UIA-invokable Kandidaten rund um den 4RXV-Chart
-        var header = FindInRoots(roots, ControlType.Button).FirstOrDefault(b => Safe(() => b.Current.Name).StartsWith("MNQ 4RXV Chart", StringComparison.OrdinalIgnoreCase));
+        var header = FindInRoots(roots, ControlType.Button).FirstOrDefault(b => IsRxvHeader(Safe(() => b.Current.Name)));
         AutomationElement? instrBtn = null;
         if (header != null)
         {
@@ -4843,7 +4897,7 @@ internal static partial class Program
         // 4RXV-Header-Button finden -> dessen X lokalisiert die zugehoerige Chart-Pane.
         var roots = TopWindows(pids);
         AutomationElement? header = FindInRoots(roots, ControlType.Button)
-            .FirstOrDefault(b => Safe(() => b.Current.Name).StartsWith("MNQ 4RXV Chart", StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(b => IsRxvHeader(Safe(() => b.Current.Name)));
         if (header == null) { W("BLOCKER: 'MNQ 4RXV Chart'-Header nicht gefunden (Chart sichtbar?)."); Flush(sb, outFile); return 4; }
         System.Windows.Rect hr; try { hr = header.Current.BoundingRectangle; } catch { hr = System.Windows.Rect.Empty; }
         W($"[ziel] Header 'MNQ 4RXV Chart' @ x={(int)hr.X},y={(int)hr.Y}");
@@ -5039,36 +5093,7 @@ internal static partial class Program
         { try { var e = r.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.CheckBox), new PropertyCondition(AutomationElement.NameProperty, name))); if (e != null) return e; } catch { } }
         return null;
     }
-    private static AutomationElement? FindSpeedAny()
-    {
-        var rx = new Regex(@"^\s*\d+(\.\d+)?x\s*$", RegexOptions.IgnoreCase);
-        foreach (var b in FindInRoots(AtasRoots(), ControlType.Button))
-        { var n = Safe(() => b.Current.Name); if (!string.IsNullOrEmpty(n) && rx.IsMatch(n)) return b; }
-        return null;
-    }
-
-    // Setzt die Replay-Geschwindigkeit ueber den vorhandenen Speed-Selektor auf 'requested' (z.B. '100x') und
-    // liefert den ZURUECKGELESENEN Namen. Oeffnet das Menue, waehlt den exakten Eintrag und schliesst sonst
-    // wieder (keine Aenderung, wenn die Option fehlt -> Ruecklesung bleibt ungleich -> Aufrufer bricht ab).
-    private static string SetReplaySpeed(string requested, Action<string> W)
-    {
-        var rxReq = new Regex(@"^\s*" + Regex.Escape(requested.Trim()) + @"\s*$", RegexOptions.IgnoreCase);
-        var speed = FindSpeedAny(); string sp = speed != null ? Safe(() => speed.Current.Name) : "?";
-        for (int attempt = 0; attempt < 3 && speed != null && !rxReq.IsMatch(sp); attempt++)
-        {
-            // Dropdown OEFFNEN: die Optionen (0.1x,0.3x,0.5x,1x,5x,10x,100x,1000x) sind BUTTONS, keine MenuItems.
-            // Der Selektor-Button unterstuetzt ExpandCollapse -> bevorzugt expandieren (Invoke oeffnet nicht zuverlaessig).
-            bool opened = false;
-            try { if (speed.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out var ep)) { ((ExpandCollapsePattern)ep).Expand(); opened = true; } } catch { }
-            if (!opened) Invoke(speed);
-            Thread.Sleep(700);
-            var opt = FindButtonByNameRegexAny(rxReq);     // exakte Option als Button (favoritenunabhaengig)
-            if (opt != null) { Invoke(opt); Thread.Sleep(700); }
-            else { try { if (speed.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out var ep2)) ((ExpandCollapsePattern)ep2).Collapse(); } catch { } Thread.Sleep(200); }
-            speed = FindSpeedAny(); sp = speed != null ? Safe(() => speed.Current.Name) : "?";
-        }
-        return sp;
-    }
+    private static AutomationElement? FindSpeedAny() => FindSpeedSelectorAny();
 
     // Button mit exaktem Namen (Regex) ueber ALLE ATAS-Prozessfenster suchen (auch Dropdown-Popups).
     private static AutomationElement? FindButtonByNameRegexAny(Regex rx)
@@ -5146,14 +5171,14 @@ internal static partial class Program
         if (play == null) { W("BLOCKER: PlayButton nicht gefunden."); Flush(sb, outFile); return 5; }
 
         // 1x bestaetigen/setzen
-        string spName = speed != null ? Safe(() => speed.Current.Name) : "?";
+        string spName = ReadSpeedLabel(speed);
         if (speed != null && !Regex.IsMatch(spName, @"^\s*1x\s*$", RegexOptions.IgnoreCase))
         {
             Invoke(speed); Thread.Sleep(900);
             var it = FindMenuItemByName(new Regex(@"^\s*1x\s*$", RegexOptions.IgnoreCase));
             if (it != null) { Invoke(it); Thread.Sleep(600); } else { Invoke(speed); Thread.Sleep(300); }
             speed = FindButtonByNameRegex(rw, new Regex(@"^\s*\d+(\.\d+)?x\s*$", RegexOptions.IgnoreCase));
-            spName = speed != null ? Safe(() => speed.Current.Name) : "?";
+            spName = ReadSpeedLabel(speed);
         }
         bool is1x = Regex.IsMatch(spName, @"^\s*1x\s*$", RegexOptions.IgnoreCase);
         W($"[speed]   '{spName}' {(is1x ? "(=1x OK)" : "(NICHT 1x!)")}");
@@ -5447,14 +5472,6 @@ internal static partial class Program
     }
 
     // ===== Reine Helfer fuer Geschwindigkeit + Sammellauf (offline via 'regress' getestet) =====
-
-    // Ruecklesung der gesetzten Geschwindigkeit akzeptieren: normalisiert '100', '100x', ' 100X ' gleich.
-    internal static bool SpeedReadbackOk(string requested, string? readback)
-    {
-        if (string.IsNullOrWhiteSpace(readback) || string.IsNullOrWhiteSpace(requested)) return false;
-        static string N(string s) { s = s.Trim().ToLowerInvariant(); return s.EndsWith("x") ? s : s + "x"; }
-        return N(requested) == N(readback);
-    }
 
     // '100x' -> 100.0 (nur der Zahlwert; fuer die Watchdog-Berechnung). Ohne Zahl -> 1.0.
     internal static double SpeedToFactor(string? speedName)

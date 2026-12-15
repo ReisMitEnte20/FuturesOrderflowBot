@@ -7,7 +7,7 @@ namespace AtasSessionCollector;
 
 internal static class Program
 {
-    public const string AppVersion = "1.5.0";
+    public const string AppVersion = "1.6.0";
 
     [STAThread]
     private static int Main(string[] args)

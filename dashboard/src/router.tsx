@@ -14,6 +14,7 @@ const Pipeline = lazy(() => import("@/pages/Pipeline").then((m) => ({ default: m
 const DemoBot = lazy(() => import("@/pages/DemoBot").then((m) => ({ default: m.DemoBot })));
 // Research Lab (PROJECT ALPHA): nur lesen, Unteransichten über ?view=.
 const AlphaLab = lazy(() => import("@/pages/AlphaLab").then((m) => ({ default: m.AlphaLab })));
+const DataCenter = lazy(() => import("@/pages/DataCenter").then((m) => ({ default: m.DataCenter })));
 const Settings = lazy(() => import("@/pages/Settings").then((m) => ({ default: m.default })));
 
 function PageLoader() {
@@ -50,6 +51,8 @@ export const router = createBrowserRouter([
       // Demo-Bot (B/R0 in ATAS): Jetzt | Trades | Ergebnisse – nur Anzeige, Bedienung in ATAS.
       { path: "/demo", element: wrap(DemoBot) },
       { path: "/alpha", element: wrap(AlphaLab) },
+      // Data Center: lokale MNQ-Tickdatenbank (Kalender, Tagesdetail, Download-Fortschritt) – nur lesend.
+      { path: "/datacenter", element: wrap(DataCenter) },
       { path: "/settings", element: wrap(Settings) },
     ],
   },

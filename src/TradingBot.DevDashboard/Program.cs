@@ -43,6 +43,7 @@ builder.Services.AddSingleton(tickReplay);
 // ATAS-Demo-Journal (nur lesen; der Adapter in ATAS schreibt). Keine Orders, keine Execution-Referenz.
 builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Demo.DemoJournalService(repoRoot ?? AppContext.BaseDirectory));
 builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Demo.TickDbService());
+builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.DataCenter.DataCenterService());
 builder.Services.AddSingleton<TradingBot.DevDashboard.Services.Demo.DemoControlService>();
 // LONDON + NEW YORK (gemeinsamer Lauf, eine Strategie, ein Konto) – Plan und Lauf ueber die bestehende Tick-Engine; Laeufe
 // liegen lokal unter artifacts/sessions-runs (gitignored).
@@ -311,6 +312,15 @@ demo.MapGet("/replay", (string run, string sig, bool? history, TradingBot.DevDas
 {
     try { return Results.Ok(s.Replay(run, sig, history ?? false)); }
     catch (Exception ex) when (ex is ArgumentException or FileNotFoundException) { return Results.NotFound(new { error = ex.Message }); }
+});
+
+// Data Center: lokale MNQ-Tickdatenbank (Kalender, Tagesdetail, Download-Fortschritt). Nur lesen; Downloads startet der Collector.
+var dc = app.MapGroup("/api/datacenter").RequireCors(ReactCors);
+dc.MapGet("/", (TradingBot.DevDashboard.Services.DataCenter.DataCenterService s) => Results.Ok(s.Get(DateTimeOffset.UtcNow)));
+dc.MapGet("/day", (string day, string contract, TradingBot.DevDashboard.Services.DataCenter.DataCenterService s) =>
+{
+    try { return s.Day(day, contract) is { } m ? Results.Ok(m) : Results.NotFound(new { error = "kein Manifest für " + day + " " + contract }); }
+    catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
 });
 
 var ss = app.MapGroup("/api/backtest/sessions").RequireCors(ReactCors);

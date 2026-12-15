@@ -1,0 +1,248 @@
+"""Offline-Tests fuer globex.py und tickdb.py (keine ATAS-Aktion, keine Marktdaten).  python -I -m unittest test_data_engine"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import date, datetime, timedelta, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import globex  # noqa: E402
+import tickdb  # noqa: E402
+
+
+class GlobexTests(unittest.TestCase):
+    def test_builtin_us_rule_matches_iana_2023_2027(self):
+        try:
+            from zoneinfo import ZoneInfo
+            iana = ZoneInfo("America/New_York")
+        except Exception:  # noqa: BLE001
+            self.skipTest("tzdata nicht verfuegbar")
+        b = globex._UsEastern()
+        t = datetime(2023, 1, 1, tzinfo=timezone.utc)
+        while t < datetime(2028, 1, 1, tzinfo=timezone.utc):
+            self.assertEqual(t.astimezone(b).replace(tzinfo=None), t.astimezone(iana).replace(tzinfo=None), t)
+            t += timedelta(minutes=30)
+
+    def test_session_bounds_winter_summer_and_monday(self):
+        s = globex.session(date(2026, 12, 3))           # Do, Winterzeit: 02.12 23:00Z -> 03.12 22:00Z
+        self.assertEqual(globex.iso(s.start_utc), "2026-12-02T23:00:00Z")
+        self.assertEqual(globex.iso(s.end_utc), "2026-12-03T22:00:00Z")
+        s = globex.session(date(2026, 7, 15))           # Sommerzeit: 22:00Z -> 21:00Z
+        self.assertEqual(globex.iso(s.start_utc), "2026-07-14T22:00:00Z")
+        self.assertEqual(globex.iso(s.end_utc), "2026-07-15T21:00:00Z")
+        s = globex.session(date(2026, 1, 5))            # Montag: Sitzung ab Sonntag 18:00 ET
+        self.assertEqual(globex.iso(s.start_utc), "2026-01-04T23:00:00Z")
+        s = globex.session(date(2026, 3, 9))            # Montag nach DST-Umstellung (So 08.03.)
+        self.assertEqual(globex.iso(s.start_utc), "2026-03-08T22:00:00Z")
+        self.assertEqual(globex.iso(s.end_utc), "2026-03-09T21:00:00Z")
+
+    def test_holidays(self):
+        self.assertEqual(globex.session(date(2026, 1, 1)).kind, "CLOSED")
+        self.assertEqual(globex.session(date(2026, 4, 3)).kind, "CLOSED")
+        s = globex.session(date(2026, 11, 27))
+        self.assertEqual(s.kind, "EARLY"); self.assertEqual(globex.iso(s.end_utc), "2026-11-27T18:15:00Z")
+        s = globex.session(date(2026, 1, 2))            # Tag nach Neujahr: Sitzung ab 01.01. 18:00 ET
+        self.assertEqual(s.kind, "REGULAR"); self.assertEqual(globex.iso(s.start_utc), "2026-01-01T23:00:00Z")
+        self.assertEqual(globex.session(date(2026, 1, 3)).kind, "WEEKEND")
+
+    def test_trading_day_of(self):
+        self.assertEqual(globex.trading_day_of(datetime(2026, 12, 2, 23, 0, tzinfo=timezone.utc)), date(2026, 12, 3))
+        self.assertEqual(globex.trading_day_of(datetime(2026, 12, 2, 22, 59, tzinfo=timezone.utc)), date(2026, 12, 2))
+        self.assertEqual(globex.trading_day_of(datetime(2026, 12, 6, 23, 30, tzinfo=timezone.utc)), date(2026, 12, 7))
+
+    def test_front_contract_history_and_bounds(self):
+        rolls = globex.load_rolls(globex.default_rolls_path())
+        self.assertIsNone(globex.front("MNQ", date(2023, 3, 10), rolls))
+        self.assertEqual(globex.front("MNQ", date(2024, 6, 17), rolls), "MNQU4")
+        self.assertEqual(globex.front("MNQ", date(2026, 1, 2), rolls), "MNQH6")
+        self.assertEqual(globex.front("MNQ", date(2026, 12, 11), rolls), "MNQZ6")
+        self.assertEqual(globex.front("MNQ", date(2026, 12, 14), rolls), "MNQH7")
+        self.assertIsNone(globex.front("MNQ", date(2027, 12, 13), rolls))
+
+
+def _rec(dirp, instrument, trades, drops=0):
+    os.makedirs(dirp, exist_ok=True)
+    json.dump({"recorder": "test", "instrument": instrument, "tickSize": 0.25}, open(os.path.join(dirp, "meta.json"), "w"))
+    json.dump({"runId": "r1", "clean": True, "totalDrops": drops}, open(os.path.join(dirp, "summary.json"), "w"))
+    with open(os.path.join(dirp, "ticks.ndjson"), "w") as f:
+        for i, (t, p, v, d) in enumerate(trades):
+            f.write(json.dumps({"seq": i + 1, "tMarket": t, "dataType": "Trade", "price": p, "volume": v, "direction": d}) + "\n")
+
+
+EV = {"contractVerified": True, "dataTypeVerified": True, "replayEndProven": True}
+
+
+class TickDbTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="tickdb_test_")
+        self.root = os.path.join(self.tmp, "db")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _full_day(self, extra=()):
+        # Sitzung 03.12.2026: 02.12 23:00Z .. 03.12 22:00Z; Trades jede Minute + identische Doppel-Trades
+        s = datetime(2026, 12, 2, 23, 0, 1, tzinfo=timezone.utc)
+        out = []
+        t = s
+        while t < datetime(2026, 12, 3, 22, 0, tzinfo=timezone.utc):
+            out.append((t.strftime("%Y-%m-%dT%H:%M:%S.0000001Z"), 27000.25, 1, "Buy"))
+            t += timedelta(minutes=1)
+        return out + list(extra)
+
+    def test_identical_trades_are_not_deduplicated_and_status_complete(self):
+        tr = self._full_day()
+        dup = tr[10]
+        tr.insert(11, dup)  # exakt gleicher Trade direkt danach
+        rec = os.path.join(self.tmp, "rec"); _rec(rec, "MNQZ6", tr)
+        m = tickdb.ingest(self.root, rec, "MNQZ6", date(2026, 12, 3), "atas_replay", "ticks", "100x", "TradesAndGeneratedBestPrices", EV)
+        self.assertEqual(m["trades"], len(tr))
+        self.assertEqual(m["status"], "COMPLETE", m["statusReasons"])
+        self.assertTrue(tickdb.verify_day(self.root, tickdb.day_paths(self.root, "MNQ", "MNQZ6", date(2026, 12, 3))[1])["ok"])
+
+    def test_outside_window_trades_are_excluded_and_counted(self):
+        tr = [("2026-12-15T03:19:10.0000000Z", 26394.75, 1, "Buy")] + self._full_day()   # Live-Tick vor Play (Befund 15.12.)
+        rec = os.path.join(self.tmp, "rec"); _rec(rec, "MNQZ6", tr)
+        m = tickdb.ingest(self.root, rec, "MNQZ6", date(2026, 12, 3), "atas_replay", "ticks", "100x", None, EV)
+        self.assertEqual(m["counts"]["outsideWindow"], 1)
+        self.assertEqual(m["trades"], len(tr) - 1)
+
+    def test_contract_mismatch_and_continuous_are_refused(self):
+        rec = os.path.join(self.tmp, "rec"); _rec(rec, "MNQ", self._full_day())
+        with self.assertRaises(ValueError):
+            tickdb.ingest(self.root, rec, "MNQZ6", date(2026, 12, 3), "atas_replay", "ticks", "100x", None, EV)
+        rec2 = os.path.join(self.tmp, "rec2"); _rec(rec2, "MNQH7", self._full_day())
+        with self.assertRaises(ValueError):
+            tickdb.ingest(self.root, rec2, "MNQZ6", date(2026, 12, 3), "atas_replay", "ticks", "100x", None, EV)
+
+    def test_existing_day_is_not_overwritten_silently(self):
+        rec = os.path.join(self.tmp, "rec"); _rec(rec, "MNQZ6", self._full_day())
+        tickdb.ingest(self.root, rec, "MNQZ6", date(2026, 12, 3), "atas_replay", "ticks", "100x", None, EV)
+        with self.assertRaises(FileExistsError):
+            tickdb.ingest(self.root, rec, "MNQZ6", date(2026, 12, 3), "atas_replay", "ticks", "100x", None, EV)
+        tickdb.ingest(self.root, rec, "MNQZ6", date(2026, 12, 3), "atas_replay", "ticks", "100x", None, EV, replace=True)
+        backups = [f for f in os.listdir(os.path.join(self.root, "MNQ", "MNQZ6", "2026")) if ".replaced-" in f]
+        self.assertEqual(len(backups), 2)   # alte Parquet + altes Manifest gesichert
+
+    def test_unverified_contract_and_gaps_and_drops(self):
+        rec = os.path.join(self.tmp, "rec"); _rec(rec, "MNQZ6", self._full_day())
+        m = tickdb.ingest(self.root, rec, "MNQZ6", date(2026, 12, 3), "atas_replay", "ticks", "100x", None,
+                          {"contractVerified": False, "dataTypeVerified": True})
+        self.assertEqual(m["status"], "UNVERIFIED")
+        tr = [x for x in self._full_day() if not ("T10:" in x[0] or "T11:" in x[0])]   # 2 h Luecke
+        rec2 = os.path.join(self.tmp, "rec2"); _rec(rec2, "MNQZ6", tr, drops=3)
+        m2 = tickdb.ingest(os.path.join(self.tmp, "db2"), rec2, "MNQZ6", date(2026, 12, 3), "atas_replay", "ticks", "100x", None, EV)
+        self.assertEqual(m2["status"], "PARTIAL")
+        self.assertTrue(any("Luecke" in w for w in m2["statusReasons"]))
+        self.assertTrue(any("Drops" in w for w in m2["statusReasons"]))
+
+    def test_closed_day_refused(self):
+        rec = os.path.join(self.tmp, "rec"); _rec(rec, "MNQZ6", self._full_day())
+        with self.assertRaises(ValueError):
+            tickdb.ingest(self.root, rec, "MNQZ6", date(2026, 12, 25), "atas_replay", "ticks", "100x", None, EV)
+
+
+class DownloadManagerTests(unittest.TestCase):
+    def setUp(self):
+        import dlm
+        self.dlm = dlm
+        self.tmp = tempfile.mkdtemp(prefix="dlm_test_")
+        here = os.path.dirname(os.path.abspath(__file__))
+        self.cfg = {"from": "2026-12-01", "to": "2026-12-04", "instrument": "MNQ", "contract": "auto", "speed": "max",
+                    "probeExe": [sys.executable, "-I", os.path.join(here, "fake_probe.py")],
+                    "tickdbRoot": os.path.join(self.tmp, "db"), "stateDir": os.path.join(self.tmp, "state"),
+                    "python": sys.executable, "collectorScript": "unused", "backoffSeconds": [0], "maxRetries": 1,
+                    "minFreeGB": 0, "rawRetention": "ticks_only", "order": "oldest_first"}
+        self.cp = os.path.join(self.tmp, "dm.json"); json.dump(self.cfg, open(self.cp, "w"))
+
+    def tearDown(self):
+        os.environ.pop("FAKE_PROBE_MODE", None)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _state(self):
+        return json.load(open(os.path.join(self.cfg["stateDir"], "download_state.json"), encoding="utf-8"))
+
+    def test_run_resume_and_raw_reduction(self):
+        self.assertEqual(self.dlm.main(["run", "--config", self.cp, "--max-days", "2"]), 0)
+        st = self._state()
+        self.assertEqual(st["days"]["2026-12-01"]["status"], "COMPLETE")
+        self.assertEqual(st["days"]["2026-12-02"]["status"], "COMPLETE")
+        self.assertEqual(st["days"]["2026-12-03"]["status"], "MISSING")
+        self.assertIn("dom.ndjson", st["days"]["2026-12-01"]["rawRetention"]["removed"])
+        n_att = len(st["days"]["2026-12-01"]["attempts"])
+        self.assertEqual(self.dlm.main(["run", "--config", self.cp]), 0)          # Wiederaufnahme
+        st = self._state()
+        self.assertEqual(len(st["days"]["2026-12-01"]["attempts"]), n_att)        # fertiger Tag nicht erneut
+        self.assertTrue(all(st["days"][d]["status"] == "COMPLETE" for d in ("2026-12-03", "2026-12-04")))
+
+    def test_parquet_only_retention_removes_ticks_after_verification(self):
+        self.cfg["rawRetention"] = "parquet_only"; json.dump(self.cfg, open(self.cp, "w"))
+        self.assertEqual(self.dlm.main(["run", "--config", self.cp, "--max-days", "1"]), 0)
+        d = self._state()["days"]["2026-12-01"]
+        self.assertEqual(d["status"], "COMPLETE")
+        self.assertIn("ticks.ndjson", d["rawRetention"]["removed"])
+        man = [os.path.join(dp, f) for dp, _, fs in os.walk(self.cfg["tickdbRoot"]) for f in fs if f.endswith(".manifest.json")]
+        self.assertTrue(man and self.dlm.tickdb.verify_day(self.cfg["tickdbRoot"], man[0])["ok"])
+
+    def test_stale_stop_and_crashed_day_are_recovered(self):
+        os.makedirs(self.cfg["stateDir"], exist_ok=True)
+        open(os.path.join(self.cfg["stateDir"], "STOP"), "w").close()
+        json.dump({"days": {"2026-12-01": {"day": "2026-12-01", "status": "DOWNLOADING"}}, "events": [], "paused": None},
+                  open(os.path.join(self.cfg["stateDir"], "download_state.json"), "w"))
+        self.assertEqual(self.dlm.main(["run", "--config", self.cp, "--max-days", "1"]), 0)
+        st = self._state()
+        self.assertEqual(st["days"]["2026-12-01"]["status"], "COMPLETE")
+        kinds = [e["kind"] for e in st["events"]]
+        self.assertIn("recover", kinds)
+        self.assertFalse(os.path.exists(os.path.join(self.cfg["stateDir"], "STOP")))
+        self.assertFalse(os.path.exists(os.path.join(self.cfg["stateDir"], "run.lock")))
+
+    def test_second_run_is_refused_while_first_is_alive(self):
+        os.makedirs(self.cfg["stateDir"], exist_ok=True)
+        p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        try:
+            json.dump({"pid": p.pid, "sinceUtc": "x"}, open(os.path.join(self.cfg["stateDir"], "run.lock"), "w"))
+            self.assertEqual(self.dlm.main(["run", "--config", self.cp, "--max-days", "1"]), 11)
+        finally:
+            p.kill(); p.wait()
+        self.assertEqual(self.dlm.main(["run", "--config", self.cp, "--max-days", "1"]), 0)   # toter Lock -> uebernommen
+
+    def test_systematic_error_pauses_immediately(self):
+        os.environ["FAKE_PROBE_MODE"] = "contract"
+        self.assertEqual(self.dlm.main(["run", "--config", self.cp]), 10)
+        st = self._state()
+        self.assertIn("systematisch", st["paused"])
+        self.assertEqual(len(st["days"]["2026-12-01"]["attempts"]), 1)            # keine Wiederholung
+        self.assertNotIn("attempts", st["days"]["2026-12-02"])
+        self.assertEqual(self.dlm.main(["run", "--config", self.cp]), 10)          # bleibt pausiert
+
+    def test_same_transient_error_on_two_days_pauses(self):
+        os.environ["FAKE_PROBE_MODE"] = "transient"
+        self.assertEqual(self.dlm.main(["run", "--config", self.cp]), 10)
+        st = self._state()
+        self.assertEqual(len(st["days"]["2026-12-01"]["attempts"]), 2)            # 1 + maxRetries
+        self.assertEqual(len(st["days"]["2026-12-02"]["attempts"]), 1)
+        self.assertIn("derselbe Fehler", st["paused"])
+        self.assertNotIn("attempts", st["days"]["2026-12-03"])
+
+    def test_live_guard_blocks_start(self):
+        c = self.dlm.load_cfg(self.cp)
+        c["liveGuard"] = {"weekdays": [0, 1, 2, 3, 4], "blockedUtc": [["07:30", "21:15"]]}
+        t = datetime(2026, 12, 15, 7, 0, tzinfo=timezone.utc)   # Di 07:00, Auftrag 45 min -> beruehrt 07:30
+        self.assertIsNotNone(self.dlm.in_blocked_window(c, t, timedelta(minutes=45)))
+        self.assertIsNone(self.dlm.in_blocked_window(c, t, timedelta(minutes=20)))
+        self.assertIsNone(self.dlm.in_blocked_window(c, datetime(2026, 12, 19, 10, 0, tzinfo=timezone.utc), timedelta(hours=1)))  # Samstag
+
+    def test_plan_marks_closed_and_unknown_contract(self):
+        c = self.dlm.load_cfg(self.cp); c["from"] = "2026-12-24"; c["to"] = "2026-12-28"
+        p = {x["day"]: x for x in self.dlm.plan_days(c)}
+        self.assertEqual(p["2026-12-25"]["kind"], "CLOSED")
+        self.assertEqual(p["2026-12-24"]["kind"], "EARLY")
+        self.assertEqual(p["2026-12-28"]["contract"], "MNQH7")
+
+
+if __name__ == "__main__":
+    unittest.main()
