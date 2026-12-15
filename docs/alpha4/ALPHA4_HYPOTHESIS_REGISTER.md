@@ -75,6 +75,13 @@ H4-D05 bleibt nach registrierter Regel **verworfen**.
 - **Offenlegung:** Die Validierung ist teilweise vorbelastet; die 18 Ereignisse der k = 2,0-Variante sind eine Teilmenge der k = 1,5-Ereignisse und wurden gesehen.
 - Bei Bestehen wird D05R zusätzlich auf SPY (S&P-500-Proxy, Entwicklung + Validierung) als Querprüfung gerechnet. Erst danach wird es Endkandidat für die versiegelten Daten.
 
+### Präzisierung H4-D03 (2026-12-16, vor dem ersten Lauf; FOMC-Termine bis dahin nicht verfügbar)
+
+- Datenquelle: `fomc.parquet` (federalreserve.gov, Klasse E, 241 Statements 1997–2026).
+- **Nur die 223 regulär geplanten Sitzungen** (`scheduled = True`). Die 18 außerplanmäßigen Mitteilungen sind am Morgen des Handelstags nicht bekannt; ein Einstieg zur Eröffnung wäre Look-ahead.
+- Unverändert: Long von Eröffnung bis Schluss am Statement-Tag, Stop {kein, 1 ATR} = 2 Konfigurationen. Kriterium und Splits wie in Charge 1; Auswahl nach der neuen Regel (kleinste Holm-p).
+- Die Uhrzeit des Statements ist für den Tageshandel ohne Bedeutung. Vor 2013 ist sie unverifiziert (14:15 ET nach Regel).
+
 ## Charge P – Erweiterungen auf P0 (nur explorativ, Klasse F/B)
 
 Wird nach der P0-Reproduktion und vor dem jeweiligen Lauf eingetragen.

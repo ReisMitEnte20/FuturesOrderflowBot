@@ -33,6 +33,8 @@ def fomc_dates() -> set | None:
         if fs:
             f = fs[0]
             d = pd.read_parquet(f) if f.endswith(".parquet") else pd.read_csv(f)
+            if "scheduled" in d.columns:   # Praezisierung 2026-12-16: nur geplante Sitzungen (sonst Look-ahead)
+                d = d[d["scheduled"].astype(bool)]
             col = next((c for c in d.columns if "date" in c.lower()), d.columns[0])
             return set(pd.to_datetime(d[col]).dt.date), f
     return None
@@ -110,7 +112,8 @@ def main():
         print(f"{hid}: dev_passed={passed}  best p_ctrl={min(pvals):.3f}  n={rows[0].get('n')}")
         if passed:
             cands = [i for i, r in enumerate(rows) if r["passes_cfg"]] or [primary]
-            bi = max(cands, key=lambda i: rows[i]["mean_1t"])
+            # Auswahlregel laut Nachtrag 2026-12-15: kleinste Holm-p, dann groesseres n, dann hoeheres Mittel
+            bi = min(cands, key=lambda i: (rows[i]["p_ctrl_holm"], -rows[i].get("n", 0), -(rows[i]["mean_1t"] or 0)))
             cfg = configs[bi]
             params = {k: v for k, v in cfg.items() if k not in ("mask", "side")}
             def fv(_p, cfg=cfg):

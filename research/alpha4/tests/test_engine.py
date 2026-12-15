@@ -145,3 +145,14 @@ def test_registry_caches_and_records(tmp_path):
     reg.open_sealed("H", "abc")
     with pytest.raises(RuntimeError):
         reg.open_sealed("H", "abc")
+
+
+def test_spa_detects_real_edge_and_is_not_more_conservative_than_rc():
+    rng = np.random.default_rng(7)
+    perf = rng.normal(0, 1, size=(1500, 10))
+    perf[:, 3] += 0.15                     # one genuine edge (t ~ 5.8)
+    perf[:, 7] -= 0.5                      # one clearly bad model: SPA must not let it inflate the null
+    rc = robust.white_reality_check(perf, reps=500)
+    spa = robust.hansen_spa(perf, reps=500)
+    assert rc["p"] < 0.01 and spa["p"] < 0.01
+    assert spa["p"] <= rc["p"] + 0.01

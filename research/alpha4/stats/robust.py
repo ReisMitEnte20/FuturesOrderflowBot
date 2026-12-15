@@ -138,7 +138,7 @@ def hansen_spa(perf: np.ndarray, reps: int = 2000, mean_block: float = 5.0, seed
     mu_c = np.where(means >= thresh, means, 0.0)
     cnt = 0
     for r in range(reps):
-        z = math.sqrt(T) * (boot[r] - means + mu_c) / omega
+        z = math.sqrt(T) * (boot[r] - mu_c) / omega     # Hansen (2005): Z* = d* - g_c(d_bar), g_c(x) = x * 1{x >= -A}
         cnt += max(0.0, z.max()) >= stat
     return {"stat": float(stat), "p": float(cnt / reps), "K": K, "T": T}
 
