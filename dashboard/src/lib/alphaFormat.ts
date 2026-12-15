@@ -7,10 +7,16 @@
 export type AlphaView =
   | "overview" | "research" | "papers" | "strategies" | "optimizer" | "leaderboard"
   | "robustness" | "evaluation" | "funded" | "compare" | "trades" | "data" | "forward"
-  | "command" | "p0p1" | "money" | "shadow" | "explorer" | "lab3" | "data3";
+  | "command" | "p0p1" | "money" | "shadow" | "explorer" | "lab3" | "data3"
+  | "a4command" | "a4board" | "a4money" | "a4papers" | "a4graveyard";
 
 export const ALPHA_VIEWS: { key: AlphaView; label: string; hint: string }[] = [
   { key: "command", label: "Command Center", hint: "P0 | P1, Abstand, Zahlungen" },
+  { key: "a4command", label: "ALPHA IV Übersicht", hint: "Forschungsstand, Zähler, Kandidaten" },
+  { key: "a4board", label: "ALPHA IV Leaderboard", hint: "Status je Strategie" },
+  { key: "a4money", label: "ALPHA IV Geld", hint: "Evaluation → Funded → Auszahlung" },
+  { key: "a4papers", label: "ALPHA IV Paper Library", hint: "Literaturdatenbank" },
+  { key: "a4graveyard", label: "Research Graveyard", hint: "verworfen und warum" },
   { key: "p0p1", label: "P0 gegen P1", hint: "Equity, Drawdown, Kalender" },
   { key: "money", label: "Geld (ALPHA3)", hint: "sieben Ebenen, ab Eval/Funded" },
   { key: "shadow", label: "Forward P0 | P1", hint: "virtuell, ab Freeze" },

@@ -117,6 +117,9 @@ export interface Alpha3Trade {
 export interface Alpha3Bar { t: string; o: number; h: number; l: number; c: number; v: number; delta: number; lv: [number, number, number][] }
 export interface Alpha3Session { exists: boolean; hint: string | null; day: string; session: string; source: string; bars: Alpha3Bar[]; trades: Alpha3Trade[] }
 
+export interface Alpha4Section<T = Record<string, unknown>> { exists: boolean; hint: string | null; data: T | null }
+export interface Alpha4PaperPage { exists: boolean; hint: string | null; total: number; page: number; pageSize: number; levels: Record<string, number> | null; rows: Record<string, unknown>[] }
+
 const BASE = apiUrl("/api/alpha");
 async function get<T>(path: string, what: string, signal?: AbortSignal): Promise<T> {
   const r = await fetch(`${BASE}${path}`, { signal });
@@ -145,6 +148,9 @@ export const alphaApi = {
   alpha3: (s?: AbortSignal) => get<Alpha3Overview>("/alpha3", "ALPHA III", s),
   alpha3Trades: (variant: string, slip: number, s?: AbortSignal) => get<Alpha3Trade[]>(`/alpha3/trades?variant=${variant}&slip=${slip}`, "Trades", s),
   alpha3Session: (day: string, session: string, s?: AbortSignal) => get<Alpha3Session>(`/alpha3/session?day=${day}&session=${session}`, "Session", s),
+  alpha4: <T = Record<string, unknown>>(section: "summary" | "board" | "graveyard" | "money", s?: AbortSignal) =>
+    get<Alpha4Section<T>>(`/alpha4/${section}`, "ALPHA IV", s),
+  alpha4Papers: (query: string, s?: AbortSignal) => get<Alpha4PaperPage>(`/alpha4/papers?${query}`, "Paper Library", s),
   pairStarts: (query: string, s?: AbortSignal) => get<PairStarts>(`/pair/starts?${query}`, "Starts", s),
   pairAccount: (query: string, s?: AbortSignal) => get<PairAccount>(`/pair/account?${query}`, "Konto", s),
 };

@@ -11,6 +11,7 @@ import { OverviewView, ResearchView, OptimizerView, DataView, ForwardView } from
 import { PapersView, StrategiesView } from "@/components/alpha/LibraryViews";
 import { LeaderboardView, RobustnessView, EvaluationView, FundedView, TradesView } from "@/components/alpha/ResultViews";
 import { CompareView } from "@/components/alpha/CompareView";
+import { Alpha4Command, Alpha4Board, Alpha4Money, Alpha4Papers, Alpha4Graveyard } from "@/components/alpha/Alpha4Views";
 
 export type Patch = (kv: Record<string, string | null>) => void;
 export type Go = (view: AlphaView, kv?: Record<string, string | null>) => void;
@@ -72,6 +73,11 @@ export function AlphaLab() {
           </div>
         )}
         {view === "command" && <CommandCenter {...props} />}
+        {view === "a4command" && <Alpha4Command {...props} />}
+        {view === "a4board" && <Alpha4Board {...props} />}
+        {view === "a4money" && <Alpha4Money {...props} />}
+        {view === "a4papers" && <Alpha4Papers {...props} />}
+        {view === "a4graveyard" && <Alpha4Graveyard {...props} />}
         {view === "p0p1" && <P0P1View {...props} />}
         {view === "money" && <MoneyView {...props} />}
         {view === "shadow" && <ShadowCompareView {...props} />}

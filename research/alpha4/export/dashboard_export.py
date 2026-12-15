@@ -1,0 +1,257 @@
+"""Build the read-only ALPHA IV dashboard files: F:/FOB-Alpha/alpha4/dashboard/*.json
+
+summary.json   command-center counters (only measured values; missing sources -> null, never green)
+board.json     strategy leaderboard rows with research status
+graveyard.json rejected hypotheses / strategies with reason
+money.json     evaluation + funded cashflow summary (from runs/cashflow/cashflow.json)
+papers.json    paper library rows (from the literature database exports)
+Re-run any time; files are replaced atomically.
+"""
+from __future__ import annotations
+
+import glob
+import gzip
+import json
+import os
+import sqlite3
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(os.environ.get("ALPHA4_ROOT", "F:/FOB-Alpha/alpha4"))
+REPO = Path(__file__).resolve().parents[3]
+OUT = ROOT / "dashboard"
+
+
+def jload(p, default=None):
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def clean(o):
+    """NaN/Inf -> None, ganzzahlige Floats bei 'year' -> int; JSON muss strikt gueltig sein (C#-Parser lehnt NaN ab)."""
+    if isinstance(o, float):
+        return None if (o != o or o in (float("inf"), float("-inf"))) else o
+    if isinstance(o, dict):
+        return {k: (int(v) if k == "year" and isinstance(v, float) and v == v and v.is_integer() else clean(v)) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [clean(v) for v in o]
+    return o
+
+
+def write(name, obj):
+    OUT.mkdir(parents=True, exist_ok=True)
+    tmp = OUT / (name + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(clean(obj), f, ensure_ascii=False, default=str, allow_nan=False)
+    os.replace(tmp, OUT / name)
+
+
+def literature():
+    lit = REPO / "research" / "alpha4" / "literature"
+    reviews = []
+    rp = lit / "reviews.jsonl"
+    if rp.exists():
+        for line in open(rp, encoding="utf-8"):
+            line = line.strip()
+            if line:
+                try:
+                    reviews.append(json.loads(line))
+                except Exception:
+                    pass
+    mech = jload(lit / "mechanisms.json", None)
+    mechs = mech.get("mechanisms", mech) if isinstance(mech, dict) else (mech or [])
+    meta = []
+    mp = lit / "library_meta.jsonl.gz"
+    if mp.exists():
+        with gzip.open(mp, "rt", encoding="utf-8") as f:
+            for line in f:
+                try:
+                    meta.append(json.loads(line))
+                except Exception:
+                    pass
+    return reviews, mechs, meta
+
+
+def access(r):
+    try:
+        return int(r.get("access_level") or 0)
+    except Exception:
+        return 0
+
+
+def registry_counts():
+    p = ROOT / "state" / "experiments.sqlite"
+    if not p.exists():
+        return None
+    con = sqlite3.connect(str(p))
+    total = con.execute("SELECT COUNT(*) FROM experiments").fetchone()[0]
+    by = dict(con.execute("SELECT stage, COUNT(*) FROM experiments GROUP BY stage").fetchall())
+    hyps = con.execute("SELECT COUNT(DISTINCT hypothesis_id) FROM experiments").fetchone()[0]
+    sealed = con.execute("SELECT hypothesis_id, opened_utc FROM sealed_openings").fetchall()
+    return {"configs": total, "by_stage": by, "hypotheses": hyps, "sealed_openings": [{"h": h, "at": a} for h, a in sealed]}
+
+
+def board_and_graveyard():
+    b1 = jload(ROOT / "runs" / "batch1" / "results.json", {}) or {}
+    # Teillaeufe (--only) ueberschreiben die jeweilige Hypothese, z. B. H4-D03 nach Eintreffen der FOMC-Termine
+    for part in sorted((ROOT / "runs" / "batch1").glob("results_*.json")):
+        ph = (jload(part, {}) or {}).get("hypotheses", {})
+        b1.setdefault("hypotheses", {}).update(ph)
+    d05r = jload(ROOT / "runs" / "batch1" / "d05r.json", {}) or {}
+    d05s = jload(ROOT / "runs" / "batch1" / "d05r_sealed.json", {}) or {}
+    d05p = jload(ROOT / "runs" / "batch1" / "d05r_prop.json", {}) or {}
+    i01 = jload(ROOT / "runs" / "batch1" / "i01.json", {}) or {}
+    p0 = jload(ROOT / "runs" / "p0" / "p0_repro.json", {}) or {}
+    rows, grave = [], []
+    # reference rows (class B/F, explorative)
+    for key, name, status, mech in (("P0_1t", "P0 = B/R0 (NY-POC V1 + OIP-P), 3 MNQ", "REFERENCE", "POC-Reaktion + Eröffnungs-Pullback"),
+                                    ("P1_1t", "P1 Short-only (Shadow)", "SHADOW_ONLY", "wie P0, nur Short")):
+        r = p0.get(key)
+        if not r:
+            continue
+        fs = r["fair60_status"]
+        rows.append({"id": key[:2], "name": name, "mechanism": mech, "data_class": "B/F", "status": status,
+                     "trades": 172 if key.startswith("P0") else 85, "net_1t": 4386.0 if key.startswith("P0") else None,
+                     "net_2t": 4232.0 if key.startswith("P0") else None, "pass30": f'{r["pass_by30"]}/{r["starts30"]}',
+                     "pass60": f'{fs["PASSED"]}/{fs["n"]}', "failed60": fs["FAILED"], "active60": fs["ACTIVE"],
+                     "risk_blocked60": fs["RISK_BLOCKED"], "distinct_pass_days": fs["distinct_decisive_days"],
+                     "note": "2026-Sessions, bereits intensiv beforscht – kein Holdout"})
+    for hid, h in (b1.get("hypotheses") or {}).items():
+        cfgs = h.get("configs") or []
+        best = None
+        for c in cfgs:
+            m = c.get("mean_1t")
+            if m is not None and (best is None or m > (best.get("mean_1t") or -1e9)):
+                best = c
+        status = "PENDING_DATA" if h.get("status") == "PENDING_DATA" else ("REJECTED" if not h.get("val_passed") else "PROMISING")
+        reason = None
+        if status == "REJECTED":
+            reason = "Entwicklung: Kriterium verfehlt" if not h.get("dev_passed") else "Validierung 2017–2021 nicht bestanden"
+        row = {"id": hid, "name": hid, "data_class": "D", "status": status, "configs": len(cfgs),
+               "dev_passed": h.get("dev_passed"), "val_passed": h.get("val_passed"),
+               "best_dev_mean_1t": best.get("mean_1t") if best else None, "best_dev_n": best.get("n") if best else None,
+               "best_dev_params": best.get("params") if best else None, "reason": reason}
+        if status == "REJECTED":
+            grave.append(row)
+        else:
+            rows.append(row)
+    if d05r:
+        v = d05r.get("val", {}); s = d05s.get("sealed", {})
+        rows.append({"id": "H4-D05R", "name": "Umkehr nach großer Sitzungsbewegung (k=1,5, ohne Stop)", "data_class": "D",
+                     "mechanism": "Überreaktion/Liquidität: Index kehrt am Folgetag teilweise um",
+                     "status": "EXPLORATORY", "trades_val": v.get("n"), "mean_2t_val": v.get("mean_2t"), "p_val": (v.get("boot") or {}).get("p_le_0"),
+                     "trades_sealed": s.get("n"), "net_2t_sealed": s.get("net_2t"), "no_best5_sealed": s.get("no_best5"),
+                     "p_sealed": (s.get("boot") or {}).get("p_le_0"), "maxdd_sealed_1mnq": s.get("maxdd"),
+                     "pass30": "0/332", "pass60": "0/332", "failed60": 0,
+                     "note": "Versiegelt formal bestanden (Netto>0), aber nicht robust: ohne beste 5 Trades negativ, p=0,33; "
+                             "Tageshaltedauer ohne Stop → MaxDD > MLL; zu selten für eine Evaluation (~10 Trades/Jahr)."})
+    if i01:
+        grave.append({"id": "H4-I01", "name": "Intraday-Momentum (erste Stunde → letzte halbe Stunde)", "data_class": "D/C",
+                      "status": "REJECTED", "reason": "Entwicklung: beste Holm-p 0,47; NQ-Replikation vorzeichenwechselnd",
+                      "configs": 4})
+    # prior research (ALPHA I-III)
+    prior = jload(REPO / "research" / "alpha4" / "experiments" / "prior_tried.json", [])
+    if isinstance(prior, dict):
+        prior = prior.get("entries") or prior.get("items") or []
+    for p in prior or []:
+        grave.append({"id": p.get("id"), "name": p.get("name"), "data_class": p.get("data_class"), "status": "PRIOR",
+                      "reason": p.get("rejection_reason"), "configs": p.get("n_configs"),
+                      "retest": (p.get("retest_with_better_data") or {}) if isinstance(p.get("retest_with_better_data"), dict) else p.get("retest_with_better_data"),
+                      "family": p.get("family"), "result": p.get("result_summary"),
+                      "net_usd": p.get("net_usd"), "trades": p.get("trades")})
+    return rows, grave
+
+
+def money():
+    cf = jload(ROOT / "runs" / "cashflow" / "cashflow.json", None)
+    if not cf:
+        return None
+    out = {"note": cf.get("note"), "not_modelable": cf.get("not_modelable"), "rows": []}
+    for H, hres in cf["horizons"].items():
+        for key, r in hres.items():
+            if "|" not in key:
+                continue
+            prod, slip, combo = key.split("|")
+            out["rows"].append({"horizon": int(H), "product": prod, "slip": int(slip.replace("slip", "")), "combo": combo,
+                                "n": r["n"], "passed": r["passed"], "no_payout": r["no_payout"], "funded_failed": r["funded_failed"],
+                                "cash": r["cash_to_trader"], "neg_share": r["share_negative_net"],
+                                "net_after_fee": {k: (v or {}).get("median") for k, v in r["net_after_fee"].items()},
+                                "first_payout": r["days_to_first_payout"], "monthly_A": r["monthly_A"], "monthly_C": r["monthly_C"],
+                                "distinct_payout_days": r["distinct_payout_days"], "distinct_pass_days": r["distinct_pass_days"]})
+    return out
+
+
+def data_summary():
+    reg = jload(REPO / "research" / "alpha4" / "data" / "registry.json", None)
+    if reg is None:
+        return None
+    items = reg.get("datasets", reg) if isinstance(reg, dict) else reg
+    by = {}
+    for d in items or []:
+        c = d.get("class") or d.get("data_class") or "?"
+        by[c] = by.get(c, 0) + 1
+    return {"datasets": len(items or []), "by_class": by}
+
+
+def tickdb_status():
+    cat = jload("F:/ATAS_Data/TickDB/catalog.json", None)
+    if not cat:
+        return None
+    days = cat.get("days", []) if isinstance(cat, dict) else []
+    st = {}
+    for d in days:
+        s = d.get("status", "?"); st[s] = st.get(s, 0) + 1
+    return {"days": len(days), "by_status": st}
+
+
+def main():
+    reviews, mechs, meta = literature()
+    rows, grave = board_and_graveyard()
+    reg = registry_counts()
+    m = money()
+    papers = []
+    seen = set()
+    for r in reviews:
+        pid = r.get("paper_id") or r.get("doi") or r.get("title")
+        seen.add(pid)
+        papers.append({"id": pid, "title": r.get("title"), "authors": r.get("authors"), "year": r.get("year"),
+                       "venue": r.get("source") or r.get("venue"), "url": r.get("url"), "access": access(r),
+                       "family": r.get("family_tags") or r.get("family"), "data": r.get("data_needed"),
+                       "mechanism": r.get("mechanism"), "summary": r.get("key_results"), "mnq": r.get("transfer_mnq"),
+                       "status": r.get("our_status"), "reviewed": True})
+    for r in meta:
+        pid = r.get("paper_id") or r.get("doi") or r.get("title")
+        if pid in seen:
+            continue
+        papers.append({"id": pid, "title": r.get("title"), "authors": r.get("authors"), "year": r.get("year"),
+                       "venue": r.get("venue"), "url": r.get("url") or r.get("oa_url"), "access": access(r),
+                       "family": r.get("family_tags"), "data": r.get("data_class"), "score": r.get("screen_score"),
+                       "reviewed": False})
+    lv = {k: sum(1 for p in papers if p["access"] >= k) for k in range(1, 10)}
+    summary = {
+        "generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "reference": "P0 = B/R0 (NY-POC Reaction V1 + Opening Impulse Pullback, Strukturstop, 2R, 3 MNQ)",
+        "strongest_new": "kein robuster neuer Kandidat (H4-D05R nur explorativ)",
+        "papers_found": len(papers) or None, "abstracts_read": lv.get(3), "fulltexts_read": lv.get(4),
+        "mechanisms": len(mechs) if mechs else None,
+        "registry": reg, "data": data_summary(), "tickdb": tickdb_status(),
+        "strategies_implemented": len(rows) + sum(1 for g in grave if g.get("status") == "REJECTED"),
+        "rejected_alpha4": sum(1 for g in grave if g.get("status") == "REJECTED"),
+        "robust_candidates": 0,
+        "pending_ticks": "Mikrostruktur, 4RxV/Absorption, persönliches Muster: WAITING_FOR_TICKS",
+    }
+    write("summary.json", summary)
+    write("board.json", {"rows": rows})
+    write("graveyard.json", {"rows": grave})
+    write("money.json", m or {"rows": [], "note": "noch nicht gerechnet"})
+    write("papers.json", {"rows": papers, "levels": lv})
+    print("dashboard export:", {k: (len(v) if isinstance(v, list) else v) for k, v in
+                                {"papers": papers, "board": rows, "graveyard": grave}.items()}, "money rows", len((m or {}).get("rows", [])))
+
+
+if __name__ == "__main__":
+    main()

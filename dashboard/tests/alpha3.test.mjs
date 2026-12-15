@@ -5,13 +5,14 @@ import assert from "node:assert/strict";
 import { ALPHA_VIEWS } from "../src/lib/alphaFormat.ts";
 import { AREAS, areaOf, equityCurve, monthly, inPeriod, replayStartIndex, visibleMarks, to5m, STRAT_COLOR } from "../src/lib/alpha3Format.ts";
 
-test("acht Bereiche decken jede Ansicht genau einmal ab", () => {
-  assert.equal(AREAS.length, 8);
+test("neun Bereiche (inkl. ALPHA IV) decken jede Ansicht genau einmal ab", () => {
+  assert.equal(AREAS.length, 9);
   const all = AREAS.flatMap((a) => a.views);
   assert.equal(new Set(all).size, all.length);
   assert.deepEqual([...all].sort(), ALPHA_VIEWS.map((v) => v.key).sort());
   assert.equal(areaOf("shadow").key, "forward");
   assert.equal(areaOf("papers").key, "lab");
+  assert.equal(areaOf("a4money").key, "alpha4");
 });
 
 test("P0 und P1 haben feste, verschiedene Farben", () => {

@@ -1070,6 +1070,11 @@ alpha.MapGet("/pair/account", (string? variant, int? slip, string? start, Tradin
 alpha.MapGet("/alpha3", (TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(s.Alpha3));
 alpha.MapGet("/alpha3/trades", (string? variant, int? slip, TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(() => s.Alpha3Trades(variant, slip)));
 alpha.MapGet("/alpha3/session", (string? day, string? session, TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(() => s.Alpha3Session(day, session)));
+// PROJECT ALPHA IV (nur lesen): Command Center, Leaderboard, Graveyard, Geld, Paper-Bibliothek aus <AlphaHome>/alpha4/dashboard.
+alpha.MapGet("/alpha4/papers", (string? q, bool? reviewed, string? family, int? minAccess, int? yearFrom, string? sort, int? page, int? pageSize,
+    TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) =>
+    AlphaSafe(() => s.Alpha4Papers(new(q, reviewed, family, minAccess, yearFrom, sort, page ?? 1, pageSize ?? 50))));
+alpha.MapGet("/alpha4/{section}", (string section, TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(() => s.Alpha4(section)));
 
 // Paper-Research-Einträge (Quelle, Hypothese, Regeln, dokumentierte Abweichungen).
 quant.MapGet("/papers", async (QuantApiService s, CancellationToken ct) => Results.Ok(await s.ListPapersAsync(ct)));

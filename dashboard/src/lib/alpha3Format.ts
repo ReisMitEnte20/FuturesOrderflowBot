@@ -8,6 +8,7 @@ export interface AlphaArea { key: string; label: string; hint: string; views: Al
 /** Acht Bereiche; jede bisherige Ansicht bleibt über ?view= erreichbar (Unteransicht ihres Bereichs). */
 export const AREAS: AlphaArea[] = [
   { key: "command", label: "Command Center", hint: "Was läuft, heute, Abstand, Zahlungen", views: ["command"] },
+  { key: "alpha4", label: "ALPHA IV Lab", hint: "Neue Forschung, Geld, Literatur", views: ["a4command", "a4board", "a4money", "a4papers", "a4graveyard"] },
   { key: "compare", label: "Strategievergleich", hint: "P0 gegen P1, P0–P5", views: ["p0p1", "compare"] },
   { key: "evaluation", label: "Evaluation", hint: "Lucid-Größen, Bestehen", views: ["evaluation"] },
   { key: "money", label: "Funded & Auszahlungen", hint: "Was tatsächlich ankommt", views: ["money", "funded"] },
@@ -22,6 +23,7 @@ export const SUBVIEW_LABEL: Partial<Record<AlphaView, string>> = {
   shadow: "P0 | P1 Shadow", forward: "Datenordner", explorer: "P0/P1 Trades", trades: "Versuchs-Trades", lab3: "ALPHA III Prüfungen", overview: "Status",
   research: "Studien", papers: "Paper Library", strategies: "Strategien", optimizer: "Optimizer", leaderboard: "Leaderboard", robustness: "Robustheit ALPHA-002",
   data3: "Tickdaten", data: "Sessions",
+  a4command: "Übersicht", a4board: "Leaderboard", a4money: "Geld", a4papers: "Paper Library", a4graveyard: "Graveyard",
 };
 
 export function areaOf(view: AlphaView): AlphaArea {
