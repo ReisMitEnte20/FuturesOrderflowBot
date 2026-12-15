@@ -13,7 +13,7 @@
 # .NET-10-Laufzeit inkl. Windows Desktop. Nichts davon wird auf dem Zielrechner benoetigt.
 param(
     [Parameter(Mandatory = $true)] [string]$PythonDir,
-    [string]$Version = '1.5.0',
+    [string]$Version = '1.6.0',
     [string]$OutDir = '',
     [switch]$AllowDirty
 )
@@ -61,6 +61,11 @@ Copy-Item -LiteralPath (Join-Path $stage 'Setup.exe') -Destination (Join-Path $a
 
 # ---- 2) Bridge ----
 foreach ($f in 'atas_collect.py', 'atas_bridge.py', 'atas_archive.py') { Copy-Item -LiteralPath (Join-Path $research "data-bridge\$f") -Destination (Join-Path $app "bridge\$f") }
+# 1.6.0: Tick-Datenbank (Download-Manager ganzer Globex-Tage) + CME-Rollkalender daneben (globex.py findet ihn dort).
+$de = Join-Path $app 'bridge\dataengine'
+New-Item -ItemType Directory -Force -Path $de | Out-Null
+foreach ($f in 'globex.py', 'tickdb.py', 'dlm.py') { Copy-Item -LiteralPath (Join-Path $research "data-engine\$f") -Destination (Join-Path $de $f) }
+Copy-Item -LiteralPath (Join-Path $repo 'config\calendars\cme-equity-rolls.json') -Destination (Join-Path $de 'cme-equity-rolls.json')
 
 # ---- 3) Private Python-Laufzeit (unveraendert, ohne __pycache__) ----
 if (-not (Test-Path (Join-Path $PythonDir 'python.exe'))) { throw "python.exe nicht gefunden in -PythonDir '$PythonDir'" }
@@ -71,6 +76,10 @@ $pyInfo = (& (Join-Path $pyDst 'python.exe') -B -c "import sys, pyarrow; print(s
 if ($LASTEXITCODE -ne 0) { throw "Private Python-Laufzeit startet nicht oder pyarrow fehlt." }
 $chk = (& (Join-Path $pyDst 'python.exe') -B (Join-Path $app 'bridge\atas_collect.py') selfcheck)
 if ($LASTEXITCODE -ne 0) { throw "Bridge-Selbsttest mit der privaten Laufzeit fehlgeschlagen." }
+# Tick-Datenbank mit der privaten Laufzeit (ohne tzdata -> eingebaute US-Ostzeit-Regel): Kalender + Rollkalender lesbar.
+$deChk = (& (Join-Path $pyDst 'python.exe') -B -I -c "import sys; sys.path.insert(0, r'$de'); import globex, tickdb, dlm; from datetime import date; r = globex.load_rolls(globex.default_rolls_path()); print(globex.ET_SOURCE, globex.front('MNQ', date(2026, 1, 2), r))")
+if ($LASTEXITCODE -ne 0) { throw "Tick-Datenbank-Selbsttest mit der privaten Laufzeit fehlgeschlagen." }
+Write-Host "Tick-Datenbank: $deChk"
 Get-ChildItem -LiteralPath $app -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
 Write-Host "Python: $pyInfo"
 
@@ -117,6 +126,10 @@ $(Line 'payload\app\Uninstall.exe')
 $(Line 'payload\app\bridge\atas_collect.py')
 $(Line 'payload\app\bridge\atas_bridge.py')
 $(Line 'payload\app\bridge\atas_archive.py')
+$(Line 'payload\app\bridge\dataengine\dlm.py')
+$(Line 'payload\app\bridge\dataengine\tickdb.py')
+$(Line 'payload\app\bridge\dataengine\globex.py')
+$(Line 'payload\app\bridge\dataengine\cme-equity-rolls.json')
 $(Line 'payload\recorder\OrderFlowReplayRecorder.dll')
 payload\app\python\  ($pyCount Dateien)        Baum-Pruefsumme $pyTree
                                              Python $pyInfo
@@ -127,6 +140,7 @@ Herkunft
 - Setup.exe, AtasSessionCollector.exe ($Version), AtasReplayProbe.exe ($Version): mit 'dotnet publish' aus dem oben genannten
   Commit gebaut (self-contained .NET 8, eine Datei je Programm). Die Programme tragen den Commit als Produktversion.
 - bridge\*.py: unveraenderte Kopien aus research\data-bridge\ dieses Commits (atas_collect, atas_bridge, atas_archive).
+- bridge\dataengine\: unveraenderte Kopien aus research\data-engine\ (globex, tickdb, dlm) und config\calendars\cme-equity-rolls.json.
 - Recorder-DLL: Variante 'proto-2c-sharedroot', deterministisch gebaut aus
   research\atas-recorder\proto-2c-sharedroot\OrderFlowReplayRecorder.cs + research\recorder-core\SharedDataRoot.cs
   (research\atas-recorder\build.ps1 -Variant proto2c). Sie ist NICHT die bisher ausgelieferte DLL 'proto-2-bufferfix':
