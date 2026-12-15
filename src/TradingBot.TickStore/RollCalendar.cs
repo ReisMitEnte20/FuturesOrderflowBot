@@ -8,7 +8,8 @@ public sealed record RollEntry(char Month, int Year, DateOnly RollDate, DateOnly
 /// <summary>
 /// CME-Rollkalender (config/calendars/cme-equity-rolls.json) – EINE Quelle für Adapter, Recorder, Backend und Startskript.
 /// Front-Kontrakt an einem CME-Handelstag = der früheste Eintrag, dessen Rolltermin noch NICHT erreicht ist. Liegt der Tag hinter dem letzten
-/// Rolltermin, ist kein Front-Kontrakt bestimmbar → null (fail-closed: keine Signale, „Kalender ergänzen“).
+/// Rolltermin, ist kein Front-Kontrakt bestimmbar → null (fail-closed: keine Signale, „Kalender ergänzen“). Ebenso VOR dem ersten Rolltermin:
+/// dort ist der Vorgängerkontrakt unbekannt (früher lieferte Front für jedes frühere Datum den ersten Eintrag – falsch für Historie).
 /// </summary>
 public sealed class RollCalendar
 {
@@ -25,8 +26,12 @@ public sealed class RollCalendar
     /// <summary>Letzter Tag, für den ein Front-Kontrakt bestimmbar ist (Tag vor dem letzten Rolltermin).</summary>
     public DateOnly ValidUntil => Entries[^1].RollDate.AddDays(-1);
 
+    /// <summary>Erster Tag, für den ein Front-Kontrakt bestimmbar ist (erster Rolltermin; ab dort gilt der zweite Eintrag).</summary>
+    public DateOnly ValidFrom => Entries[0].RollDate;
+
     public FuturesContract? Front(string root, DateOnly tradingDay)
     {
+        if (tradingDay < ValidFrom) return null;
         foreach (var e in Entries)
             if (tradingDay < e.RollDate) return new FuturesContract(root.ToUpperInvariant(), e.Month, e.Year);
         return null;
