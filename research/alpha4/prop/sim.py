@@ -57,6 +57,10 @@ class Rules:
     payout_buffer_balance: float | None = None  # balance that must remain above (e.g. 52,100)
     min_cycle_profit: float = 0.0
     funded_lock_on_first_payout: bool = True     # after a payout the MLL stays at its locked level
+    payout_profit_base: str = "total"            # "total" | "cycle"  (Flex '50 % of profit' ambiguity)
+    funded_consistency_base: str = "cycle"       # "cycle" | "account" (Pro denominator ambiguity)
+    scale_dll_pct: float | None = None           # Pro funded: after EOD > payout_buffer_balance, DLL = pct * peak EOD profit
+    realtime_pass: bool = True                   # evaluation passes intraday once conditions hold (Lucid)
     meta: dict = field(default_factory=dict, compare=False, hash=False)
 
 
@@ -109,9 +113,29 @@ class Account:
         self.cycle_days: list[float] = []
         self.payouts: list[dict] = []
         self.cycle_start_balance = rules.start_balance
+        self.passed = False
 
     def buffer(self) -> float:
         return self.balance - self.mll
+
+    def dll(self) -> float | None:
+        r = self.r
+        if r.daily_loss_limit is None:
+            return None
+        if self.funded and r.scale_dll_pct and r.payout_buffer_balance and self.eod_high > r.payout_buffer_balance:
+            return max(r.daily_loss_limit, r.scale_dll_pct * (self.eod_high - r.start_balance))
+        return r.daily_loss_limit
+
+    def _pass_check(self, balance: float, day_profits: list, trading_days: int) -> bool:
+        r = self.r
+        profit = balance - r.start_balance
+        if profit < r.profit_target or trading_days < r.min_trading_days:
+            return False
+        if r.consistency_pct:
+            best = max(day_profits) if day_profits else 0.0
+            if best > r.consistency_pct * profit:
+                return False
+        return True
 
     def _update_mll_eod(self):
         r = self.r
@@ -126,16 +150,17 @@ class Account:
         """Apply one market day. Returns a day record."""
         r = self.r
         day_pnl = 0.0; n = 0; stopped_dll = False; log = []
+        dll = self.dll()
         for t in trades:
-            if self.failed:
+            if self.failed or self.passed:
                 break
-            if r.daily_loss_limit is not None and -day_pnl >= r.daily_loss_limit:
+            if dll is not None and -day_pnl >= dll:
                 stopped_dll = True; break
             profit = self.balance + day_pnl - r.start_balance
             cap = _cap(r, profit)
             equity_buffer = (self.balance + day_pnl) - self.mll
-            if r.daily_loss_limit is not None:
-                equity_buffer = min(equity_buffer, r.daily_loss_limit + day_pnl)
+            if dll is not None:
+                equity_buffer = min(equity_buffer, dll + day_pnl)
             k = self.s.size(t["risk_pc"], equity_buffer, cap)
             if k <= 0:
                 self.blocked_signals += 1
@@ -149,13 +174,16 @@ class Account:
                 log.append({"time": t.get("time"), "action": "fail", "contracts": k})
                 n += 1
                 break
-            if r.daily_loss_limit is not None and r.dll_is_failure and -(day_pnl - k * t["mae_pc"]) >= r.daily_loss_limit:
-                day_pnl -= min(k * t["mae_pc"], r.daily_loss_limit + day_pnl)
+            if dll is not None and r.dll_is_failure and -(day_pnl - k * t["mae_pc"]) >= dll:
+                day_pnl -= min(k * t["mae_pc"], dll + day_pnl)
                 self.failed = True; self.fail_reason = "daily_loss_limit"
                 n += 1
                 break
             day_pnl += k * t["pnl_pc"]; n += 1
             log.append({"time": t.get("time"), "action": "trade", "contracts": k, "pnl": k * t["pnl_pc"]})
+            if not self.funded and r.realtime_pass and \
+               self._pass_check(self.balance + day_pnl, self.day_profits + [day_pnl], self.trading_days + 1):
+                self.passed = True
         self.balance += day_pnl
         self.trades += n
         if n:
@@ -171,15 +199,10 @@ class Account:
 
     # ---------- evaluation ----------
     def eval_passed(self) -> bool:
-        r = self.r
-        profit = self.balance - r.start_balance
-        if profit < r.profit_target or self.trading_days < r.min_trading_days:
-            return False
-        if r.consistency_pct:
-            best = max(self.day_profits) if self.day_profits else 0.0
-            if best > r.consistency_pct * profit:
-                return False
-        return True
+        if self.passed:
+            return True
+        self.passed = self._pass_check(self.balance, self.day_profits, self.trading_days)
+        return self.passed
 
     # ---------- funded payouts ----------
     def try_payout(self, day: date) -> dict | None:
@@ -194,22 +217,24 @@ class Account:
         if cycle_profit < r.min_cycle_profit or cycle_profit <= 0:
             return None
         if r.funded_consistency_pct and self.cycle_days:
-            pos = [p for p in self.cycle_days]
-            if max(pos) > r.funded_consistency_pct * max(cycle_profit, 1e-9):
+            denom = cycle_profit if r.funded_consistency_base == "cycle" else self.balance - r.start_balance
+            if max(self.cycle_days) > r.funded_consistency_pct * max(denom, 1e-9):
                 return None
         profit_total = self.balance - r.start_balance
+        base = profit_total if r.payout_profit_base == "total" else cycle_profit
         avail = profit_total
         if r.payout_buffer_balance is not None:
             avail = self.balance - r.payout_buffer_balance
         k = len(self.payouts)
         cap = r.payout_caps[min(k, len(r.payout_caps) - 1)]
-        amount = min(cap, r.max_payout_pct * max(profit_total, 0.0), max(avail, 0.0))
+        amount = min(cap, r.max_payout_pct * max(base, 0.0), max(avail, 0.0))
         amount = math.floor(amount)
         if amount < r.min_payout:
             return None
         self.balance -= amount
         if r.funded_lock_on_first_payout and not self.locked:
-            self.mll = r.start_balance + r.lock_offset if self.balance - (r.start_balance + r.lock_offset) > 0 else self.mll
+            # Lucid: MLL locks at start + offset on the first payout request (never moves down)
+            self.mll = max(self.mll, r.start_balance + r.lock_offset)
             self.locked = True
         rec = {"day": day, "requested": amount, "to_trader": round(amount * r.profit_split, 2), "n": k + 1,
                "balance_after": self.balance, "mll_after": self.mll}
