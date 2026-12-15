@@ -1,6 +1,40 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-15** (oberster Abschnitt). Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
+> Stand: **2026-12-16** (oberster Abschnitt). Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
+
+## PROJECT ALPHA IV – Autonomes Quant-Research (2026-12-16)
+
+- **Ort:**
+  - Worktree `A:\Projects\FOB-alpha4`, Branch `research/alpha4-autonomous-quant` (aus `research/alpha2-pair` + Merge `feature/data-engine-v2`).
+  - Forschungsordner `F:\FOB-Alpha\alpha4`.
+  - Nicht nach main gemergt.
+- **Ergebnis: nichts Besseres als P0 gefunden.**
+  - 21 Hypothesen-IDs mit 122 Konfigurationen, alle vorregistriert: Charge 1 (Tagesdaten 1999–2026), H4-D03 FOMC, Charge 2 (NQ 1m 2023–2025, unabhängig von 2026), Charge P (P0-Filter).
+  - Alle sind verworfen außer H4-D05R. Dieser ist EXPLORATORY: versiegelt formal Netto > 0, aber p = 0,33, ohne die besten 5 Trades negativ und für die Prop-Evaluation untauglich.
+  - Portfolio P0 + D05R ist schlechter.
+- **P0:**
+  - Python-Reproduktion exakt (172 / 4.386; fair60 59/129 bei 1 Tick, 51/129 bei 2 Ticks).
+  - DSR mit Altlast (N ≈ 18.600) **0,048**; Pässe auf nur 9 Markttagen.
+  - Geld: Median 505 USD je Flex-Konto bis Tag 120 (vor Gebühr). Pro zahlt bis Tag 120 im Median 0. Bei 2 Ticks gehen 17/87 Flex-Funded-Konten verloren. 180/365 Tage NICHT BELASTBAR.
+- **Dokumente:**
+  - `docs/alpha4/*`: Charter, Protokoll, Register, Daten, Prop-Regeln, Audit, Ergebnisse, Prognose, Replikation, nächste Schritte.
+  - `research/alpha4/ALPHA4_RESEARCH_STATE.json`.
+- **Dashboard:**
+  - `/alpha` → Bereich „ALPHA IV Lab“ (Command, Leaderboard, Geld, Paper Library, Friedhof), API `/api/alpha/alpha4/*`.
+  - Research-Instanz über `START-ALPHA4-DASHBOARD.cmd` auf den Ports 5035/5037/5900; geschützte Ports 5034/5036/5899 bleiben unberührt.
+- **Tests:**
+  - dotnet 1269/1269 (voll, vor den letzten C#-Hinweistexten); danach Alpha4/Execution/Architektur gezielt 38/38.
+  - npm 258/258, tsc ok, Vite-Build ok.
+  - Python 55/55.
+  - Browser 35/35 bei 1920/1440/1024/820/390.
+- **Behoben:**
+  - Hansen-SPA-Rezentrierung in `research/alpha4/stats/robust.py`.
+  - Der Export schreibt kein NaN mehr ins JSON.
+  - Der Charge-P-Horizont rechnet in Kalendertagen wie die Referenz.
+- **Pakete:** `D:\ALPHA_RESEARCH_EXPORT\ALPHA4_AUDIT_SHAREABLE.zip` und `ALPHA4_REPLICATION_LOCAL.zip`, beide durch Entpacken, Privatscan und pytest verifiziert.
+- **Nächster Schritt** (siehe `docs/alpha4/ALPHA4_NEXT_STEPS.md`):
+  - Forward-Shadow-Lauf P0/P1 tatsächlich starten (0 auswertbare Forward-Tage).
+  - Echte MNQ-Ticks für die Mikrostruktur-Mechanismen beschaffen.
 
 ## ALPHA III – Prüfung des Vorwärtstests (2026-12-15)
 

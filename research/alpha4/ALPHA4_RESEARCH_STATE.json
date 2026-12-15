@@ -5,35 +5,42 @@
   "researchRoot": "F:/FOB-Alpha/alpha4",
   "python": "F:/FOB-Alpha/alpha4/venv/Scripts/python.exe",
   "protectedPorts": [5034, 5036, 5899],
-  "researchPorts": [5035, 5900],
-  "phase": "1-3 (parallel)",
+  "researchPorts": [5035, 5037, 5900],
+  "phase": "13 (Abschluss) - Phasen 0-12 bearbeitet",
+  "lastCheckpoint": "2026-12-16",
   "completed": [
-    "PHASE 0: Git/Worktree/Speicher/Prozesse geprueft; Branch aus research/alpha2-pair + Merge feature/data-engine-v2 (bb5c3547)",
-    "PHASE 0: Research-venv auf F: (C: unveraendert 5,8 GB frei)"
+    "PHASE 0: Worktree/Branch, venv auf F:, Merge feature/data-engine-v2",
+    "PHASE 1: Literatur-DB (Agent): >45.000 Titel gefunden, Abstracts/Volltexte nach Zugriffstiefe gezaehlt, 68 Mechanismen extrahiert",
+    "PHASE 2: freie Daten (Agent): 97 Datensaetze mit DQ, Event-Termine FOMC/CPI/NFP, Loader mit Reserve-Schnitt ab 2026-12-14",
+    "PHASE 3: Charter, Validierungsprotokoll, Hypothesenregister (Charge 1, Praezisierung D03, Charge 2, Charge P) jeweils vor dem Lauf",
+    "PHASE 4/5: Charge 1 (12 Tageshypothesen + I01), H4-D03, Charge 2 (3 Intraday auf NQ 1m) - alle verworfen; H4-D05R EXPLORATORY",
+    "PHASE 6: Charge P (Event-Tage, Tagesstopp) auf P0 - verworfen",
+    "PHASE 7: Robustheit/Statistik: DSR (N inkl. 18.500 Altlast), White RC, Hansen SPA (Fehler behoben), Kausalitaetstests",
+    "PHASE 8: Portfolio P0 + D05R - schlechter (45 statt 59 PASSED, 6 FAILED)",
+    "PHASE 9: P0-Reproduktion exakt (172/4386, fair60 59/129, 51/129); Lucid-Regelvarianten",
+    "PHASE 10: Cashflow eval->funded->payout bis 120 Tage; 180/365 NICHT BELASTBAR",
+    "PHASE 11: Dashboard /alpha ALPHA IV Lab (5 Ansichten), Browser-Abnahme 35/35 bei 1920/1440/1024/820/390",
+    "PHASE 12: Export-Pakete gebaut und durch Entpacken + pytest verifiziert"
   ],
-  "running": [
-    "Literatur-Agent: research/alpha4/literature, F:/FOB-Alpha/alpha4/lit",
-    "Daten-Agent: research/alpha4/data, F:/FOB-Alpha/alpha4/data",
-    "Lucid-Regel-Agent: docs/alpha4/ALPHA4_PROP_RULES.md",
-    "Bestands-Agent: docs/alpha4/WHAT_WE_ALREADY_TRIED.md"
-  ],
+  "running": [],
+  "result": "Nichts Besseres als P0 gefunden. Kein neuer Kandidat erreicht Stufe 3/4. P0 bleibt Referenz; P0s Evidenz ist nach Mehrfachtest-Korrektur schwach (DSR 0,048).",
   "next": [
-    "P0-Referenz reproduzieren (172 Trades / 4386 USD / 59 von 129)",
-    "Vorregistrierung: Charter, Hypothesen, Daten, Validierung",
-    "Event Studies auf freien Langzeitdaten",
-    "Prop-Simulator mit Statuswerten PASSED/FAILED/ACTIVE/RISK_BLOCKED/INSUFFICIENT_DATA/RULE_UNCERTAIN"
+    "Forward-Shadow-Lauf P0/P1 tatsaechlich starten (0 auswertbare Forward-Tage)",
+    "Echte MNQ-Ticks (Klasse A) fuer Mikrostruktur-Mechanismen und 4RxV/Absorption",
+    "Charge P2: P0 Zeit-Exit (L4-M38/M60) und Range-Ziel (L4-M03) vorregistrieren",
+    "L4-M17 Vola-Ueberraschung auf NQ 1m vorregistrieren",
+    "Lucid-Regelklaerung K1-K12 durch den Nutzer"
   ],
   "missingData": [
-    "Volle echte MNQ-Tickhistorie (Data Engine V2: 1 Tag PARTIAL, Jahreslauf nicht gestartet)",
-    "Historische Optionsdaten (Gamma)",
-    "Point-in-time Makro-Konsens"
+    "Echte MNQ-Tickhistorie (1 Tag PARTIAL)",
+    "Historische Optionsdaten (Gamma/0DTE)",
+    "Point-in-time Makro-Konsens",
+    "8 von 11 Sektor-ETFs",
+    "Verifizierte FOMC-Uhrzeiten vor 2013"
   ],
-  "failedDownloads": [],
-  "reservedData": "Alle MNQ-Daten ab Handelstag 2026-12-14 sind Forward/Out-of-Sample (Freeze 13.12.2026) - nicht fuer Suche/Optimierung.",
-  "budget": {
-    "screeningConfigsMax": null,
-    "note": "wird im Validation Protocol vor dem ersten Ergebnislauf festgelegt"
-  },
-  "lastCheckpoint": "2026-12-15 Phase 0",
-  "nextDecision": "Nach P0-Reproduktion: Vorregistrierung einfrieren, dann erster Screening-Lauf"
+  "failedDownloads": ["Stooq (JS-Bot-Pruefung, nicht umgangen)", "BLS-Kalender (403, Ersatz ALFRED)", "Quellen mit API-Key (nicht registriert)"],
+  "reservedData": "Alle MNQ/NQ-Daten ab Handelstag 2026-12-14 sind Forward/Out-of-Sample (Freeze 13.12.2026) - nicht fuer Suche/Optimierung; Loader schneiden standardmaessig ab.",
+  "budget": {"screeningConfigsMax": 24, "deepeningConfigsMax": 48, "totalMax": 1500, "usedRegistryRows": 122},
+  "sealedOpenings": [{"hypothesis": "H4-D05R", "utc": "2026-12-15T22:50:28Z"}],
+  "nextDecision": "Nutzer: Forward-Shadow-Betrieb und Tickdaten-Beschaffung freigeben; kein Merge nach main ohne Freigabe"
 }
