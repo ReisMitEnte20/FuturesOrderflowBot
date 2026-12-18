@@ -240,20 +240,24 @@ builder.Services.AddSingleton(sp =>
                 // Trades des Basislaufs (Entwicklungsbereich) → Statistik aus allen Trades; im Bericht selbst ohne Einzeltrades.
                 var rep = run.Report;
                 var rows = rep?.Trades?.Trades ?? Array.Empty<TradingBot.DevDashboard.Services.Quant.Report.TradeRow>();
-                var trades = rep?.Trades is null ? null : rows.Select(t => new TradingBot.DevDashboard.Services.Llm.LlmTrade(t.Index,
-                    TradingBot.DevDashboard.Services.Llm.LlmTradeStats.ParseTime(t.EntryTimeUtc) ?? TradingBot.DevDashboard.Services.Llm.LlmTradeStats.FromUnixMs(t.EntryT),
-                    TradingBot.DevDashboard.Services.Llm.LlmTradeStats.ParseTime(t.ExitTimeUtc) ?? TradingBot.DevDashboard.Services.Llm.LlmTradeStats.FromUnixMs(t.ExitT),
-                    t.Side, t.Net, t.Gross, t.Fees, t.Session, t.ExitReason, t.Mae, t.Mfe)).ToList();
+                var trades = rep?.Trades is null ? null : rows.Select(TradingBot.DevDashboard.Services.Llm.LlmOosStats.ToTrade).ToList();
+                // Out-of-Sample (Walk-Forward im Entwicklungsbereich): Statistik je Variante, Primärvariante mit allen OOS-Trades + Vergleich zur Entwicklung.
+                var oos = TradingBot.DevDashboard.Services.Llm.LlmOosStats.Compute(rep?.Oos,
+                    trades is { Count: > 0 } ? TradingBot.DevDashboard.Services.Llm.LlmTradeStats.Compute(trades) : null);
                 if (rep is not null)
                     rep = rep with
                     {
                         Trades = rep.Trades is null ? null : rep.Trades with { Trades = Array.Empty<TradingBot.DevDashboard.Services.Quant.Report.TradeRow>() },
+                        // Varianten/Folds stehen vollständig in der OOS-Statistik; im Bericht bleiben nur Regeln und Stress-Tabelle.
+                        Oos = rep.Oos is null || oos is null ? rep.Oos : rep.Oos with { Variants = Array.Empty<TradingBot.DevDashboard.Services.Quant.Report.OosVariant>() },
                     };
                 // Ohne interne Steuerdaten (Kerzen-Anfrage, Job-Id); Bericht, Konfiguration, Teilergebnisse und Notizen bleiben.
                 return new TradingBot.DevDashboard.Services.Llm.LlmRunData(new { run.RunId, run.Status, run.StatusReason, run.CreatedUtc, run.CompletedUtc, run.IsDemo, run.Config, run.DataFrom, run.DataTo,
                     run.DevelopmentToUtc, run.HoldoutFrom, run.HoldoutTo, run.TotalBars, run.DevelopmentBars, run.HoldoutBars, run.Steps, run.Notes,
                     Report = rep, run.Analysis, run.WalkForward, run.Robustness, run.MonteCarlo, run.Overfitting, run.FamilyName },
-                    trades, "Basislauf (Entwicklungsbereich, ohne Holdout)");
+                    trades, "Basislauf (Entwicklungsbereich, ohne Holdout)",
+                    oos is null ? null : new[] { new TradingBot.DevDashboard.Services.Llm.LlmRunSection(
+                        "Out-of-Sample-Statistik (Walk-Forward, aus allen Testfenstern berechnet, ohne Holdout)", oos) });
             }),
         new TradingBot.DevDashboard.Services.Llm.LlmRunProvider("session", "London+New-York-Lauf",
             ct => Task.FromResult((sp.GetService<SessionRunService>()?.List() ?? Array.Empty<SessionRunIndexEntry>())

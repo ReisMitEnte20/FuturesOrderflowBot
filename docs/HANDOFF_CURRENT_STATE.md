@@ -12,7 +12,8 @@
 - **Research-Kontext:** `LlmContextService` hängt gewählte Ergebnisse (ALPHA-Ergebnisse, Funded, Strategiekatalog, Lücken, Studienstatus live, Handoff, letzte Session-/MTF-Läufe) an den System-Prompt; Auswahl im Chat („Kontext“). Im Browser mit Repo-Dokumenten geprüft; Studienstatus live und gespeicherte Läufe hier nicht vorhanden, also nicht mit echten Daten geprüft.
 - **Einzelne Läufe als Kontext:** Backtesting-Berichte, London+NY- und MTF-/Paper-Läufe einzeln wählbar (`run:<art>:<id>`), als verdichtetes JSON (`JsonDigest`). Im Browser nur mit einem künstlichen MTF-Lauf geprüft; Backtesting-Berichte und Session-Läufe nur per Unit-Test.
 - **Trade-Statistik je Lauf:** `LlmTradeStats` rechnet aus ALLEN Trades (Kennzahlen, Serien, Drawdown, Tage, Aufteilung nach Seite/Session/Exit-Grund/Monat/Wochentag/Stunde, beste/schlechteste 5); ersetzt die Trade-Stichprobe im Kontext. Per Handbeispiel-Test und mit künstlichem MTF-Lauf über die API geprüft.
-- **Offen:** Test mit echtem Qwen-Modell (Kontextfenster des Servers groß genug einstellen); echte Backtesting-Berichte/Session-Läufe als Kontext prüfen. `tradingStore.sessionMessages` wird nicht mehr genutzt (stehen gelassen).
+- **OOS-Statistik je Lauf:** `LlmOosStats` für Backtesting-Berichte (Varianten, OOS vs. Basis auf gleichen Sessions, Parameterstabilität, Folds; Primärvariante mit Trade-Statistik aus allen OOS-Trades und Vergleich zur Entwicklung). `JsonDigest.Fit` liefert jetzt immer gültiges JSON. Nur per Unit-Test geprüft (kein echter Bericht hier).
+- **Offen:** Test mit echtem Qwen-Modell (Kontextfenster des Servers groß genug einstellen); echte Backtesting-Berichte/Session-Läufe als Kontext prüfen (Größe der OOS-Statistik bei vielen Folds). `tradingStore.sessionMessages` wird nicht mehr genutzt (stehen gelassen).
 
 ## PROJECT ALPHA – Forschungsplattform + Research Lab (2026-12-13, morgens)
 

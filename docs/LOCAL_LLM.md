@@ -79,6 +79,13 @@ Schlüssel `run:<art>:<id>`, Arten:
   längste Gewinn-/Verlustserie, Max-Drawdown aus geschlossenen Trades, Netto/Drawdown, Haltedauer, Ø MAE/MFE, Anteil der 5 besten Trades am Netto,
   Tage (Anzahl, Anteil positiver Tage, bester/schlechtester Tag) sowie Aufteilung nach Seite, Session, Exit-Grund, Monat, Wochentag und Einstiegsstunde (UTC),
   dazu die 5 besten und 5 schlechtesten Trades. Die Einzeltrades selbst werden aus dem Lauf entfernt.
-  Backtesting-Berichte: Basis sind die Trades des Basislaufs (Entwicklungsbereich, ohne Holdout); OOS-Abschnitte bleiben als verdichtetes JSON.
+  Backtesting-Berichte: Basis sind die Trades des Basislaufs (Entwicklungsbereich, ohne Holdout).
+- **Out-of-Sample-Statistik** (nur Backtesting-Berichte, `LlmOosStats`): je Walk-Forward-Variante OOS-Netto/Trades/Drawdown/offene Bewertung,
+  OOS minus Basisparameter auf denselben Sessions, Sessions (Anteil positiv, OOS besser/schlechter/gleich als Basis, beste/schlechteste),
+  Parameterstabilität (verschiedene Kandidaten, häufigster mit Anteil, Wechsel zwischen Folds) und eine Zeile je Fold (höchstens 30).
+  Die **Primärvariante** bekommt zusätzlich die volle Trade-Statistik aus allen OOS-Trades und einen Vergleich Entwicklung ↔ OOS
+  (Erwartungswert, Trefferquote, Profit-Faktor, Payoff, Ø Tag, Anteil positiver Tage; Ratio nur bei positiver Entwicklungsbasis).
+  Der reservierte Holdout ist nicht enthalten. Session- und MTF-Läufe haben kein OOS.
+- Passt ein Abschnitt nicht ins Budget, wird er als **gültiges JSON** stufenweise verdichtet, nie mitten im JSON abgeschnitten.
 - API: `GET /api/llm/context/runs?kind=&q=&limit=`; die Größe zeigt die Auswahl genau über `GET /api/llm/context/preview`.
 - Nichts wird neu gerechnet; es gilt der gespeicherte Stand des Laufs.

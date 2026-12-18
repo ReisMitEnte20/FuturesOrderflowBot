@@ -18,7 +18,11 @@ public sealed record LlmRunInfo(string Key, string Kind, string KindLabel, strin
 /// Ein geladener Lauf: <paramref name="Run"/> OHNE Trade-Liste (wird verdichtet) und alle Trades für die Statistik.
 /// <paramref name="Trades"/> null = Lauf hat keine auswertbare Trade-Liste.
 /// </summary>
-public sealed record LlmRunData(object Run, IReadOnlyList<LlmTrade>? Trades = null, string TradeBasis = "");
+public sealed record LlmRunData(object Run, IReadOnlyList<LlmTrade>? Trades = null, string TradeBasis = "",
+    IReadOnlyList<LlmRunSection>? Sections = null);
+
+/// <summary>Zusätzlicher, bereits berechneter Abschnitt eines Laufs (z. B. Out-of-Sample-Statistik); wird ungekürzt vor dem Lauf eingefügt.</summary>
+public sealed record LlmRunSection(string Title, object Data);
 
 /// <summary>Eine Art gespeicherter Läufe (Backtesting-Bericht, Session-Lauf, MTF-Lauf): Liste + Laden eines Laufs.</summary>
 public sealed record LlmRunProvider(
@@ -118,7 +122,7 @@ public sealed class LlmContextService
         foreach (var k in wanted.Where(k => !_sources.Any(s => s.Key.Equals(k, StringComparison.OrdinalIgnoreCase)))) missing.Add(k);
         foreach (var key in runKeys)
         {
-            var (label, json, stats) = await LoadRunAsync(key, ct);
+            var (label, json, stats, sections) = await LoadRunAsync(key, ct);
             if (json is null) { missing.Add(key); continue; }
             int room = _maxTotal - sb.Length;
             if (room < 300) { truncated.Add(key); continue; }
@@ -128,10 +132,15 @@ public sealed class LlmContextService
             if (stats is not null)
             {
                 // Statistik aus ALLEN Trades vollständig (begrenzte Größe), der Rest des Laufs teilt sich das verbleibende Budget.
-                var st = JsonSerializer.Serialize(stats, Compact);
-                if (st.Length > limit - 200) { st = st[..Math.Max(0, limit - 220)] + " [… gekürzt]"; cut = true; }
+                var st = FitSection(stats, limit - 200, ref cut);
                 sb.Append("Trade-Statistik (aus allen ").Append(stats.Trades).Append(" Trades berechnet, keine Stichprobe):\n").Append(st).Append('\n');
                 limit -= st.Length + 60;
+            }
+            foreach (var sec in sections)
+            {
+                var st = FitSection(sec.Data, limit - 200, ref cut);
+                sb.Append(sec.Title).Append(":\n").Append(st).Append('\n');
+                limit -= st.Length + sec.Title.Length + 4;
             }
             if (limit >= 200)
             {
@@ -153,23 +162,32 @@ public sealed class LlmContextService
         return new LlmContextBuild(text2, used, missing, truncated, text2.Length);
     }
 
-    private async Task<(string Label, JsonNode? Json, LlmTradeStatistics? Stats)> LoadRunAsync(string key, CancellationToken ct)
+    /// <summary>Abschnitt vollständig, wenn er passt; sonst als gültiges JSON stufenweise verdichtet (nie mitten im JSON abgeschnitten).</summary>
+    private static string FitSection(object data, int budget, ref bool cut)
+    {
+        var full = JsonSerializer.Serialize(data, Compact);
+        if (full.Length <= budget) return full;
+        cut = true;
+        return JsonDigest.Fit(JsonSerializer.SerializeToNode(data, Compact)!, Math.Max(200, budget)).Text;
+    }
+
+    private async Task<(string Label, JsonNode? Json, LlmTradeStatistics? Stats, IReadOnlyList<LlmRunSection> Sections)> LoadRunAsync(string key, CancellationToken ct)
     {
         var rest = key[RunPrefix.Length..];
         int colon = rest.IndexOf(':');
-        if (colon <= 0 || colon == rest.Length - 1) return (key, null, null);
+        if (colon <= 0 || colon == rest.Length - 1) return (key, null, null, []);
         var (kind, id) = (rest[..colon], rest[(colon + 1)..]);
         var p = _runs.FirstOrDefault(x => x.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase));
-        if (p is null) return (key, null, null);
+        if (p is null) return (key, null, null, []);
         try
         {
             var data = await p.Load(id, ct);
-            if (data is null) return (key, null, null);
+            if (data is null) return (key, null, null, []);
             var node = data.Run as JsonNode ?? JsonSerializer.SerializeToNode(data.Run, Compact);
             var stats = data.Trades is null ? null : LlmTradeStats.Compute(data.Trades, data.TradeBasis);
-            return ($"{p.Label} {id}", node, stats);
+            return ($"{p.Label} {id}", node, stats, data.Sections ?? []);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { return (key, null, null); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return (key, null, null, []); }
     }
 
     private static (string? Text, string? Error) TryLoad(LlmContextSource s)
@@ -228,13 +246,18 @@ public static class JsonDigest
 
     public static (string Text, bool Truncated) Fit(JsonNode node, int maxChars)
     {
-        foreach (var (items, depth, str) in new[] { (10, 10, 400), (6, 8, 240), (4, 6, 160), (2, 5, 100), (1, 4, 60) })
+        // Stufen: immer weniger Listeneinträge, flachere Tiefe, kürzere Texte. Tiefe 1 = nur noch die obersten Einzelwerte.
+        var stages = new[] { (10, 10, 400), (6, 8, 240), (4, 6, 160), (2, 5, 100), (1, 4, 60), (1, 3, 40), (1, 2, 30), (1, 1, 30) };
+        foreach (var (items, depth, str) in stages)
         {
             var t = Digest(node, items, depth, str)?.ToJsonString(Out) ?? "null";
             if (t.Length <= maxChars) return (t, items < 10);
         }
-        var last = Digest(node, 1, 4, 60)?.ToJsonString(Out) ?? "null";
-        return (last[..Math.Max(0, maxChars - 12)] + " [… gekürzt]", true);
+        // Letzter Ausweg: gültiges JSON mit Hinweis statt mitten im JSON abzuschneiden.
+        var full = node.ToJsonString(Out).Length;
+        var note = new JsonObject { ["_gekürzt"] = $"Abschnitt zu groß ({full} Zeichen) für das Kontextbudget ({maxChars} Zeichen)." };
+        var n = note.ToJsonString(Out);
+        return (n.Length <= maxChars ? n : "{}", true);
     }
 
     public static JsonNode? Digest(JsonNode? node, int maxItems, int maxDepth, int maxString, int depth = 0)

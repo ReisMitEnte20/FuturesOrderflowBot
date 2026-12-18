@@ -97,6 +97,20 @@ public class LlmRunContextTests
         tight.Length.Should().BeLessThan(loose.Length);
     }
 
+    [Theory]
+    [InlineData(5_000)]
+    [InlineData(800)]
+    [InlineData(120)]
+    [InlineData(10)]
+    public void Fit_always_returns_valid_json_within_the_limit(int limit)
+    {
+        var node = System.Text.Json.JsonSerializer.SerializeToNode(MakeRun("x", 5_000))!;
+        var (text, _) = JsonDigest.Fit(node, limit);
+        text.Length.Should().BeLessThanOrEqualTo(limit);
+        var act = () => JsonNode.Parse(text);
+        act.Should().NotThrow();
+    }
+
     [Fact]
     public void Digest_keeps_short_lists_and_values_and_cuts_long_strings()
     {
