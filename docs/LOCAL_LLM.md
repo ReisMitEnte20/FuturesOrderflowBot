@@ -1,0 +1,36 @@
+# Lokale KI (Qwen 3.5) – `/api/llm`
+
+Reiner Text-Assistent im API-Host (`TradingBot.DevDashboard`). Keine Tools/Function-Calls, keine Execution-/Order-/Broker-Referenz,
+erzeugt keine Signale. Standardmäßig nur Loopback-Adressen (fail-closed).
+
+## Lokalen Server starten (eine Variante wählen)
+
+| Server | Start | `LocalLlm:BaseUrl` |
+|---|---|---|
+| Ollama | `ollama pull qwen3.5` · läuft als Dienst | `http://127.0.0.1:11434/v1` (Standard) |
+| LM Studio | Modell laden → „Developer“ → Server starten | `http://127.0.0.1:1234/v1` |
+| llama.cpp | `llama-server -m qwen3.5-….gguf --port 8080 --jinja` | `http://127.0.0.1:8080/v1` |
+| vLLM | `vllm serve Qwen/Qwen3.5-… --port 8000` | `http://127.0.0.1:8000/v1` |
+
+Modellname muss dem Server entsprechen (`ollama list` bzw. `GET /api/llm/status` → `availableModels`).
+
+## Konfiguration (`appsettings.json`, Abschnitt `LocalLlm`, oder Umgebungsvariablen)
+
+`Enabled` (true) · `BaseUrl` · `Model` (`qwen3.5`) · `AllowRemoteHost` (false; true erlaubt einen Rechner im LAN) ·
+`TimeoutSeconds` (300) · `MaxTokens` (2048) · `Temperature` (0.6) · `EnableThinking` (null = Serverstandard) · `SystemPrompt`.
+Beispiel: `set LocalLlm__Model=qwen3.5:27b`. Ein API-Schlüssel nur per `LocalLlm__ApiKey`, nie ins Repo.
+
+## Endpunkte
+
+- `GET /api/llm/status` – erreichbar?, verfügbare Modelle, ob das konfigurierte Modell vorhanden ist.
+- `POST /api/llm/chat` – `{"messages":[{"role":"user","content":"…"}], "model"?, "temperature"?, "maxTokens"?, "think"?, "useDefaultSystemPrompt"?}`
+  → `{success, content, reasoning, model, finishReason, promptTokens, completionTokens, elapsedMs, error}`.
+  Qwen-Denktext (`<think>…</think>` bzw. `reasoning_content`) wird getrennt in `reasoning` geliefert. 400 bei ungültiger Anfrage, 502 wenn der Server fehlt.
+- `POST /api/llm/chat/stream` – gleiche Anfrage, Antwort als Server-Sent Events: `data: {"content":"…"}` / `data: {"reasoning":"…"}`, Ende `data: [DONE]`, Fehler `data: {"error":"…"}`.
+
+```bash
+curl -s -XPOST http://localhost:5034/api/llm/chat -H "Content-Type: application/json" \
+  -d "{\"messages\":[{\"role\":\"user\",\"content\":\"Erkläre kumulatives Delta.\"}],\"think\":false}"
+```
+
+Code: `src/TradingBot.DevDashboard/Services/Llm/`, Tests: `tests/TradingBot.Tests/DevDashboard/LocalLlmServiceTests.cs`.

@@ -183,6 +183,12 @@ builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Researc
     sp.GetService<TradingBot.DevDashboard.Services.Mtf.MtfRunService>(), sp.GetService<SessionRunService>(),
     Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "runs"),
     Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "robustness")) { Ofv = sp.GetService<TradingBot.DevDashboard.Services.Research.OrderflowVariantService>() });
+// LOKALE KI (Qwen 3.5 o. Ä. über Ollama/LM Studio/llama.cpp/vLLM, OpenAI-kompatibel): reiner Text-Assistent unter /api/llm.
+// Keine Tools/Function-Calls, keine Execution-/Order-/Broker-Referenz. Standardmäßig nur Loopback-Adressen (fail-closed).
+var localLlmOptions = builder.Configuration.GetSection(TradingBot.DevDashboard.Services.Llm.LocalLlmOptions.Section)
+    .Get<TradingBot.DevDashboard.Services.Llm.LocalLlmOptions>() ?? new TradingBot.DevDashboard.Services.Llm.LocalLlmOptions();
+builder.Services.AddSingleton(localLlmOptions);
+builder.Services.AddHttpClient<TradingBot.DevDashboard.Services.Llm.LocalLlmService>();
 var app = builder.Build();
 
 app.UseCors(ReactCors);
@@ -197,7 +203,7 @@ app.MapGet("/", () => Results.Ok(new
     service = "FuturesOrderflowBot API",
     status = "ok",
     ui = "React-Dashboard: http://127.0.0.1:5899/research",
-    api = new[] { "/api/backtest", "/api/quant", "/api/rithmic", "/api/tickreplay" }
+    api = new[] { "/api/backtest", "/api/quant", "/api/rithmic", "/api/tickreplay", "/api/llm" }
 })).RequireCors(ReactCors);
 
 // Rithmic API endpoints (R|Protocol, NUR Marktdaten: Ticker + History Plant, kein Order-/PnL-Plant).
@@ -264,6 +270,59 @@ else
 }
 
 // OHLC-Backtest API (Simulation-only) für das React-Dashboard.
+// LOKALE KI (/api/llm): Status, Chat, Chat-Stream. Nur Text-Antworten; nichts davon erzeugt Signale oder Orders.
+var llm = app.MapGroup("/api/llm").RequireCors(ReactCors);
+if (localLlmOptions.Enabled)
+{
+    llm.MapGet("/status", async (TradingBot.DevDashboard.Services.Llm.LocalLlmService s, CancellationToken ct) =>
+        Results.Ok(await s.GetStatusAsync(ct)));
+    llm.MapPost("/chat", async (TradingBot.DevDashboard.Services.Llm.LlmChatRequest request, TradingBot.DevDashboard.Services.Llm.LocalLlmService s, CancellationToken ct) =>
+    {
+        try
+        {
+            var result = await s.ChatAsync(request, ct);
+            return result.Success ? Results.Ok(result) : Results.Json(result, statusCode: StatusCodes.Status502BadGateway);
+        }
+        catch (TradingBot.DevDashboard.Services.Llm.LlmRequestException ex) { return Results.BadRequest(new { success = false, error = ex.Message }); }
+    });
+    // Server-Sent Events: "data: {"content":"…"}" bzw. {"reasoning":"…"}, am Ende "data: [DONE]" oder {"error":"…"}.
+    llm.MapPost("/chat/stream", async (TradingBot.DevDashboard.Services.Llm.LlmChatRequest request, TradingBot.DevDashboard.Services.Llm.LocalLlmService s,
+        HttpContext http, CancellationToken ct) =>
+    {
+        try { s.BuildBody(request, stream: true); }
+        catch (TradingBot.DevDashboard.Services.Llm.LlmRequestException ex)
+        {
+            http.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await http.Response.WriteAsJsonAsync(new { success = false, error = ex.Message }, ct);
+            return;
+        }
+        http.Response.ContentType = "text/event-stream";
+        http.Response.Headers.CacheControl = "no-cache";
+        var json = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)
+            { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+        try
+        {
+            await foreach (var chunk in s.StreamAsync(request, ct))
+            {
+                await http.Response.WriteAsync("data: " + System.Text.Json.JsonSerializer.Serialize(chunk, json) + "\n\n", ct);
+                await http.Response.Body.FlushAsync(ct);
+            }
+            await http.Response.WriteAsync("data: [DONE]\n\n", ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            await http.Response.WriteAsync("data: " + System.Text.Json.JsonSerializer.Serialize(new { error = ex.Message }, json) + "\n\n", ct);
+        }
+    });
+}
+else
+{
+    const string llmOff = "Lokale KI ist deaktiviert (LocalLlm:Enabled=false).";
+    llm.MapGet("/status", () => Results.Ok(new { enabled = false, message = llmOff }));
+    llm.MapPost("/chat", () => Results.Json(new { success = false, error = llmOff }, statusCode: StatusCodes.Status503ServiceUnavailable));
+    llm.MapPost("/chat/stream", () => Results.Json(new { success = false, error = llmOff }, statusCode: StatusCodes.Status503ServiceUnavailable));
+}
+
 var bt = app.MapGroup("/api/backtest").RequireCors(ReactCors);
 
 bt.MapGet("/strategies", (BacktestApiService s) => Results.Ok(s.GetStrategies()));

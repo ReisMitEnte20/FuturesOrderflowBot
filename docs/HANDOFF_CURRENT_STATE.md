@@ -2,6 +2,14 @@
 
 > Stand: **2026-12-13** (oberster Abschnitt). Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
 
+## Lokale KI (Qwen 3.5) – API `/api/llm` (2026-12-18)
+
+- **Was:** OpenAI-kompatibler Client im API-Host (`Services/Llm/LocalLlmService.cs`), für Ollama/LM Studio/llama.cpp/vLLM. Endpunkte `GET /api/llm/status`,
+  `POST /api/llm/chat`, `POST /api/llm/chat/stream` (SSE). Qwen-Denktext getrennt (`reasoning`). Konfiguration `LocalLlm` in `appsettings.json`. Doku `docs/LOCAL_LLM.md`.
+- **Grenzen:** nur Text, keine Tools, keine Execution-Referenz; nur Loopback (außer `AllowRemoteHost=true`).
+- **Tests:** 19 neue Tests grün; Ende-zu-Ende gegen einen Fake-Server geprüft (nicht gegen ein echtes Qwen-Modell). Volle Suite unter Linux: 1221 grün, 20 rot (vorbestehend, Windows-Pfade).
+- **Offen:** UI im React-Dashboard (Chat-Panel); ggf. Research-Ergebnisse als Kontext übergeben.
+
 ## PROJECT ALPHA – Forschungsplattform + Research Lab (2026-12-13, morgens)
 
 - **Was:** gemeinsame Engine `src/TradingBot.Alpha` (Signale aus Br0Core, Ausführung, Tagessteuerung, Kennzahlen, Lucid-Konten wie E60), CLI `src/TradingBot.AlphaLab`
