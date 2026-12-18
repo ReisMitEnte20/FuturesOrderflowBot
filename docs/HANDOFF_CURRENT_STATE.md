@@ -2,6 +2,19 @@
 
 > Stand: **2026-12-13** (oberster Abschnitt). Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
 
+## Lokale KI (Qwen 3.5) – API `/api/llm` (2026-12-18)
+
+- **Was:** OpenAI-kompatibler Client im API-Host (`Services/Llm/LocalLlmService.cs`), für Ollama/LM Studio/llama.cpp/vLLM. Endpunkte `GET /api/llm/status`,
+  `POST /api/llm/chat`, `POST /api/llm/chat/stream` (SSE). Qwen-Denktext getrennt (`reasoning`). Konfiguration `LocalLlm` in `appsettings.json`. Doku `docs/LOCAL_LLM.md`.
+- **Grenzen:** nur Text, keine Tools, keine Execution-Referenz; nur Loopback (außer `AllowRemoteHost=true`).
+- **Tests:** 19 neue Tests grün; Ende-zu-Ende gegen einen Fake-Server geprüft (nicht gegen ein echtes Qwen-Modell). Volle Suite unter Linux: 1221 grün, 20 rot (vorbestehend, Windows-Pfade).
+- **Chat im Dashboard:** Die bisherige Platzhalter-Spalte `ChatRail` ist jetzt der KI-Chat (Streaming, Denkweg, Abbrechen, Statusampel). Im Browser gegen einen Fake-Server geprüft (Antwort + Offline-Fall).
+- **Research-Kontext:** `LlmContextService` hängt gewählte Ergebnisse (ALPHA-Ergebnisse, Funded, Strategiekatalog, Lücken, Studienstatus live, Handoff, letzte Session-/MTF-Läufe) an den System-Prompt; Auswahl im Chat („Kontext“). Im Browser mit Repo-Dokumenten geprüft; Studienstatus live und gespeicherte Läufe hier nicht vorhanden, also nicht mit echten Daten geprüft.
+- **Einzelne Läufe als Kontext:** Backtesting-Berichte, London+NY- und MTF-/Paper-Läufe einzeln wählbar (`run:<art>:<id>`), als verdichtetes JSON (`JsonDigest`). Im Browser nur mit einem künstlichen MTF-Lauf geprüft; Backtesting-Berichte und Session-Läufe nur per Unit-Test.
+- **Trade-Statistik je Lauf:** `LlmTradeStats` rechnet aus ALLEN Trades (Kennzahlen, Serien, Drawdown, Tage, Aufteilung nach Seite/Session/Exit-Grund/Monat/Wochentag/Stunde, beste/schlechteste 5); ersetzt die Trade-Stichprobe im Kontext. Per Handbeispiel-Test und mit künstlichem MTF-Lauf über die API geprüft.
+- **OOS-Statistik je Lauf:** `LlmOosStats` für Backtesting-Berichte (Varianten, OOS vs. Basis auf gleichen Sessions, Parameterstabilität, Folds; Primärvariante mit Trade-Statistik aus allen OOS-Trades und Vergleich zur Entwicklung). `JsonDigest.Fit` liefert jetzt immer gültiges JSON. Nur per Unit-Test geprüft (kein echter Bericht hier).
+- **Offen:** Test mit echtem Qwen-Modell (Kontextfenster des Servers groß genug einstellen); echte Backtesting-Berichte/Session-Läufe als Kontext prüfen (Größe der OOS-Statistik bei vielen Folds). `tradingStore.sessionMessages` wird nicht mehr genutzt (stehen gelassen).
+
 ## PROJECT ALPHA – Forschungsplattform + Research Lab (2026-12-13, morgens)
 
 - **Was:** gemeinsame Engine `src/TradingBot.Alpha` (Signale aus Br0Core, Ausführung, Tagessteuerung, Kennzahlen, Lucid-Konten wie E60), CLI `src/TradingBot.AlphaLab`

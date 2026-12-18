@@ -1,0 +1,91 @@
+# Lokale KI (Qwen 3.5) – `/api/llm`
+
+Reiner Text-Assistent im API-Host (`TradingBot.DevDashboard`). Keine Tools/Function-Calls, keine Execution-/Order-/Broker-Referenz,
+erzeugt keine Signale. Standardmäßig nur Loopback-Adressen (fail-closed).
+
+## Lokalen Server starten (eine Variante wählen)
+
+| Server | Start | `LocalLlm:BaseUrl` |
+|---|---|---|
+| Ollama | `ollama pull qwen3.5` · läuft als Dienst | `http://127.0.0.1:11434/v1` (Standard) |
+| LM Studio | Modell laden → „Developer“ → Server starten | `http://127.0.0.1:1234/v1` |
+| llama.cpp | `llama-server -m qwen3.5-….gguf --port 8080 --jinja` | `http://127.0.0.1:8080/v1` |
+| vLLM | `vllm serve Qwen/Qwen3.5-… --port 8000` | `http://127.0.0.1:8000/v1` |
+
+Modellname muss dem Server entsprechen (`ollama list` bzw. `GET /api/llm/status` → `availableModels`).
+
+## Konfiguration (`appsettings.json`, Abschnitt `LocalLlm`, oder Umgebungsvariablen)
+
+`Enabled` (true) · `BaseUrl` · `Model` (`qwen3.5`) · `AllowRemoteHost` (false; true erlaubt einen Rechner im LAN) ·
+`TimeoutSeconds` (300) · `MaxTokens` (2048) · `Temperature` (0.6) · `EnableThinking` (null = Serverstandard) · `SystemPrompt`.
+Beispiel: `set LocalLlm__Model=qwen3.5:27b`. Ein API-Schlüssel nur per `LocalLlm__ApiKey`, nie ins Repo.
+
+## Endpunkte
+
+- `GET /api/llm/status` – erreichbar?, verfügbare Modelle, ob das konfigurierte Modell vorhanden ist.
+- `POST /api/llm/chat` – `{"messages":[{"role":"user","content":"…"}], "model"?, "temperature"?, "maxTokens"?, "think"?, "useDefaultSystemPrompt"?}`
+  → `{success, content, reasoning, model, finishReason, promptTokens, completionTokens, elapsedMs, error}`.
+  Qwen-Denktext (`<think>…</think>` bzw. `reasoning_content`) wird getrennt in `reasoning` geliefert. 400 bei ungültiger Anfrage, 502 wenn der Server fehlt.
+- `POST /api/llm/chat/stream` – gleiche Anfrage, Antwort als Server-Sent Events: `data: {"content":"…"}` / `data: {"reasoning":"…"}`, Ende `data: [DONE]`, Fehler `data: {"error":"…"}`.
+
+```bash
+curl -s -XPOST http://localhost:5034/api/llm/chat -H "Content-Type: application/json" \
+  -d "{\"messages\":[{\"role\":\"user\",\"content\":\"Erkläre kumulatives Delta.\"}],\"think\":false}"
+```
+
+Code: `src/TradingBot.DevDashboard/Services/Llm/`, Tests: `tests/TradingBot.Tests/DevDashboard/LocalLlmServiceTests.cs`.
+
+## Chat im Dashboard
+
+Die linke Spalte im React-Dashboard („KI-Chat · lokal“, `dashboard/src/components/layout/ChatRail.tsx`) nutzt `/api/llm/chat/stream`:
+Statusampel (Server/Modell), gestreamte Antwort, aufklappbarer „Denkweg“, Abbrechen, Verlauf leeren, Schalter „Denkmodus“.
+Der Verlauf liegt nur im Speicher des Browsers (nicht gespeichert). Logik ohne React: `dashboard/src/lib/llmApi.ts`, Tests `dashboard/tests/llm.test.mjs`.
+
+## Research-Ergebnisse als Kontext
+
+Das Backend hängt gewählte Research-Ergebnisse an den System-Prompt (`Services/Llm/LlmContextService.cs`, nur lesend, keine Ticks/Rohdaten).
+Im Chat unten rechts „Kontext“ öffnen und Quellen anhaken (Standard: ALPHA-Studienergebnisse). Unter jeder Antwort steht, was tatsächlich mitging.
+
+| Schlüssel | Quelle |
+|---|---|
+| `alpha-results` | `docs/alpha/EVALUATION_RESULTS.md` |
+| `funded` | `docs/alpha/FUNDED_RESULTS.md` |
+| `strategies` | `docs/alpha/STRATEGY_CATALOG.md` |
+| `gaps` | `docs/alpha/RESEARCH_GAPS.md` |
+| `alpha-studies` | Research Lab, Studienstatus live (lokaler Forschungsordner) |
+| `handoff` | oberste zwei Abschnitte von `docs/HANDOFF_CURRENT_STATE.md` |
+| `session-runs` | 15 neueste London+New-York-Läufe (`artifacts/sessions-runs`) |
+| `mtf-runs` | 15 neueste MTF-/Paper-Läufe (`artifacts/mtf-runs`) |
+
+- API: `GET /api/llm/context` (Quellen, Verfügbarkeit, ~Token), `GET /api/llm/context/preview?keys=a,b` (genauer Text), `context: ["alpha-results", …]` im Chat-Request.
+- Grenzen: `LocalLlm:MaxContextCharsPerSource` (16.000) und `MaxContextChars` (40.000); was darüber liegt, wird gekürzt und so markiert.
+- **Kontextfenster:** Ollama nutzt standardmäßig ein kleines Fenster und schneidet still ab. Für mehrere Quellen z. B. `OLLAMA_CONTEXT_LENGTH=16384` setzen. Ab ~6.000 Token warnt die Auswahl.
+
+## Einzelne Läufe als Kontext
+
+Im Kontextfenster unter „Einzelne Läufe“ lassen sich gespeicherte Läufe einzeln anhaken (Filter nach Art, Suche nach Strategie/ID/Symbol).
+Schlüssel `run:<art>:<id>`, Arten:
+
+| Art | Quelle | Geladen wird |
+|---|---|---|
+| `backtest` | Backtesting-Berichte (Ein-Knopf, `/api/backtesting/reports`) | Konfiguration, Bericht, Teilergebnisse (Walk-Forward, Robustheit, Monte Carlo, Overfitting), Notizen |
+| `session` | London+New-York-Läufe (`artifacts/sessions-runs`) | gespeicherter Lauf |
+| `mtf` | MTF-/Paper-Läufe (`artifacts/mtf-runs`) | gespeicherter Lauf |
+
+- Der Lauf wird als **verdichtetes JSON** angehängt (`JsonDigest`): Leeres weg, lange Listen nur Anfang/Ende + `_ausgelassen`/`_gesamt`,
+  reine Zahlenreihen (Equity) als `count/first/last/min/max`, lange Texte gekürzt. Passt es nicht in die Grenze je Quelle, wird stufenweise stärker verdichtet.
+- **Trade-Statistik aus allen Trades** (`LlmTradeStats`): steht vor dem verdichteten Lauf und wird nicht gekürzt. Inhalt: Anzahl, Gewinner/Verlierer,
+  Trefferquote, Netto/Brutto/Fees, Ø Gewinn/Verlust, Payoff, Profit-Faktor, Erwartungswert, Median, Standardabweichung, größter Gewinn/Verlust,
+  längste Gewinn-/Verlustserie, Max-Drawdown aus geschlossenen Trades, Netto/Drawdown, Haltedauer, Ø MAE/MFE, Anteil der 5 besten Trades am Netto,
+  Tage (Anzahl, Anteil positiver Tage, bester/schlechtester Tag) sowie Aufteilung nach Seite, Session, Exit-Grund, Monat, Wochentag und Einstiegsstunde (UTC),
+  dazu die 5 besten und 5 schlechtesten Trades. Die Einzeltrades selbst werden aus dem Lauf entfernt.
+  Backtesting-Berichte: Basis sind die Trades des Basislaufs (Entwicklungsbereich, ohne Holdout).
+- **Out-of-Sample-Statistik** (nur Backtesting-Berichte, `LlmOosStats`): je Walk-Forward-Variante OOS-Netto/Trades/Drawdown/offene Bewertung,
+  OOS minus Basisparameter auf denselben Sessions, Sessions (Anteil positiv, OOS besser/schlechter/gleich als Basis, beste/schlechteste),
+  Parameterstabilität (verschiedene Kandidaten, häufigster mit Anteil, Wechsel zwischen Folds) und eine Zeile je Fold (höchstens 30).
+  Die **Primärvariante** bekommt zusätzlich die volle Trade-Statistik aus allen OOS-Trades und einen Vergleich Entwicklung ↔ OOS
+  (Erwartungswert, Trefferquote, Profit-Faktor, Payoff, Ø Tag, Anteil positiver Tage; Ratio nur bei positiver Entwicklungsbasis).
+  Der reservierte Holdout ist nicht enthalten. Session- und MTF-Läufe haben kein OOS.
+- Passt ein Abschnitt nicht ins Budget, wird er als **gültiges JSON** stufenweise verdichtet, nie mitten im JSON abgeschnitten.
+- API: `GET /api/llm/context/runs?kind=&q=&limit=`; die Größe zeigt die Auswahl genau über `GET /api/llm/context/preview`.
+- Nichts wird neu gerechnet; es gilt der gespeicherte Stand des Laufs.

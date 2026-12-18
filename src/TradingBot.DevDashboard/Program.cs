@@ -183,6 +183,112 @@ builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Researc
     sp.GetService<TradingBot.DevDashboard.Services.Mtf.MtfRunService>(), sp.GetService<SessionRunService>(),
     Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "runs"),
     Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "robustness")) { Ofv = sp.GetService<TradingBot.DevDashboard.Services.Research.OrderflowVariantService>() });
+// LOKALE KI (Qwen 3.5 o. Ä. über Ollama/LM Studio/llama.cpp/vLLM, OpenAI-kompatibel): reiner Text-Assistent unter /api/llm.
+// Keine Tools/Function-Calls, keine Execution-/Order-/Broker-Referenz. Standardmäßig nur Loopback-Adressen (fail-closed).
+var localLlmOptions = builder.Configuration.GetSection(TradingBot.DevDashboard.Services.Llm.LocalLlmOptions.Section)
+    .Get<TradingBot.DevDashboard.Services.Llm.LocalLlmOptions>() ?? new TradingBot.DevDashboard.Services.Llm.LocalLlmOptions();
+builder.Services.AddSingleton(localLlmOptions);
+builder.Services.AddHttpClient<TradingBot.DevDashboard.Services.Llm.LocalLlmService>();
+// Research-Kontext für die KI (nur lesen): Ergebnisdokumente aus dem Repo, Research-Lab-Studien, gespeicherte Läufe. Keine Ticks/Rohdaten.
+builder.Services.AddSingleton(sp =>
+{
+    var root = repoRoot;
+    return new TradingBot.DevDashboard.Services.Llm.LlmContextService(new[]
+    {
+        new TradingBot.DevDashboard.Services.Llm.LlmContextSource("alpha-results", "PROJECT ALPHA – Studienergebnisse",
+            "docs/alpha/EVALUATION_RESULTS.md: Ergebnisse ALPHA-001 bis -008 (Reproduktion, Holm, PBO, Reality Check)",
+            TradingBot.DevDashboard.Services.Llm.LlmContextService.RepoFile(root, "docs/alpha/EVALUATION_RESULTS.md")),
+        new TradingBot.DevDashboard.Services.Llm.LlmContextSource("funded", "Funded-/Prop-Firm-Ergebnisse",
+            "docs/alpha/FUNDED_RESULTS.md: Lucid-Regeln und Funded-Simulation",
+            TradingBot.DevDashboard.Services.Llm.LlmContextService.RepoFile(root, "docs/alpha/FUNDED_RESULTS.md")),
+        new TradingBot.DevDashboard.Services.Llm.LlmContextSource("strategies", "Strategiekatalog",
+            "docs/alpha/STRATEGY_CATALOG.md: untersuchte Strategiefamilien und Status",
+            TradingBot.DevDashboard.Services.Llm.LlmContextService.RepoFile(root, "docs/alpha/STRATEGY_CATALOG.md")),
+        new TradingBot.DevDashboard.Services.Llm.LlmContextSource("gaps", "Forschungslücken",
+            "docs/alpha/RESEARCH_GAPS.md: offene Fragen und was noch fehlt",
+            TradingBot.DevDashboard.Services.Llm.LlmContextService.RepoFile(root, "docs/alpha/RESEARCH_GAPS.md")),
+        new TradingBot.DevDashboard.Services.Llm.LlmContextSource("alpha-studies", "Research Lab – Studienstatus (live)",
+            "Urteil, Zusammenfassung und Fortschritt je Studie aus dem lokalen Forschungsordner",
+            TradingBot.DevDashboard.Services.Llm.LlmContextService.JsonLines(
+                () => sp.GetRequiredService<TradingBot.DevDashboard.Services.Alpha.AlphaLabService>().Studies()
+                    .Where(x => x.HasReport || x.RegistryTrials > 0)
+                    .Select(x => new { x.Id, x.Title, x.Verdict, x.Summary, x.Done, x.Total, x.Candidates, x.Stopped }),
+                30, "Je Zeile eine Studie (JSON).")),
+        new TradingBot.DevDashboard.Services.Llm.LlmContextSource("handoff", "Aktueller Projektstand",
+            "oberster Abschnitt von docs/HANDOFF_CURRENT_STATE.md",
+            TradingBot.DevDashboard.Services.Llm.LlmContextService.RepoFileTopSection(root, "docs/HANDOFF_CURRENT_STATE.md", 2)),
+        new TradingBot.DevDashboard.Services.Llm.LlmContextSource("session-runs", "Letzte London+New-York-Läufe",
+            "die 15 neuesten gespeicherten Session-Läufe (Zeitraum, Trades, NetPnL)",
+            TradingBot.DevDashboard.Services.Llm.LlmContextService.JsonLines(
+                () => sp.GetService<SessionRunService>()?.List(), 15, "Je Zeile ein Lauf (JSON), NetPnL in USD nach Fees/Slippage.")),
+        new TradingBot.DevDashboard.Services.Llm.LlmContextSource("mtf-runs", "Letzte Multi-Timeframe-/Paper-Läufe",
+            "die 15 neuesten gespeicherten MTF-Läufe (Strategie, Trades, NetPnL)",
+            TradingBot.DevDashboard.Services.Llm.LlmContextService.JsonLines(
+                () => sp.GetService<TradingBot.DevDashboard.Services.Mtf.MtfRunService>()?.List(), 15, "Je Zeile ein Lauf (JSON), NetPnL in USD nach Fees/Slippage.")),
+    }, localLlmOptions.MaxContextCharsPerSource, localLlmOptions.MaxContextChars, new[]
+    {
+        // Einzelne gespeicherte Läufe (nur lesen). Kennzahlen stammen aus dem gespeicherten Lauf, nichts wird neu gerechnet.
+        new TradingBot.DevDashboard.Services.Llm.LlmRunProvider("backtest", "Backtesting-Bericht",
+            async ct => (await sp.GetRequiredService<TradingBot.DevDashboard.Services.Quant.Report.BacktestingService>().ListAsync(ct))
+                .Select(r => (r.RunId, $"{r.StrategyName} · {r.Symbol}", (string?)r.CreatedUtc.ToString("o"),
+                    (string?)string.Join(" · ", new[] { r.Status, $"{r.FromUtc?[..Math.Min(10, r.FromUtc.Length)]}–{r.ToUtc?[..Math.Min(10, r.ToUtc.Length)]}" }
+                        .Concat(r.Figures.Where(f => f.Value is not null).Take(3).Select(f => $"{f.Label} {f.Value:0.##}{(f.Unit is "" ? "" : " " + f.Unit)}"))))),
+            async (id, ct) =>
+            {
+                var res = await sp.GetRequiredService<ResearchOrchestrator>().GetAsync(id, ct);
+                if (res.Run is not { } run) return null;
+                // Trades des Basislaufs (Entwicklungsbereich) → Statistik aus allen Trades; im Bericht selbst ohne Einzeltrades.
+                var rep = run.Report;
+                var rows = rep?.Trades?.Trades ?? Array.Empty<TradingBot.DevDashboard.Services.Quant.Report.TradeRow>();
+                var trades = rep?.Trades is null ? null : rows.Select(TradingBot.DevDashboard.Services.Llm.LlmOosStats.ToTrade).ToList();
+                // Out-of-Sample (Walk-Forward im Entwicklungsbereich): Statistik je Variante, Primärvariante mit allen OOS-Trades + Vergleich zur Entwicklung.
+                var oos = TradingBot.DevDashboard.Services.Llm.LlmOosStats.Compute(rep?.Oos,
+                    trades is { Count: > 0 } ? TradingBot.DevDashboard.Services.Llm.LlmTradeStats.Compute(trades) : null);
+                if (rep is not null)
+                    rep = rep with
+                    {
+                        Trades = rep.Trades is null ? null : rep.Trades with { Trades = Array.Empty<TradingBot.DevDashboard.Services.Quant.Report.TradeRow>() },
+                        // Varianten/Folds stehen vollständig in der OOS-Statistik; im Bericht bleiben nur Regeln und Stress-Tabelle.
+                        Oos = rep.Oos is null || oos is null ? rep.Oos : rep.Oos with { Variants = Array.Empty<TradingBot.DevDashboard.Services.Quant.Report.OosVariant>() },
+                    };
+                // Ohne interne Steuerdaten (Kerzen-Anfrage, Job-Id); Bericht, Konfiguration, Teilergebnisse und Notizen bleiben.
+                return new TradingBot.DevDashboard.Services.Llm.LlmRunData(new { run.RunId, run.Status, run.StatusReason, run.CreatedUtc, run.CompletedUtc, run.IsDemo, run.Config, run.DataFrom, run.DataTo,
+                    run.DevelopmentToUtc, run.HoldoutFrom, run.HoldoutTo, run.TotalBars, run.DevelopmentBars, run.HoldoutBars, run.Steps, run.Notes,
+                    Report = rep, run.Analysis, run.WalkForward, run.Robustness, run.MonteCarlo, run.Overfitting, run.FamilyName },
+                    trades, "Basislauf (Entwicklungsbereich, ohne Holdout)",
+                    oos is null ? null : new[] { new TradingBot.DevDashboard.Services.Llm.LlmRunSection(
+                        "Out-of-Sample-Statistik (Walk-Forward, aus allen Testfenstern berechnet, ohne Holdout)", oos) });
+            }),
+        new TradingBot.DevDashboard.Services.Llm.LlmRunProvider("session", "London+New-York-Lauf",
+            ct => Task.FromResult((sp.GetService<SessionRunService>()?.List() ?? Array.Empty<SessionRunIndexEntry>())
+                .Select(r => (r.RunId, $"{r.StrategyName} · {r.Symbol}", (string?)r.CreatedUtc,
+                    (string?)$"{r.Status} · {r.From}–{r.To} · {r.Days} Tage · {r.Trades} Trades · Net {r.NetPnL:0.##} USD"))),
+            (id, ct) =>
+            {
+                if (sp.GetService<SessionRunService>()?.Get(id) is not { } r) return Task.FromResult<TradingBot.DevDashboard.Services.Llm.LlmRunData?>(null);
+                var trades = r.Trades.Select(t => new TradingBot.DevDashboard.Services.Llm.LlmTrade(t.Index,
+                    TradingBot.DevDashboard.Services.Llm.LlmTradeStats.ParseTime(t.EntryTimeUtc), TradingBot.DevDashboard.Services.Llm.LlmTradeStats.ParseTime(t.ExitTimeUtc),
+                    t.Side, t.NetPnL, t.GrossPnL, t.Fees, string.IsNullOrEmpty(t.SessionLabel) ? t.Session : t.SessionLabel, t.ExitReason)).ToList();
+                return Task.FromResult<TradingBot.DevDashboard.Services.Llm.LlmRunData?>(
+                    new(r with { Trades = Array.Empty<SessionTradeDto>() }, trades, "gesamter Lauf"));
+            }),
+        new TradingBot.DevDashboard.Services.Llm.LlmRunProvider("mtf", "MTF-/Paper-Lauf",
+            ct => Task.FromResult((sp.GetService<TradingBot.DevDashboard.Services.Mtf.MtfRunService>()?.List() ?? Array.Empty<object>())
+                .Select(o => System.Text.Json.JsonSerializer.SerializeToNode(o)!)
+                .Select(n => ((string)n["RunId"]!, $"{n["Strategy"]} · {n["RunKind"]}", (string?)n["CreatedUtc"]?.ToString(),
+                    (string?)$"{n["Status"]} · {n["Trades"]} Trades · Net {n["NetPnL"]} USD{(n["Dataset"] is { } d ? " · " + d : "")}"))),
+            (id, ct) =>
+            {
+                if (sp.GetService<TradingBot.DevDashboard.Services.Mtf.MtfRunService>()?.Get(id) is not { } r)
+                    return Task.FromResult<TradingBot.DevDashboard.Services.Llm.LlmRunData?>(null);
+                var trades = r.Trades.Select(t => new TradingBot.DevDashboard.Services.Llm.LlmTrade(t.Index,
+                    TradingBot.DevDashboard.Services.Llm.LlmTradeStats.ParseTime(t.EntryTimeUtc), TradingBot.DevDashboard.Services.Llm.LlmTradeStats.ParseTime(t.ExitTimeUtc),
+                    t.Side, t.NetPnL, t.GrossPnL, t.Fees, t.Session)).ToList();
+                return Task.FromResult<TradingBot.DevDashboard.Services.Llm.LlmRunData?>(
+                    new(r with { Trades = Array.Empty<TradingBot.DevDashboard.Services.Mtf.MtfTrade>() }, trades, "gesamter Lauf"));
+            }),
+    });
+});
 var app = builder.Build();
 
 app.UseCors(ReactCors);
@@ -197,7 +303,7 @@ app.MapGet("/", () => Results.Ok(new
     service = "FuturesOrderflowBot API",
     status = "ok",
     ui = "React-Dashboard: http://127.0.0.1:5899/research",
-    api = new[] { "/api/backtest", "/api/quant", "/api/rithmic", "/api/tickreplay" }
+    api = new[] { "/api/backtest", "/api/quant", "/api/rithmic", "/api/tickreplay", "/api/llm" }
 })).RequireCors(ReactCors);
 
 // Rithmic API endpoints (R|Protocol, NUR Marktdaten: Ticker + History Plant, kein Order-/PnL-Plant).
@@ -264,6 +370,78 @@ else
 }
 
 // OHLC-Backtest API (Simulation-only) für das React-Dashboard.
+// LOKALE KI (/api/llm): Status, Chat, Chat-Stream. Nur Text-Antworten; nichts davon erzeugt Signale oder Orders.
+var llm = app.MapGroup("/api/llm").RequireCors(ReactCors);
+if (localLlmOptions.Enabled)
+{
+    llm.MapGet("/status", async (TradingBot.DevDashboard.Services.Llm.LocalLlmService s, CancellationToken ct) =>
+        Results.Ok(await s.GetStatusAsync(ct)));
+    // Wählbare Research-Kontextquellen (Verfügbarkeit, Größe). Liest nur.
+    llm.MapGet("/context", (TradingBot.DevDashboard.Services.Llm.LlmContextService c) => Results.Ok(c.List()));
+    // Vorschau: genau der Text, den die KI als Kontext bekäme (?keys=a,b).
+    llm.MapGet("/context/preview", async (string? keys, TradingBot.DevDashboard.Services.Llm.LlmContextService c, CancellationToken ct) =>
+        // Lauf-IDs enthalten keine Kommas; Schlüssel "run:<art>:<id>".
+        Results.Ok(await c.BuildAsync((keys ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), ct)));
+    // Gespeicherte Läufe zur Einzelauswahl (neueste zuerst; kind = backtest|session|mtf, q = Suchtext).
+    llm.MapGet("/context/runs", async (string? kind, string? q, int? limit, TradingBot.DevDashboard.Services.Llm.LlmContextService c, CancellationToken ct) =>
+        Results.Ok(await c.ListRunsAsync(kind, q, limit ?? 50, ct)));
+    llm.MapPost("/chat", async (TradingBot.DevDashboard.Services.Llm.LlmChatRequest request, TradingBot.DevDashboard.Services.Llm.LocalLlmService s,
+        TradingBot.DevDashboard.Services.Llm.LlmContextService c, CancellationToken ct) =>
+    {
+        try
+        {
+            var result = await s.ChatAsync(request, ct, (await c.BuildAsync(request.Context, ct)).Text);
+            return result.Success ? Results.Ok(result) : Results.Json(result, statusCode: StatusCodes.Status502BadGateway);
+        }
+        catch (TradingBot.DevDashboard.Services.Llm.LlmRequestException ex) { return Results.BadRequest(new { success = false, error = ex.Message }); }
+    });
+    // Server-Sent Events: "data: {"content":"…"}" bzw. {"reasoning":"…"}, am Ende "data: [DONE]" oder {"error":"…"}.
+    llm.MapPost("/chat/stream", async (TradingBot.DevDashboard.Services.Llm.LlmChatRequest request, TradingBot.DevDashboard.Services.Llm.LocalLlmService s,
+        TradingBot.DevDashboard.Services.Llm.LlmContextService c, HttpContext http, CancellationToken ct) =>
+    {
+        var context = await c.BuildAsync(request.Context, ct);
+        try { s.BuildBody(request, stream: true, context.Text); }
+        catch (TradingBot.DevDashboard.Services.Llm.LlmRequestException ex)
+        {
+            http.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await http.Response.WriteAsJsonAsync(new { success = false, error = ex.Message }, ct);
+            return;
+        }
+        http.Response.ContentType = "text/event-stream";
+        http.Response.Headers.CacheControl = "no-cache";
+        var json = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)
+            { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+        try
+        {
+            // Erstes Ereignis: welcher Kontext tatsächlich angehängt wurde (für die Anzeige im Chat).
+            if (request.Context is { Count: > 0 })
+            {
+                await http.Response.WriteAsync("data: " + System.Text.Json.JsonSerializer.Serialize(new { context = new { context.Used, context.Missing, context.Truncated, context.Chars } }, json) + "\n\n", ct);
+                await http.Response.Body.FlushAsync(ct);
+            }
+            await foreach (var chunk in s.StreamAsync(request, ct, context.Text))
+            {
+                await http.Response.WriteAsync("data: " + System.Text.Json.JsonSerializer.Serialize(chunk, json) + "\n\n", ct);
+                await http.Response.Body.FlushAsync(ct);
+            }
+            await http.Response.WriteAsync("data: [DONE]\n\n", ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            await http.Response.WriteAsync("data: " + System.Text.Json.JsonSerializer.Serialize(new { error = $"Lokale KI nicht erreichbar ({s.Options.BaseUrl}): {ex.Message}" }, json) + "\n\n", ct);
+        }
+    });
+}
+else
+{
+    const string llmOff = "Lokale KI ist deaktiviert (LocalLlm:Enabled=false).";
+    llm.MapGet("/status", () => Results.Ok(new { enabled = false, message = llmOff }));
+    llm.MapPost("/chat", () => Results.Json(new { success = false, error = llmOff }, statusCode: StatusCodes.Status503ServiceUnavailable));
+    llm.MapPost("/chat/stream", () => Results.Json(new { success = false, error = llmOff }, statusCode: StatusCodes.Status503ServiceUnavailable));
+    llm.MapGet("/context", () => Results.Ok(Array.Empty<object>()));
+    llm.MapGet("/context/runs", () => Results.Ok(Array.Empty<object>()));
+}
+
 var bt = app.MapGroup("/api/backtest").RequireCors(ReactCors);
 
 bt.MapGet("/strategies", (BacktestApiService s) => Results.Ok(s.GetStrategies()));
