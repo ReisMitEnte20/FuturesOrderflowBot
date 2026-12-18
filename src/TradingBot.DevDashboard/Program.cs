@@ -311,7 +311,7 @@ if (localLlmOptions.Enabled)
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            await http.Response.WriteAsync("data: " + System.Text.Json.JsonSerializer.Serialize(new { error = ex.Message }, json) + "\n\n", ct);
+            await http.Response.WriteAsync("data: " + System.Text.Json.JsonSerializer.Serialize(new { error = $"Lokale KI nicht erreichbar ({s.Options.BaseUrl}): {ex.Message}" }, json) + "\n\n", ct);
         }
     });
 }

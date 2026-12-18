@@ -8,7 +8,8 @@
   `POST /api/llm/chat`, `POST /api/llm/chat/stream` (SSE). Qwen-Denktext getrennt (`reasoning`). Konfiguration `LocalLlm` in `appsettings.json`. Doku `docs/LOCAL_LLM.md`.
 - **Grenzen:** nur Text, keine Tools, keine Execution-Referenz; nur Loopback (außer `AllowRemoteHost=true`).
 - **Tests:** 19 neue Tests grün; Ende-zu-Ende gegen einen Fake-Server geprüft (nicht gegen ein echtes Qwen-Modell). Volle Suite unter Linux: 1221 grün, 20 rot (vorbestehend, Windows-Pfade).
-- **Offen:** UI im React-Dashboard (Chat-Panel); ggf. Research-Ergebnisse als Kontext übergeben.
+- **Chat im Dashboard:** Die bisherige Platzhalter-Spalte `ChatRail` ist jetzt der KI-Chat (Streaming, Denkweg, Abbrechen, Statusampel). Im Browser gegen einen Fake-Server geprüft (Antwort + Offline-Fall).
+- **Offen:** Test mit echtem Qwen-Modell; ggf. Research-Ergebnisse als Kontext übergeben. `tradingStore.sessionMessages` wird nicht mehr genutzt (stehen gelassen).
 
 ## PROJECT ALPHA – Forschungsplattform + Research Lab (2026-12-13, morgens)
 

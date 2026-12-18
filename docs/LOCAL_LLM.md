@@ -34,3 +34,9 @@ curl -s -XPOST http://localhost:5034/api/llm/chat -H "Content-Type: application/
 ```
 
 Code: `src/TradingBot.DevDashboard/Services/Llm/`, Tests: `tests/TradingBot.Tests/DevDashboard/LocalLlmServiceTests.cs`.
+
+## Chat im Dashboard
+
+Die linke Spalte im React-Dashboard („KI-Chat · lokal“, `dashboard/src/components/layout/ChatRail.tsx`) nutzt `/api/llm/chat/stream`:
+Statusampel (Server/Modell), gestreamte Antwort, aufklappbarer „Denkweg“, Abbrechen, Verlauf leeren, Schalter „Denkmodus“.
+Der Verlauf liegt nur im Speicher des Browsers (nicht gespeichert). Logik ohne React: `dashboard/src/lib/llmApi.ts`, Tests `dashboard/tests/llm.test.mjs`.
