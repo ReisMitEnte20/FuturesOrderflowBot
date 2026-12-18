@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace TradingBot.DevDashboard.Services.Llm;
 
@@ -9,6 +10,16 @@ public sealed record LlmContextSource(string Key, string Label, string Descripti
 
 /// <summary>Angebotene Quelle mit Verfügbarkeit und Größe (für die Auswahl im Dashboard).</summary>
 public sealed record LlmContextSourceInfo(string Key, string Label, string Description, bool Available, int Chars, int ApproxTokens, string? Note);
+
+/// <summary>Ein gespeicherter Lauf, der einzeln als Kontext gewählt werden kann. Key = "run:&lt;kind&gt;:&lt;id&gt;".</summary>
+public sealed record LlmRunInfo(string Key, string Kind, string KindLabel, string Id, string Title, string? CreatedUtc, string? Summary);
+
+/// <summary>Eine Art gespeicherter Läufe (Backtesting-Bericht, Session-Lauf, MTF-Lauf): Liste + Laden eines Laufs.</summary>
+public sealed record LlmRunProvider(
+    string Kind,
+    string Label,
+    Func<CancellationToken, Task<IEnumerable<(string Id, string Title, string? CreatedUtc, string? Summary)>>> List,
+    Func<string, CancellationToken, Task<object?>> Load);
 
 /// <summary>Zusammengesetzter Kontext: Text für den System-Prompt und was tatsächlich drin ist.</summary>
 public sealed record LlmContextBuild(string? Text, IReadOnlyList<string> Used, IReadOnlyList<string> Missing, IReadOnlyList<string> Truncated, int Chars);
@@ -28,15 +39,44 @@ public sealed class LlmContextService
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
     };
 
+    public const string RunPrefix = "run:";
+
     private readonly List<LlmContextSource> _sources;
+    private readonly List<LlmRunProvider> _runs;
     private readonly int _maxPerSource;
     private readonly int _maxTotal;
 
-    public LlmContextService(IEnumerable<LlmContextSource> sources, int maxCharsPerSource = 16_000, int maxCharsTotal = 40_000)
+    public LlmContextService(IEnumerable<LlmContextSource> sources, int maxCharsPerSource = 16_000, int maxCharsTotal = 40_000,
+        IEnumerable<LlmRunProvider>? runs = null)
     {
         _sources = sources.ToList();
+        _runs = runs?.ToList() ?? new List<LlmRunProvider>();
         _maxPerSource = Math.Max(500, maxCharsPerSource);
         _maxTotal = Math.Max(_maxPerSource, maxCharsTotal);
+    }
+
+    public static string RunKey(string kind, string id) => $"{RunPrefix}{kind}:{id}";
+
+    /// <summary>Gespeicherte Läufe aller Arten, neueste zuerst. Eine defekte Art wird übersprungen.</summary>
+    public async Task<IReadOnlyList<LlmRunInfo>> ListRunsAsync(string? kind, string? query, int limit, CancellationToken ct)
+    {
+        var all = new List<LlmRunInfo>();
+        foreach (var p in _runs.Where(p => string.IsNullOrEmpty(kind) || p.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase)))
+        {
+            try
+            {
+                foreach (var r in await p.List(ct))
+                    all.Add(new LlmRunInfo(RunKey(p.Kind, r.Id), p.Kind, p.Label, r.Id, r.Title, r.CreatedUtc, r.Summary));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { /* Art nicht lesbar: weglassen */ }
+        }
+        IEnumerable<LlmRunInfo> q = all;
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var terms = query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            q = q.Where(r => terms.All(t => $"{r.Id} {r.Title} {r.Summary} {r.KindLabel}".Contains(t, StringComparison.OrdinalIgnoreCase)));
+        }
+        return q.OrderByDescending(r => r.CreatedUtc ?? "", StringComparer.Ordinal).Take(Math.Clamp(limit, 1, 500)).ToList();
     }
 
     public IReadOnlyList<LlmContextSourceInfo> List() => _sources.Select(s =>
@@ -47,11 +87,15 @@ public sealed class LlmContextService
             err ?? (text is not null && text.Length > _maxPerSource ? "wird gekürzt" : null));
     }).ToList();
 
-    /// <summary>Baut den Kontext aus den gewählten Quellen (Reihenfolge wie angeboten, Doppelte/Unbekannte ignoriert).</summary>
-    public LlmContextBuild Build(IReadOnlyCollection<string>? keys)
+    /// <summary>
+    /// Baut den Kontext: feste Quellen (Reihenfolge wie angeboten), danach einzelne Läufe ("run:…", Reihenfolge der Auswahl).
+    /// Doppelte ignoriert, Unbekannte/nicht Ladbare unter Missing.
+    /// </summary>
+    public async Task<LlmContextBuild> BuildAsync(IReadOnlyCollection<string>? keys, CancellationToken ct = default)
     {
         if (keys is null || keys.Count == 0) return new LlmContextBuild(null, [], [], [], 0);
-        var wanted = new HashSet<string>(keys, StringComparer.OrdinalIgnoreCase);
+        var runKeys = keys.Where(k => k.StartsWith(RunPrefix, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.Ordinal).ToList();
+        var wanted = new HashSet<string>(keys.Where(k => !k.StartsWith(RunPrefix, StringComparison.OrdinalIgnoreCase)), StringComparer.OrdinalIgnoreCase);
         var used = new List<string>(); var missing = new List<string>(); var truncated = new List<string>();
         var sb = new StringBuilder();
         foreach (var s in _sources.Where(s => wanted.Contains(s.Key)))
@@ -66,11 +110,43 @@ public sealed class LlmContextService
             used.Add(s.Key);
         }
         foreach (var k in wanted.Where(k => !_sources.Any(s => s.Key.Equals(k, StringComparison.OrdinalIgnoreCase)))) missing.Add(k);
+        foreach (var key in runKeys)
+        {
+            var (label, json) = await LoadRunAsync(key, ct);
+            if (json is null) { missing.Add(key); continue; }
+            int room = _maxTotal - sb.Length;
+            if (room < 300) { truncated.Add(key); continue; }
+            var limit = Math.Min(_maxPerSource, room - 100);
+            var (text, cut) = JsonDigest.Fit(json, limit);
+            if (cut) truncated.Add(key);
+            sb.Append("### ").Append(label).Append('\n')
+              .Append("Gespeicherter Lauf als verdichtetes JSON (lange Listen gekürzt: Anfang/Ende + \"_ausgelassen\"; Zahlenreihen als count/first/last/min/max).\n")
+              .Append(text).Append("\n\n");
+            used.Add(key);
+        }
         if (sb.Length == 0) return new LlmContextBuild(null, used, missing, truncated, 0);
         var text2 =
             "Research-Kontext aus dem Projekt (nur gelesen, Stand der gespeicherten Dateien). Stütze Zahlen ausschließlich auf diesen Kontext, " +
             "nenne die Quelle (Abschnitt) und sag deutlich, wenn etwas darin nicht steht. Kein Ergebnis ist eine Handelsfreigabe.\n\n" + sb.ToString().TrimEnd();
         return new LlmContextBuild(text2, used, missing, truncated, text2.Length);
+    }
+
+    private async Task<(string Label, JsonNode? Json)> LoadRunAsync(string key, CancellationToken ct)
+    {
+        var rest = key[RunPrefix.Length..];
+        int colon = rest.IndexOf(':');
+        if (colon <= 0 || colon == rest.Length - 1) return (key, null);
+        var (kind, id) = (rest[..colon], rest[(colon + 1)..]);
+        var p = _runs.FirstOrDefault(x => x.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase));
+        if (p is null) return (key, null);
+        try
+        {
+            var obj = await p.Load(id, ct);
+            if (obj is null) return (key, null);
+            var node = obj as JsonNode ?? JsonSerializer.SerializeToNode(obj, Compact);
+            return ($"{p.Label} {id}", node);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return (key, null); }
     }
 
     private static (string? Text, string? Error) TryLoad(LlmContextSource s)
@@ -117,4 +193,71 @@ public sealed class LlmContextService
         foreach (var i in list) sb.AppendLine(JsonSerializer.Serialize(i, Compact));
         return sb.ToString();
     };
+}
+
+/// <summary>
+/// Verdichtet gespeicherte Lauf-JSONs für die KI: Nullen/Leeres weg, lange Listen auf Anfang/Ende + Anzahl, reine Zahlenreihen
+/// (Equity-Kurven) auf count/first/last/min/max, lange Texte gekürzt. Wird schrittweise strenger, bis es in die Grenze passt.
+/// </summary>
+public static class JsonDigest
+{
+    private static readonly JsonSerializerOptions Out = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    public static (string Text, bool Truncated) Fit(JsonNode node, int maxChars)
+    {
+        foreach (var (items, depth, str) in new[] { (10, 10, 400), (6, 8, 240), (4, 6, 160), (2, 5, 100), (1, 4, 60) })
+        {
+            var t = Digest(node, items, depth, str)?.ToJsonString(Out) ?? "null";
+            if (t.Length <= maxChars) return (t, items < 10);
+        }
+        var last = Digest(node, 1, 4, 60)?.ToJsonString(Out) ?? "null";
+        return (last[..Math.Max(0, maxChars - 12)] + " [… gekürzt]", true);
+    }
+
+    public static JsonNode? Digest(JsonNode? node, int maxItems, int maxDepth, int maxString, int depth = 0)
+    {
+        switch (node)
+        {
+            case null: return null;
+            case JsonValue v:
+                if (v.TryGetValue<string>(out var s))
+                    return s.Length > maxString ? JsonValue.Create(s[..maxString] + "…") : JsonValue.Create(s);
+                return v.DeepClone();
+            case JsonObject o:
+            {
+                if (depth >= maxDepth) return JsonValue.Create("{…}");
+                var res = new JsonObject();
+                foreach (var (k, child) in o)
+                {
+                    var d = Digest(child, maxItems, maxDepth, maxString, depth + 1);
+                    if (d is null || d is JsonArray { Count: 0 } || d is JsonObject { Count: 0 }) continue;
+                    if (d is JsonValue dv && dv.TryGetValue<string>(out var ds) && ds.Length == 0) continue;
+                    res[k] = d;
+                }
+                return res;
+            }
+            case JsonArray a:
+            {
+                if (a.Count == 0) return new JsonArray();
+                if (a.Count > 12 && a.All(x => x is JsonValue xv && xv.TryGetValue<double>(out _)))
+                {
+                    var nums = a.Select(x => x!.GetValue<double>()).ToList();
+                    return new JsonObject { ["count"] = nums.Count, ["first"] = nums[0], ["last"] = nums[^1], ["min"] = nums.Min(), ["max"] = nums.Max() };
+                }
+                if (depth >= maxDepth) return JsonValue.Create($"[{a.Count} Einträge]");
+                var res = new JsonArray();
+                if (a.Count <= maxItems)
+                {
+                    foreach (var x in a) res.Add(Digest(x, maxItems, maxDepth, maxString, depth + 1));
+                    return res;
+                }
+                int head = Math.Max(1, maxItems - Math.Max(1, maxItems / 3)), tail = maxItems - head;
+                for (int i = 0; i < head; i++) res.Add(Digest(a[i], maxItems, maxDepth, maxString, depth + 1));
+                res.Add(new JsonObject { ["_ausgelassen"] = a.Count - head - tail, ["_gesamt"] = a.Count });
+                for (int i = a.Count - tail; i < a.Count; i++) res.Add(Digest(a[i], maxItems, maxDepth, maxString, depth + 1));
+                return res;
+            }
+            default: return node.DeepClone();
+        }
+    }
 }

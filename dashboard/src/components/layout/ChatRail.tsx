@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUp, BookOpen, Brain, PanelLeftClose, PanelLeftOpen, RefreshCw, Square, Trash2 } from "lucide-react";
 import { useLlmChatStore } from "@/stores/llmChatStore";
+import { LlmContextPicker } from "./LlmContextPicker";
 import {
-  contextSummary, contextTokens, fetchContextSources, fetchLlmStatus, statusLine, streamChat, toApiMessages, validContext,
+  contextSummary, contextTokens, fetchContextPreview, fetchContextSources, fetchLlmStatus, isRunKey, statusLine, streamChat, toApiMessages, validContext,
   type ChatTurn, type ContextSource, type LlmStatus,
 } from "@/lib/llmApi";
 
@@ -11,8 +12,6 @@ const RAIL_BG = "bg-[rgba(6,20,40,0.78)] backdrop-blur";
 const TOGGLE =
   "w-7 h-7 grid place-items-center rounded-md text-[var(--fg-faint)] hover:text-[var(--key)] hover:bg-[rgba(14,33,57,0.9)] transition-colors";
 const DOT = { on: "dot-on", warn: "dot-warn", off: "dot-off" } as const;
-/** Ab dieser Kontextgröße Hinweis aufs Kontextfenster des lokalen Servers (Ollama-Standard ist oft 4–8k Token). */
-const CONTEXT_WARN_TOKENS = 6000;
 
 export function ChatRail({ collapsed = false, onToggle }: { collapsed?: boolean; onToggle?: () => void }) {
   const turns = useLlmChatStore((s) => s.turns);
@@ -165,7 +164,8 @@ function EmptyHint({ tone, status }: { tone: "on" | "warn" | "off"; status: LlmS
 
 function Bubble({ turn, sources }: { turn: ChatTurn; sources: ContextSource[] }) {
   const isUser = turn.role === "user";
-  const ctx = isUser ? null : contextSummary(turn.contextInfo, sources);
+  const runTitles = useLlmChatStore((s) => s.runTitles);
+  const ctx = isUser ? null : contextSummary(turn.contextInfo, sources, runTitles);
   return (
     <div
       className={
@@ -200,10 +200,8 @@ function AskBar({ onOpenContext, sources, selected, busy, think, onThink, onSend
 }) {
   const [query, setQuery] = useState("");
   const [ctxOpen, setCtxOpen] = useState(false);
-  const setContext = useLlmChatStore((s) => s.setContext);
   const active = validContext(sources, selected);
-  const tokens = contextTokens(sources, selected);
-  const toggle = (k: string) => setContext(selected.includes(k) ? selected.filter((x) => x !== k) : [...selected, k]);
+  const { tokens, exact } = useContextSize(sources, active);
 
   const submit = () => {
     const q = query.trim();
@@ -214,29 +212,7 @@ function AskBar({ onOpenContext, sources, selected, busy, think, onThink, onSend
 
   return (
     <div className="border-t border-[var(--line)] p-3">
-      {ctxOpen && (
-        <div className="mb-2 max-h-72 overflow-y-auto rounded-xl border border-[var(--line-2)] bg-[rgba(2,13,30,0.92)] p-2">
-          <div className="eyebrow px-1 pb-1.5">Research-Kontext für die KI</div>
-          {sources.length === 0 && <div className="px-1 text-[11px] text-[var(--fg-faint)]">Keine Quellen (Backend nicht erreichbar?).</div>}
-          {sources.map((s) => (
-            <label key={s.key} title={s.note ?? s.description}
-              className={`flex items-start gap-2 rounded-lg px-1.5 py-1 ${s.available ? "cursor-pointer hover:bg-[rgba(14,33,57,0.8)]" : "opacity-45 cursor-not-allowed"}`}>
-              <input type="checkbox" className="mt-0.5 accent-[var(--key)]" disabled={!s.available || busy}
-                checked={s.available && selected.includes(s.key)} onChange={() => toggle(s.key)} />
-              <span className="min-w-0 flex-1">
-                <span className="block text-[12px] text-[var(--fg)] leading-tight">{s.label}</span>
-                <span className="block text-[10px] text-[var(--fg-faint)] leading-snug">
-                  {s.available ? `~${s.approxTokens.toLocaleString("de-DE")} Token` : "nicht verfügbar"}{s.note ? ` · ${s.note}` : ""} · {s.description}
-                </span>
-              </span>
-            </label>
-          ))}
-          <div className={`px-1 pt-1.5 text-[10px] font-mono ${tokens > CONTEXT_WARN_TOKENS ? "text-[var(--gold)]" : "text-[var(--fg-faint)]"}`}>
-            zusammen ~{tokens.toLocaleString("de-DE")} Token
-            {tokens > CONTEXT_WARN_TOKENS && " – Kontextfenster des KI-Servers prüfen (Ollama: OLLAMA_CONTEXT_LENGTH), sonst wird still abgeschnitten."}
-          </div>
-        </div>
-      )}
+      {ctxOpen && <LlmContextPicker sources={sources} selected={selected} busy={busy} tokens={tokens} exact={exact} />}
       <form
         onSubmit={(e) => { e.preventDefault(); submit(); }}
         className="flex items-end gap-2 rounded-xl border border-[var(--line-2)] bg-[rgba(2,13,30,0.8)] pl-3 pr-1.5 py-1.5 transition-colors focus-within:border-[rgba(60,240,160,0.6)] focus-within:shadow-[0_0_18px_-8px_rgba(60,240,160,0.8)]"
@@ -278,4 +254,28 @@ function AskBar({ onOpenContext, sources, selected, busy, think, onThink, onSend
       </div>
     </div>
   );
+}
+
+/**
+ * Größe des gewählten Kontexts: nur feste Quellen → lokale Schätzung; mit Läufen → genaue Zeichenzahl per Backend-Vorschau
+ * (verzögert, damit schnelles Anklicken nicht jedes Mal lädt).
+ */
+function useContextSize(sources: ContextSource[], active: string[]): { tokens: number; exact: boolean } {
+  const estimate = contextTokens(sources, active);
+  const hasRuns = active.some(isRunKey);
+  const key = active.join(",");
+  const [preview, setPreview] = useState<{ key: string; tokens: number } | null>(null);
+  useEffect(() => {
+    if (!hasRuns) return;
+    const ctrl = new AbortController();
+    const t = window.setTimeout(() => {
+      fetchContextPreview(active, ctrl.signal)
+        .then((p) => setPreview({ key, tokens: Math.ceil(p.chars / 3.5) }))
+        .catch(() => { /* Schätzung bleibt */ });
+    }, 350);
+    return () => { ctrl.abort(); window.clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, hasRuns]);
+  if (hasRuns && preview?.key === key) return { tokens: preview.tokens, exact: true };
+  return { tokens: estimate, exact: !hasRuns };
 }

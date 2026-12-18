@@ -60,3 +60,20 @@ Im Chat unten rechts „Kontext“ öffnen und Quellen anhaken (Standard: ALPHA-
 - API: `GET /api/llm/context` (Quellen, Verfügbarkeit, ~Token), `GET /api/llm/context/preview?keys=a,b` (genauer Text), `context: ["alpha-results", …]` im Chat-Request.
 - Grenzen: `LocalLlm:MaxContextCharsPerSource` (16.000) und `MaxContextChars` (40.000); was darüber liegt, wird gekürzt und so markiert.
 - **Kontextfenster:** Ollama nutzt standardmäßig ein kleines Fenster und schneidet still ab. Für mehrere Quellen z. B. `OLLAMA_CONTEXT_LENGTH=16384` setzen. Ab ~6.000 Token warnt die Auswahl.
+
+## Einzelne Läufe als Kontext
+
+Im Kontextfenster unter „Einzelne Läufe“ lassen sich gespeicherte Läufe einzeln anhaken (Filter nach Art, Suche nach Strategie/ID/Symbol).
+Schlüssel `run:<art>:<id>`, Arten:
+
+| Art | Quelle | Geladen wird |
+|---|---|---|
+| `backtest` | Backtesting-Berichte (Ein-Knopf, `/api/backtesting/reports`) | Konfiguration, Bericht, Teilergebnisse (Walk-Forward, Robustheit, Monte Carlo, Overfitting), Notizen |
+| `session` | London+New-York-Läufe (`artifacts/sessions-runs`) | gespeicherter Lauf |
+| `mtf` | MTF-/Paper-Läufe (`artifacts/mtf-runs`) | gespeicherter Lauf |
+
+- Der Lauf wird als **verdichtetes JSON** angehängt (`JsonDigest`): Leeres weg, lange Listen nur Anfang/Ende + `_ausgelassen`/`_gesamt`,
+  reine Zahlenreihen (Equity) als `count/first/last/min/max`, lange Texte gekürzt. Passt es nicht in die Grenze je Quelle, wird stufenweise stärker verdichtet.
+  **Folge:** Die KI sieht nicht jeden einzelnen Trade, sondern Kennzahlen + Stichprobe am Anfang/Ende.
+- API: `GET /api/llm/context/runs?kind=&q=&limit=`; die Größe zeigt die Auswahl genau über `GET /api/llm/context/preview`.
+- Nichts wird neu gerechnet; es gilt der gespeicherte Stand des Laufs.

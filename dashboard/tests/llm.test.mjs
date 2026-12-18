@@ -60,3 +60,27 @@ test("contextSummary nennt Labels, Kürzung und Fehlendes", () => {
     "Kontext: ALPHA, Funded (~3k Token) · gekürzt: Funded · nicht verfügbar: Studien",
   );
 });
+
+import { contextLabel, isRunKey, shortDate } from "../src/lib/llmApi.ts";
+
+test("Läufe bleiben in der Auswahl (Backend prüft), doppelte fallen weg", () => {
+  assert.deepEqual(validContext(SRC, ["run:backtest:r1", "funded", "run:backtest:r1", "alpha-studies"]), ["run:backtest:r1", "funded"]);
+  assert.equal(isRunKey("run:mtf:x"), true);
+  assert.equal(isRunKey("funded"), false);
+});
+
+test("contextLabel: Quelle, gemerkter Lauf-Titel, unbekannter Lauf", () => {
+  assert.equal(contextLabel("funded", SRC), "Funded");
+  assert.equal(contextLabel("run:backtest:r1", SRC, { "run:backtest:r1": "Backtesting-Bericht: B/R0" }), "Backtesting-Bericht: B/R0");
+  assert.equal(contextLabel("run:session:lnny-20261201-1", SRC), "Lauf session lnny-20261201-1");
+  assert.equal(
+    contextSummary({ used: ["run:backtest:r1"], missing: [], truncated: [], chars: 3500 }, SRC, { "run:backtest:r1": "BT r1" }),
+    "Kontext: BT r1 (~1k Token)",
+  );
+});
+
+test("shortDate formatiert und verträgt Leeres/Ungültiges", () => {
+  assert.equal(shortDate(null), "");
+  assert.match(shortDate("2026-12-05T10:07:00Z"), /^\d\d\.12\. \d\d:07$/);
+  assert.equal(shortDate("kein-datum-aber-lang"), "kein-datum-aber-");
+});

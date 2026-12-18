@@ -26,9 +26,9 @@ public class LlmContextServiceTests
     }
 
     [Fact]
-    public void Build_uses_selected_sources_in_offered_order_and_reports_missing()
+    public async Task Build_uses_selected_sources_in_offered_order_and_reports_missing()
     {
-        var b = Svc().Build(new[] { "b", "A", "leer", "kaputt", "gibtsnicht" });
+        var b = await Svc().BuildAsync(new[] { "b", "A", "leer", "kaputt", "gibtsnicht" });
         b.Used.Should().Equal("a", "b");
         b.Missing.Should().BeEquivalentTo(new[] { "leer", "kaputt", "gibtsnicht" });
         b.Text.Should().Contain("### Quelle A\nInhalt A: PF 1,86");
@@ -37,20 +37,20 @@ public class LlmContextServiceTests
     }
 
     [Fact]
-    public void Build_without_keys_gives_no_context()
+    public async Task Build_without_keys_gives_no_context()
     {
-        Svc().Build(null).Text.Should().BeNull();
-        Svc().Build(Array.Empty<string>()).Text.Should().BeNull();
+        (await Svc().BuildAsync(null)).Text.Should().BeNull();
+        (await Svc().BuildAsync(Array.Empty<string>())).Text.Should().BeNull();
     }
 
     [Fact]
-    public void Build_truncates_per_source_and_total()
+    public async Task Build_truncates_per_source_and_total()
     {
-        var perSource = Svc(perSource: 1_000).Build(new[] { "b" });
+        var perSource = await Svc(perSource: 1_000).BuildAsync(new[] { "b" });
         perSource.Truncated.Should().Equal("b");
         perSource.Text.Should().Contain("[… gekürzt]");
 
-        var total = Svc(perSource: 1_000, total: 1_000).Build(new[] { "a", "b" });
+        var total = await Svc(perSource: 1_000, total: 1_000).BuildAsync(new[] { "a", "b" });
         total.Used.Should().Contain("a");
         total.Truncated.Should().Contain("b");
         total.Chars.Should().BeLessThan(1_500);

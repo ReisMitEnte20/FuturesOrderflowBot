@@ -40,6 +40,27 @@ export interface ContextSource {
   note?: string | null;
 }
 
+/** Gespeicherter Lauf zur Einzelauswahl (GET /api/llm/context/runs). key = "run:<kind>:<id>". */
+export interface RunInfo {
+  key: string;
+  kind: string;
+  kindLabel: string;
+  id: string;
+  title: string;
+  createdUtc?: string | null;
+  summary?: string | null;
+}
+
+export const RUN_PREFIX = "run:";
+export const isRunKey = (k: string): boolean => k.startsWith(RUN_PREFIX);
+
+export const RUN_KINDS: { key: string; label: string }[] = [
+  { key: "", label: "Alle" },
+  { key: "backtest", label: "Backtesting" },
+  { key: "session", label: "London+NY" },
+  { key: "mtf", label: "MTF/Paper" },
+];
+
 export interface ContextInfo {
   used: string[];
   missing: string[];
@@ -109,16 +130,26 @@ export function contextTokens(sources: ContextSource[], selected: string[]): num
   return sources.filter((s) => s.available && set.has(s.key)).reduce((n, s) => n + s.approxTokens, 0);
 }
 
-/** Auswahl bereinigen: nur bekannte, verfügbare Quellen (z. B. nach Neuladen der Liste). */
+/** Auswahl bereinigen: nur bekannte, verfügbare Quellen; Läufe ("run:…") prüft das Backend beim Senden. */
 export function validContext(sources: ContextSource[], selected: string[]): string[] {
   const ok = new Set(sources.filter((s) => s.available).map((s) => s.key));
-  return selected.filter((k) => ok.has(k));
+  return [...new Set(selected.filter((k) => ok.has(k) || isRunKey(k)))];
+}
+
+/** Anzeigename eines Kontextschlüssels: Quelle → Label, Lauf → gemerkter Titel oder Art + ID. */
+export function contextLabel(key: string, sources: ContextSource[], runTitles: Record<string, string> = {}): string {
+  if (isRunKey(key)) {
+    if (runTitles[key]) return runTitles[key];
+    const [, kind, ...id] = key.split(":");
+    return `Lauf ${kind} ${id.join(":")}`;
+  }
+  return sources.find((s) => s.key === key)?.label ?? key;
 }
 
 /** Kurzer Text, was als Kontext angehängt wurde (Labels statt Schlüssel). */
-export function contextSummary(info: ContextInfo | undefined, sources: ContextSource[]): string | null {
+export function contextSummary(info: ContextInfo | undefined, sources: ContextSource[], runTitles: Record<string, string> = {}): string | null {
   if (!info) return null;
-  const label = (k: string) => sources.find((s) => s.key === k)?.label ?? k;
+  const label = (k: string) => contextLabel(k, sources, runTitles);
   const parts: string[] = [];
   if (info.used.length) parts.push(`Kontext: ${info.used.map(label).join(", ")} (~${Math.round(info.chars / 3.5 / 100) / 10}k Token)`);
   if (info.truncated.length) parts.push(`gekürzt: ${info.truncated.map(label).join(", ")}`);
@@ -130,6 +161,32 @@ export async function fetchContextSources(signal?: AbortSignal): Promise<Context
   const r = await fetch(`${LLM_API}/context`, { signal });
   if (!r.ok) throw new Error(`Status ${r.status}`);
   return (await r.json()) as ContextSource[];
+}
+
+export async function fetchRuns(kind: string, q: string, limit = 40, signal?: AbortSignal): Promise<RunInfo[]> {
+  const p = new URLSearchParams({ limit: String(limit) });
+  if (kind) p.set("kind", kind);
+  if (q.trim()) p.set("q", q.trim());
+  const r = await fetch(`${LLM_API}/context/runs?${p}`, { signal });
+  if (!r.ok) throw new Error(`Status ${r.status}`);
+  return (await r.json()) as RunInfo[];
+}
+
+/** Genaue Größe des Kontexts, wie ihn das Backend bauen würde (ohne Text). */
+export async function fetchContextPreview(keys: string[], signal?: AbortSignal): Promise<ContextInfo> {
+  const r = await fetch(`${LLM_API}/context/preview?keys=${encodeURIComponent(keys.join(","))}`, { signal });
+  if (!r.ok) throw new Error(`Status ${r.status}`);
+  const o = await r.json();
+  return { used: arr(o.used), missing: arr(o.missing), truncated: arr(o.truncated), chars: Number(o.chars) || 0 };
+}
+
+/** Kurzes Datum für die Laufliste (UTC-ISO → TT.MM. HH:MM, lokale Zeit). */
+export function shortDate(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 16);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}. ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 /** Verlauf → Nachrichten für die KI: ohne Fehler-/leere/laufende Antworten, nur die letzten `max` Einträge. */
