@@ -9,7 +9,8 @@
 - **Grenzen:** nur Text, keine Tools, keine Execution-Referenz; nur Loopback (außer `AllowRemoteHost=true`).
 - **Tests:** 19 neue Tests grün; Ende-zu-Ende gegen einen Fake-Server geprüft (nicht gegen ein echtes Qwen-Modell). Volle Suite unter Linux: 1221 grün, 20 rot (vorbestehend, Windows-Pfade).
 - **Chat im Dashboard:** Die bisherige Platzhalter-Spalte `ChatRail` ist jetzt der KI-Chat (Streaming, Denkweg, Abbrechen, Statusampel). Im Browser gegen einen Fake-Server geprüft (Antwort + Offline-Fall).
-- **Offen:** Test mit echtem Qwen-Modell; ggf. Research-Ergebnisse als Kontext übergeben. `tradingStore.sessionMessages` wird nicht mehr genutzt (stehen gelassen).
+- **Research-Kontext:** `LlmContextService` hängt gewählte Ergebnisse (ALPHA-Ergebnisse, Funded, Strategiekatalog, Lücken, Studienstatus live, Handoff, letzte Session-/MTF-Läufe) an den System-Prompt; Auswahl im Chat („Kontext“). Im Browser mit Repo-Dokumenten geprüft; Studienstatus live und gespeicherte Läufe hier nicht vorhanden, also nicht mit echten Daten geprüft.
+- **Offen:** Test mit echtem Qwen-Modell (Kontextfenster des Servers groß genug einstellen). `tradingStore.sessionMessages` wird nicht mehr genutzt (stehen gelassen).
 
 ## PROJECT ALPHA – Forschungsplattform + Research Lab (2026-12-13, morgens)
 

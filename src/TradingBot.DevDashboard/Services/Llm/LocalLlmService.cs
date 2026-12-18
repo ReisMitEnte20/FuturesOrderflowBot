@@ -16,7 +16,9 @@ public sealed record LlmChatRequest(
     double? Temperature = null,
     int? MaxTokens = null,
     bool? Think = null,
-    bool UseDefaultSystemPrompt = true);
+    bool UseDefaultSystemPrompt = true,
+    /// <summary>Schlüssel der Research-Kontextquellen (GET /api/llm/context), die das Backend als System-Kontext anhängt.</summary>
+    IReadOnlyList<string>? Context = null);
 
 public sealed record LlmChatResult(
     bool Success,
@@ -109,9 +111,9 @@ public sealed class LocalLlmService
         return new LlmStatus(_options.Enabled, _options.BaseUrl, _options.Model, reachable, available, models, error);
     }
 
-    public async Task<LlmChatResult> ChatAsync(LlmChatRequest request, CancellationToken ct)
+    public async Task<LlmChatResult> ChatAsync(LlmChatRequest request, CancellationToken ct, string? contextText = null)
     {
-        var body = BuildBody(request, stream: false);
+        var body = BuildBody(request, stream: false, contextText);
         var sw = System.Diagnostics.Stopwatch.StartNew();
         try
         {
@@ -143,9 +145,9 @@ public sealed class LocalLlmService
     }
 
     /// <summary>Streamt die Antwort (Server-Sent Events des Servers) als Text-/Denk-Stücke.</summary>
-    public async IAsyncEnumerable<LlmStreamChunk> StreamAsync(LlmChatRequest request, [EnumeratorCancellation] CancellationToken ct)
+    public async IAsyncEnumerable<LlmStreamChunk> StreamAsync(LlmChatRequest request, [EnumeratorCancellation] CancellationToken ct, string? contextText = null)
     {
-        var body = BuildBody(request, stream: true);
+        var body = BuildBody(request, stream: true, contextText);
         using var req = NewRequest(HttpMethod.Post, "chat/completions");
         req.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
         using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
@@ -176,7 +178,7 @@ public sealed class LocalLlmService
         }
     }
 
-    public JsonObject BuildBody(LlmChatRequest request, bool stream)
+    public JsonObject BuildBody(LlmChatRequest request, bool stream, string? contextText = null)
     {
         var urlError = ValidateBaseUrl(_options.BaseUrl, _options.AllowRemoteHost);
         if (urlError is not null) throw new LlmRequestException(urlError);
@@ -185,8 +187,12 @@ public sealed class LocalLlmService
         long chars = 0;
         var messages = new JsonArray();
         bool hasSystem = request.Messages.Any(m => m.Role == "system");
-        if (request.UseDefaultSystemPrompt && !hasSystem && !string.IsNullOrWhiteSpace(_options.SystemPrompt))
-            messages.Add(new JsonObject { ["role"] = "system", ["content"] = _options.SystemPrompt });
+        // Standard-Systemprompt und Research-Kontext (vom Backend gebaut) als EINE System-Nachricht vorne.
+        var system = new List<string>();
+        if (request.UseDefaultSystemPrompt && !hasSystem && !string.IsNullOrWhiteSpace(_options.SystemPrompt)) system.Add(_options.SystemPrompt.Trim());
+        if (!string.IsNullOrWhiteSpace(contextText)) system.Add(contextText.Trim());
+        if (system.Count > 0)
+            messages.Add(new JsonObject { ["role"] = "system", ["content"] = string.Join("\n\n", system) });
         foreach (var m in request.Messages)
         {
             if (m is null || !AllowedRoles.Contains(m.Role ?? ""))

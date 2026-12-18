@@ -7,6 +7,9 @@ interface LlmChatState {
   add: (t: Omit<ChatTurn, "id" | "timestamp">) => string;
   update: (id: string, f: (t: ChatTurn) => Partial<ChatTurn>) => void;
   clear: () => void;
+  /** Gewählte Research-Kontextquellen (gilt für die nächsten Fragen). */
+  context: string[];
+  setContext: (keys: string[]) => void;
 }
 
 export const useLlmChatStore = create<LlmChatState>((set) => ({
@@ -18,4 +21,6 @@ export const useLlmChatStore = create<LlmChatState>((set) => ({
   },
   update: (id, f) => set((s) => ({ turns: s.turns.map((t) => (t.id === id ? { ...t, ...f(t) } : t)) })),
   clear: () => set({ turns: [] }),
+  context: ["alpha-results"],
+  setContext: (keys) => set({ context: keys }),
 }));

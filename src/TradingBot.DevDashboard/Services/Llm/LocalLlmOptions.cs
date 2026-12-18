@@ -39,4 +39,9 @@ public sealed class LocalLlmOptions
     /// <summary>Grenzen gegen Fehlbedienung.</summary>
     public int MaxMessages { get; set; } = 100;
     public int MaxInputChars { get; set; } = 200_000;
+
+    /// <summary>Research-Kontext: Obergrenze je Quelle und insgesamt (Zeichen). Achtung: das Kontextfenster des lokalen Servers
+    /// muss groß genug sein (Ollama: OLLAMA_CONTEXT_LENGTH bzw. num_ctx), sonst schneidet der Server still ab.</summary>
+    public int MaxContextCharsPerSource { get; set; } = 16_000;
+    public int MaxContextChars { get; set; } = 40_000;
 }

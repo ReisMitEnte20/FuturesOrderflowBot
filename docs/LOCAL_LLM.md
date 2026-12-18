@@ -40,3 +40,23 @@ Code: `src/TradingBot.DevDashboard/Services/Llm/`, Tests: `tests/TradingBot.Test
 Die linke Spalte im React-Dashboard („KI-Chat · lokal“, `dashboard/src/components/layout/ChatRail.tsx`) nutzt `/api/llm/chat/stream`:
 Statusampel (Server/Modell), gestreamte Antwort, aufklappbarer „Denkweg“, Abbrechen, Verlauf leeren, Schalter „Denkmodus“.
 Der Verlauf liegt nur im Speicher des Browsers (nicht gespeichert). Logik ohne React: `dashboard/src/lib/llmApi.ts`, Tests `dashboard/tests/llm.test.mjs`.
+
+## Research-Ergebnisse als Kontext
+
+Das Backend hängt gewählte Research-Ergebnisse an den System-Prompt (`Services/Llm/LlmContextService.cs`, nur lesend, keine Ticks/Rohdaten).
+Im Chat unten rechts „Kontext“ öffnen und Quellen anhaken (Standard: ALPHA-Studienergebnisse). Unter jeder Antwort steht, was tatsächlich mitging.
+
+| Schlüssel | Quelle |
+|---|---|
+| `alpha-results` | `docs/alpha/EVALUATION_RESULTS.md` |
+| `funded` | `docs/alpha/FUNDED_RESULTS.md` |
+| `strategies` | `docs/alpha/STRATEGY_CATALOG.md` |
+| `gaps` | `docs/alpha/RESEARCH_GAPS.md` |
+| `alpha-studies` | Research Lab, Studienstatus live (lokaler Forschungsordner) |
+| `handoff` | oberste zwei Abschnitte von `docs/HANDOFF_CURRENT_STATE.md` |
+| `session-runs` | 15 neueste London+New-York-Läufe (`artifacts/sessions-runs`) |
+| `mtf-runs` | 15 neueste MTF-/Paper-Läufe (`artifacts/mtf-runs`) |
+
+- API: `GET /api/llm/context` (Quellen, Verfügbarkeit, ~Token), `GET /api/llm/context/preview?keys=a,b` (genauer Text), `context: ["alpha-results", …]` im Chat-Request.
+- Grenzen: `LocalLlm:MaxContextCharsPerSource` (16.000) und `MaxContextChars` (40.000); was darüber liegt, wird gekürzt und so markiert.
+- **Kontextfenster:** Ollama nutzt standardmäßig ein kleines Fenster und schneidet still ab. Für mehrere Quellen z. B. `OLLAMA_CONTEXT_LENGTH=16384` setzen. Ab ~6.000 Token warnt die Auswahl.

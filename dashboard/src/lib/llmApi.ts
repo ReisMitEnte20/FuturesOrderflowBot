@@ -23,13 +23,35 @@ export interface ChatTurn {
   /** Fehlertext statt Antwort (geht nicht als Verlauf an die KI). */
   error?: string;
   pending?: boolean;
+  /** Nutzerfrage: gewählte Kontextquellen; Antwort: was das Backend tatsächlich angehängt hat. */
+  context?: string[];
+  contextInfo?: ContextInfo;
   timestamp: string;
+}
+
+/** Research-Kontextquelle (GET /api/llm/context). */
+export interface ContextSource {
+  key: string;
+  label: string;
+  description: string;
+  available: boolean;
+  chars: number;
+  approxTokens: number;
+  note?: string | null;
+}
+
+export interface ContextInfo {
+  used: string[];
+  missing: string[];
+  truncated: string[];
+  chars: number;
 }
 
 export interface StreamEvent {
   content?: string;
   reasoning?: string;
   error?: string;
+  context?: ContextInfo;
   done?: boolean;
 }
 
@@ -66,13 +88,48 @@ export function parseSse(buffer: string): { events: StreamEvent[]; rest: string 
         if (typeof o.content === "string") ev.content = o.content;
         if (typeof o.reasoning === "string") ev.reasoning = o.reasoning;
         if (typeof o.error === "string") ev.error = o.error;
-        if (ev.content !== undefined || ev.reasoning !== undefined || ev.error !== undefined) events.push(ev);
+        if (o.context && typeof o.context === "object") {
+          const c = o.context;
+          ev.context = { used: arr(c.used), missing: arr(c.missing), truncated: arr(c.truncated), chars: Number(c.chars) || 0 };
+        }
+        if (ev.content !== undefined || ev.reasoning !== undefined || ev.error !== undefined || ev.context) events.push(ev);
       } catch {
         /* unvollständig/ungültig: ignorieren */
       }
     }
   }
   return { events, rest };
+}
+
+const arr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+
+/** Summe der geschätzten Token der gewählten, verfügbaren Quellen. */
+export function contextTokens(sources: ContextSource[], selected: string[]): number {
+  const set = new Set(selected);
+  return sources.filter((s) => s.available && set.has(s.key)).reduce((n, s) => n + s.approxTokens, 0);
+}
+
+/** Auswahl bereinigen: nur bekannte, verfügbare Quellen (z. B. nach Neuladen der Liste). */
+export function validContext(sources: ContextSource[], selected: string[]): string[] {
+  const ok = new Set(sources.filter((s) => s.available).map((s) => s.key));
+  return selected.filter((k) => ok.has(k));
+}
+
+/** Kurzer Text, was als Kontext angehängt wurde (Labels statt Schlüssel). */
+export function contextSummary(info: ContextInfo | undefined, sources: ContextSource[]): string | null {
+  if (!info) return null;
+  const label = (k: string) => sources.find((s) => s.key === k)?.label ?? k;
+  const parts: string[] = [];
+  if (info.used.length) parts.push(`Kontext: ${info.used.map(label).join(", ")} (~${Math.round(info.chars / 3.5 / 100) / 10}k Token)`);
+  if (info.truncated.length) parts.push(`gekürzt: ${info.truncated.map(label).join(", ")}`);
+  if (info.missing.length) parts.push(`nicht verfügbar: ${info.missing.map(label).join(", ")}`);
+  return parts.length ? parts.join(" · ") : null;
+}
+
+export async function fetchContextSources(signal?: AbortSignal): Promise<ContextSource[]> {
+  const r = await fetch(`${LLM_API}/context`, { signal });
+  if (!r.ok) throw new Error(`Status ${r.status}`);
+  return (await r.json()) as ContextSource[];
 }
 
 /** Verlauf → Nachrichten für die KI: ohne Fehler-/leere/laufende Antworten, nur die letzten `max` Einträge. */
@@ -93,12 +150,12 @@ export async function fetchLlmStatus(signal?: AbortSignal): Promise<LlmStatus> {
 export async function streamChat(
   messages: { role: string; content: string }[],
   onEvent: (e: StreamEvent) => void,
-  opts: { signal?: AbortSignal; think?: boolean } = {},
+  opts: { signal?: AbortSignal; think?: boolean; context?: string[] } = {},
 ): Promise<void> {
   const r = await fetch(`${LLM_API}/chat/stream`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messages, think: opts.think }),
+    body: JSON.stringify({ messages, think: opts.think, context: opts.context?.length ? opts.context : undefined }),
     signal: opts.signal,
   });
   if (!r.ok || !r.body) {
