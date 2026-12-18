@@ -237,22 +237,52 @@ builder.Services.AddSingleton(sp =>
             {
                 var res = await sp.GetRequiredService<ResearchOrchestrator>().GetAsync(id, ct);
                 if (res.Run is not { } run) return null;
+                // Trades des Basislaufs (Entwicklungsbereich) → Statistik aus allen Trades; im Bericht selbst ohne Einzeltrades.
+                var rep = run.Report;
+                var rows = rep?.Trades?.Trades ?? Array.Empty<TradingBot.DevDashboard.Services.Quant.Report.TradeRow>();
+                var trades = rep?.Trades is null ? null : rows.Select(t => new TradingBot.DevDashboard.Services.Llm.LlmTrade(t.Index,
+                    TradingBot.DevDashboard.Services.Llm.LlmTradeStats.ParseTime(t.EntryTimeUtc) ?? TradingBot.DevDashboard.Services.Llm.LlmTradeStats.FromUnixMs(t.EntryT),
+                    TradingBot.DevDashboard.Services.Llm.LlmTradeStats.ParseTime(t.ExitTimeUtc) ?? TradingBot.DevDashboard.Services.Llm.LlmTradeStats.FromUnixMs(t.ExitT),
+                    t.Side, t.Net, t.Gross, t.Fees, t.Session, t.ExitReason, t.Mae, t.Mfe)).ToList();
+                if (rep is not null)
+                    rep = rep with
+                    {
+                        Trades = rep.Trades is null ? null : rep.Trades with { Trades = Array.Empty<TradingBot.DevDashboard.Services.Quant.Report.TradeRow>() },
+                    };
                 // Ohne interne Steuerdaten (Kerzen-Anfrage, Job-Id); Bericht, Konfiguration, Teilergebnisse und Notizen bleiben.
-                return new { run.RunId, run.Status, run.StatusReason, run.CreatedUtc, run.CompletedUtc, run.IsDemo, run.Config, run.DataFrom, run.DataTo,
+                return new TradingBot.DevDashboard.Services.Llm.LlmRunData(new { run.RunId, run.Status, run.StatusReason, run.CreatedUtc, run.CompletedUtc, run.IsDemo, run.Config, run.DataFrom, run.DataTo,
                     run.DevelopmentToUtc, run.HoldoutFrom, run.HoldoutTo, run.TotalBars, run.DevelopmentBars, run.HoldoutBars, run.Steps, run.Notes,
-                    run.Report, run.Analysis, run.WalkForward, run.Robustness, run.MonteCarlo, run.Overfitting, run.FamilyName };
+                    Report = rep, run.Analysis, run.WalkForward, run.Robustness, run.MonteCarlo, run.Overfitting, run.FamilyName },
+                    trades, "Basislauf (Entwicklungsbereich, ohne Holdout)");
             }),
         new TradingBot.DevDashboard.Services.Llm.LlmRunProvider("session", "London+New-York-Lauf",
             ct => Task.FromResult((sp.GetService<SessionRunService>()?.List() ?? Array.Empty<SessionRunIndexEntry>())
                 .Select(r => (r.RunId, $"{r.StrategyName} · {r.Symbol}", (string?)r.CreatedUtc,
                     (string?)$"{r.Status} · {r.From}–{r.To} · {r.Days} Tage · {r.Trades} Trades · Net {r.NetPnL:0.##} USD"))),
-            (id, ct) => Task.FromResult<object?>(sp.GetService<SessionRunService>()?.Get(id))),
+            (id, ct) =>
+            {
+                if (sp.GetService<SessionRunService>()?.Get(id) is not { } r) return Task.FromResult<TradingBot.DevDashboard.Services.Llm.LlmRunData?>(null);
+                var trades = r.Trades.Select(t => new TradingBot.DevDashboard.Services.Llm.LlmTrade(t.Index,
+                    TradingBot.DevDashboard.Services.Llm.LlmTradeStats.ParseTime(t.EntryTimeUtc), TradingBot.DevDashboard.Services.Llm.LlmTradeStats.ParseTime(t.ExitTimeUtc),
+                    t.Side, t.NetPnL, t.GrossPnL, t.Fees, string.IsNullOrEmpty(t.SessionLabel) ? t.Session : t.SessionLabel, t.ExitReason)).ToList();
+                return Task.FromResult<TradingBot.DevDashboard.Services.Llm.LlmRunData?>(
+                    new(r with { Trades = Array.Empty<SessionTradeDto>() }, trades, "gesamter Lauf"));
+            }),
         new TradingBot.DevDashboard.Services.Llm.LlmRunProvider("mtf", "MTF-/Paper-Lauf",
             ct => Task.FromResult((sp.GetService<TradingBot.DevDashboard.Services.Mtf.MtfRunService>()?.List() ?? Array.Empty<object>())
                 .Select(o => System.Text.Json.JsonSerializer.SerializeToNode(o)!)
                 .Select(n => ((string)n["RunId"]!, $"{n["Strategy"]} · {n["RunKind"]}", (string?)n["CreatedUtc"]?.ToString(),
                     (string?)$"{n["Status"]} · {n["Trades"]} Trades · Net {n["NetPnL"]} USD{(n["Dataset"] is { } d ? " · " + d : "")}"))),
-            (id, ct) => Task.FromResult<object?>(sp.GetService<TradingBot.DevDashboard.Services.Mtf.MtfRunService>()?.Get(id))),
+            (id, ct) =>
+            {
+                if (sp.GetService<TradingBot.DevDashboard.Services.Mtf.MtfRunService>()?.Get(id) is not { } r)
+                    return Task.FromResult<TradingBot.DevDashboard.Services.Llm.LlmRunData?>(null);
+                var trades = r.Trades.Select(t => new TradingBot.DevDashboard.Services.Llm.LlmTrade(t.Index,
+                    TradingBot.DevDashboard.Services.Llm.LlmTradeStats.ParseTime(t.EntryTimeUtc), TradingBot.DevDashboard.Services.Llm.LlmTradeStats.ParseTime(t.ExitTimeUtc),
+                    t.Side, t.NetPnL, t.GrossPnL, t.Fees, t.Session)).ToList();
+                return Task.FromResult<TradingBot.DevDashboard.Services.Llm.LlmRunData?>(
+                    new(r with { Trades = Array.Empty<TradingBot.DevDashboard.Services.Mtf.MtfTrade>() }, trades, "gesamter Lauf"));
+            }),
     });
 });
 var app = builder.Build();

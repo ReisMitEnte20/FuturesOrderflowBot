@@ -14,12 +14,18 @@ public sealed record LlmContextSourceInfo(string Key, string Label, string Descr
 /// <summary>Ein gespeicherter Lauf, der einzeln als Kontext gewählt werden kann. Key = "run:&lt;kind&gt;:&lt;id&gt;".</summary>
 public sealed record LlmRunInfo(string Key, string Kind, string KindLabel, string Id, string Title, string? CreatedUtc, string? Summary);
 
+/// <summary>
+/// Ein geladener Lauf: <paramref name="Run"/> OHNE Trade-Liste (wird verdichtet) und alle Trades für die Statistik.
+/// <paramref name="Trades"/> null = Lauf hat keine auswertbare Trade-Liste.
+/// </summary>
+public sealed record LlmRunData(object Run, IReadOnlyList<LlmTrade>? Trades = null, string TradeBasis = "");
+
 /// <summary>Eine Art gespeicherter Läufe (Backtesting-Bericht, Session-Lauf, MTF-Lauf): Liste + Laden eines Laufs.</summary>
 public sealed record LlmRunProvider(
     string Kind,
     string Label,
     Func<CancellationToken, Task<IEnumerable<(string Id, string Title, string? CreatedUtc, string? Summary)>>> List,
-    Func<string, CancellationToken, Task<object?>> Load);
+    Func<string, CancellationToken, Task<LlmRunData?>> Load);
 
 /// <summary>Zusammengesetzter Kontext: Text für den System-Prompt und was tatsächlich drin ist.</summary>
 public sealed record LlmContextBuild(string? Text, IReadOnlyList<string> Used, IReadOnlyList<string> Missing, IReadOnlyList<string> Truncated, int Chars);
@@ -112,16 +118,32 @@ public sealed class LlmContextService
         foreach (var k in wanted.Where(k => !_sources.Any(s => s.Key.Equals(k, StringComparison.OrdinalIgnoreCase)))) missing.Add(k);
         foreach (var key in runKeys)
         {
-            var (label, json) = await LoadRunAsync(key, ct);
+            var (label, json, stats) = await LoadRunAsync(key, ct);
             if (json is null) { missing.Add(key); continue; }
             int room = _maxTotal - sb.Length;
             if (room < 300) { truncated.Add(key); continue; }
             var limit = Math.Min(_maxPerSource, room - 100);
-            var (text, cut) = JsonDigest.Fit(json, limit);
+            sb.Append("### ").Append(label).Append('\n');
+            bool cut = false;
+            if (stats is not null)
+            {
+                // Statistik aus ALLEN Trades vollständig (begrenzte Größe), der Rest des Laufs teilt sich das verbleibende Budget.
+                var st = JsonSerializer.Serialize(stats, Compact);
+                if (st.Length > limit - 200) { st = st[..Math.Max(0, limit - 220)] + " [… gekürzt]"; cut = true; }
+                sb.Append("Trade-Statistik (aus allen ").Append(stats.Trades).Append(" Trades berechnet, keine Stichprobe):\n").Append(st).Append('\n');
+                limit -= st.Length + 60;
+            }
+            if (limit >= 200)
+            {
+                var (text, c) = JsonDigest.Fit(json, limit);
+                cut |= c;
+                sb.Append(stats is not null ? "Lauf ohne Einzeltrades" : "Gespeicherter Lauf")
+                  .Append(" als verdichtetes JSON (lange Listen gekürzt: Anfang/Ende + \"_ausgelassen\"; Zahlenreihen als count/first/last/min/max):\n")
+                  .Append(text).Append('\n');
+            }
+            else cut = true;
+            sb.Append('\n');
             if (cut) truncated.Add(key);
-            sb.Append("### ").Append(label).Append('\n')
-              .Append("Gespeicherter Lauf als verdichtetes JSON (lange Listen gekürzt: Anfang/Ende + \"_ausgelassen\"; Zahlenreihen als count/first/last/min/max).\n")
-              .Append(text).Append("\n\n");
             used.Add(key);
         }
         if (sb.Length == 0) return new LlmContextBuild(null, used, missing, truncated, 0);
@@ -131,22 +153,23 @@ public sealed class LlmContextService
         return new LlmContextBuild(text2, used, missing, truncated, text2.Length);
     }
 
-    private async Task<(string Label, JsonNode? Json)> LoadRunAsync(string key, CancellationToken ct)
+    private async Task<(string Label, JsonNode? Json, LlmTradeStatistics? Stats)> LoadRunAsync(string key, CancellationToken ct)
     {
         var rest = key[RunPrefix.Length..];
         int colon = rest.IndexOf(':');
-        if (colon <= 0 || colon == rest.Length - 1) return (key, null);
+        if (colon <= 0 || colon == rest.Length - 1) return (key, null, null);
         var (kind, id) = (rest[..colon], rest[(colon + 1)..]);
         var p = _runs.FirstOrDefault(x => x.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase));
-        if (p is null) return (key, null);
+        if (p is null) return (key, null, null);
         try
         {
-            var obj = await p.Load(id, ct);
-            if (obj is null) return (key, null);
-            var node = obj as JsonNode ?? JsonSerializer.SerializeToNode(obj, Compact);
-            return ($"{p.Label} {id}", node);
+            var data = await p.Load(id, ct);
+            if (data is null) return (key, null, null);
+            var node = data.Run as JsonNode ?? JsonSerializer.SerializeToNode(data.Run, Compact);
+            var stats = data.Trades is null ? null : LlmTradeStats.Compute(data.Trades, data.TradeBasis);
+            return ($"{p.Label} {id}", node, stats);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { return (key, null); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return (key, null, null); }
     }
 
     private static (string? Text, string? Error) TryLoad(LlmContextSource s)

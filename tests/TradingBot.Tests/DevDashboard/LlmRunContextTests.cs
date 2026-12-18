@@ -22,10 +22,14 @@ public class LlmRunContextTests
                     ("bt-1", "B/R0 · MNQ", (string?)"2026-12-01T10:00:00Z", (string?)"Completed · Net 100"),
                     ("bt-2", "V1 · MNQ", (string?)"2026-12-05T10:00:00Z", (string?)"Completed · Net 200"),
                 }),
-                (id, _) => Task.FromResult(load?.Invoke(id) ?? (id == "bt-1" ? MakeRun(id, 50) : null))),
+                (id, _) =>
+                {
+                    var run = load?.Invoke(id) ?? (id == "bt-1" ? MakeRun(id, 50) : null);
+                    return Task.FromResult(run is null ? null : new LlmRunData(run));
+                }),
             new LlmRunProvider("session", "London+New-York-Lauf",
                 _ => throw new IOException("Ordner gesperrt"),
-                (_, _) => Task.FromResult<object?>(null)),
+                (_, _) => Task.FromResult<LlmRunData?>(null)),
         });
 
     [Fact]

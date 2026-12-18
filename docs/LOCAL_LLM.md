@@ -74,6 +74,11 @@ Schlüssel `run:<art>:<id>`, Arten:
 
 - Der Lauf wird als **verdichtetes JSON** angehängt (`JsonDigest`): Leeres weg, lange Listen nur Anfang/Ende + `_ausgelassen`/`_gesamt`,
   reine Zahlenreihen (Equity) als `count/first/last/min/max`, lange Texte gekürzt. Passt es nicht in die Grenze je Quelle, wird stufenweise stärker verdichtet.
-  **Folge:** Die KI sieht nicht jeden einzelnen Trade, sondern Kennzahlen + Stichprobe am Anfang/Ende.
+- **Trade-Statistik aus allen Trades** (`LlmTradeStats`): steht vor dem verdichteten Lauf und wird nicht gekürzt. Inhalt: Anzahl, Gewinner/Verlierer,
+  Trefferquote, Netto/Brutto/Fees, Ø Gewinn/Verlust, Payoff, Profit-Faktor, Erwartungswert, Median, Standardabweichung, größter Gewinn/Verlust,
+  längste Gewinn-/Verlustserie, Max-Drawdown aus geschlossenen Trades, Netto/Drawdown, Haltedauer, Ø MAE/MFE, Anteil der 5 besten Trades am Netto,
+  Tage (Anzahl, Anteil positiver Tage, bester/schlechtester Tag) sowie Aufteilung nach Seite, Session, Exit-Grund, Monat, Wochentag und Einstiegsstunde (UTC),
+  dazu die 5 besten und 5 schlechtesten Trades. Die Einzeltrades selbst werden aus dem Lauf entfernt.
+  Backtesting-Berichte: Basis sind die Trades des Basislaufs (Entwicklungsbereich, ohne Holdout); OOS-Abschnitte bleiben als verdichtetes JSON.
 - API: `GET /api/llm/context/runs?kind=&q=&limit=`; die Größe zeigt die Auswahl genau über `GET /api/llm/context/preview`.
 - Nichts wird neu gerechnet; es gilt der gespeicherte Stand des Laufs.
