@@ -128,3 +128,39 @@ Beste erreichbare Stufe ist daher 3 (PROMISING). SHADOW_ONLY erfordert zusätzli
 - L4-M55 Sektor-ETF-Sentiment: INSUFFICIENT_DATA, nur 3 der 11 Sektor-ETFs sind frei geladen.
 - L4-M17 Vola-Überraschung: UNTESTED, nächster Schritt.
 - Mikrostruktur-Mechanismen L4-M24 bis M36: WAITING_FOR_TICKS.
+
+## Charge 3 – Phase 2: unabhängige Prüfung, P0-Ausstiege/-Größe, neue Mechanismen (registriert 2026-12-20 00:55 MEZ, vor jedem Lauf)
+
+**Vorab erfüllte Paritätsprüfungen (keine Hypothesentests):**
+- `experiments/p0sim.py` reproduziert P0 bei 1 und 2 Ticks Trade für Trade (172 Trades, gleiche IDs/Reihenfolge, 0 Abweichungen, 4.386 / 4.232 USD).
+- `experiments/oipp.py` mit Kerzen-VWAP (typischer Preis × Volumen) findet auf den 2026-Sessions **dieselben 34 OIP-P-Signale** wie die C#-Engine mit Footprint-VWAP (Zeit, Richtung, Stop identisch).
+- NQ-Kaggle-Audit (`data/nq_kaggle_audit.py`): echte Front-Month-Daten, rückwärts additiv rolladjustiert, Label = Bar-Ende, abgeschnitten am Tabellenlimit.
+
+### Gruppe O – unabhängige Prüfung einer bestehenden Strategie (Klasse C, 2023–2025, vor der 2026-Entwicklung)
+| ID | Regel | Raster |
+|---|---|---|
+| H4-O01 | **OIP-P unverändert** (eingefroren 07.12.2026) auf Kaggle-NQ 1m, Sessions London 08:00–11:00 Europe/London und New York 09:30–12:00 America/New_York, Close-out 5 min vor Ende, Bar-Start = Label − 1 min, Session-VWAP aus Kerzen, 1 MNQ, Ziel 2R ab Fill, Stop vor Ziel | 1 Konfiguration; 1/2/3 Ticks berichtet |
+Ausschluss: Sessions mit < 95 % der Minuten oder einer 1m-Rendite > 2 %. Kriterium „unabhängig bestätigt“ (alles nötig): n ≥ 40; Netto-Mittel bei 2 Ticks > 0; Tages-Block-Bootstrap p < 0,05; Matched Controls (gleiche Session-Uhrzeit, Richtung, Stopdistanz und 2R an zufälligen Sessions gleichen Typs, Wochentags und Vola-Terzils, 1 000 Ziehungen, Seed 4242) p_ctrl < 0,10; ohne die besten 5 Tage Netto > 0. Sonst NICHT BESTÄTIGT. Ein Bestehen bestätigt nur die OIP-P-Komponente, nicht P0 (V1 ist ohne echtes Volumenprofil nicht prüfbar). Sensitivität (nur berichtet): Bar-Start = Label.
+
+### Gruppe E – P0-Ausstiege, Größe, Value-Area-Rand (nur explorativ, Klasse B/F, 2026, keine Beförderung möglich)
+| ID | Regel | Raster |
+|---|---|---|
+| H4-E01 | L4-M60/M38 Zeit-Exit: P0 unverändert, zusätzlich Ausstieg zum Schluss der N-ten Kerze nach Einstieg | N {30; 60} |
+| H4-E02 | L4-M03 Range-Ziel: Zielabstand = min(2R, 0,5 × Median der Session-Range (Hoch−Tief) der 10 vorangehenden Sessions desselben Typs) | 1 |
+| H4-E03 | L4-M20/M21 HAR-Sizing im Konto: Kontrakte je Tag = clip(round(3 × m / σ̂), 2, 4); σ̂ = 0,5·Range(t−1) + 0,5·Mittel Range(t−5..t−1) der NY-Session, m = expandierender Median von σ̂ bis t−1 | 1 |
+| H4-E04 | L4-M37 Value-Area-Rand: Profil der New-York-Session des vorherigen Wochentags (echtes Footprint-Volumen, wie V1). Schließt eine 1m-Kerze außerhalb der VA und die nächste wieder innerhalb, Einstieg zur nächsten Kerze Richtung POC; Stop = Extrem seit Verlassen der VA ± 1 Tick; Ziel = POC; erstes Signal je Session; Close-out | 1 |
+Bewertung: Netto bei 2 Ticks, PF, maxDD, fair60 (Flex, 3 MNQ), Flex_total-Cash nach 120 Tagen. EXPLORATORY nur, wenn Netto (2 T) steigt, fair60-PASSED nicht sinkt und FAILED nicht steigt; sonst REJECTED. E04 als eigenständige Strategie: EXPLORATORY nur bei n ≥ 30, Netto (2 T) > 0 und ohne beste 5 Tage > 0.
+
+### Gruppe N – neue Mechanismen (Kaggle-NQ 1m, Entwicklung/Validierung 60/40 wie Charge 2; Tagesdaten mit dev ≤ 2016 / val 2017–2021 / sealed 2022–13.12.2026)
+Kosten, Ausführung, Datenregeln, Entwicklungs- und Validierungskriterium wie Charge 2 (Matched Controls, Holm innerhalb der Hypothese, Mittel > 2× RT, n ≥ 100 intraday).
+| ID | Mechanismus | Regel | Raster |
+|---|---|---|---|
+| H4-N01 | Overnight-Drift zur Europa-Eröffnung (Boyarchenko u. a.; Larsen 2024) | Long 02:00 ET, Ausstieg X | X {03:30; 04:00 ET} = 2 |
+| H4-N02 | Spät-Session-Umkehr von Tag zu Tag (Xiang u. a. 2025) | Vorzeichen r(13:00→15:59 ET) gestern; heute Gegenrichtung 13:00→15:59 ET (bzw. 15:00→15:59 mit gestrigem 15:00→15:59) | Fenster {3 h; 1 h} = 2 |
+| H4-N03 | L4-M17 Vola-Überraschung | s = RV(09:30–10:30) / Mittel derselben RV der 20 Vortage; s > θ → Richtung r(09:30→10:30) ab 10:30 bis X | θ {1,25; 1,5} × X {12:00; 15:59} = 4 |
+| H4-N04 | Alternative Kennzahl: Kaufman Efficiency Ratio | ER(09:30–10:30) = \|Nettobewegung\| / Σ\|1m-Bewegungen\|; ER ≥ e → Fortsetzung ab 10:30 bis X | e {0,25; 0,35} × X {12:00; 15:59} = 4 |
+| H4-N05 | Halbstunden-Persistenz (Heston/Korajczyk/Sadka; Khan) | Je RTH-Halbstunde: Richtung = Vorzeichen des Mittels derselben Halbstunde über L Vortage, nur wenn \|t\| ≥ 2 | L {10; 20} = 2 |
+| H4-N06 | Statistisches Regime (HMM) | 2-Zustands-Gauß-HMM auf NQ-Tagesrenditen, jährlich expandierend neu geschätzt, gefilterte Wahrscheinlichkeit; Long Schluss→Schluss am Folgetag, wenn P(ruhiger Zustand) > 0,5 | 1 |
+| H4-N07 | Cross-Asset (Tagesdaten) | Long NQ Schluss→Schluss am Folgetag, wenn gestern (a) ZN steigt, (b) DXY fällt, (c) SMH−QQQ-Relativrendite > 0 | 3 (Holm über 3) |
+
+**Nicht in Charge 3:** Mikrostruktur L4-M24–M36 (WAITING_FOR_TICKS); COT-/Options-/Sentiment-Mechanismen aus der neuen Literatur (Daten nicht frei); V1/P0 auf Kaggle (POC aus OHLC wäre erfunden).
