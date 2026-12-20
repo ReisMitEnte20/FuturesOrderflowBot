@@ -96,6 +96,47 @@ switch (cmd)
         Export.Run(runner, opts.GetValueOrDefault("--out") ?? Path.Combine(home, "export-staging", "reference"));
         return 0;
     }
+    case "pair":
+    {
+        // ALPHA2-PAIR-01: P0–P5 × 1/2 Ticks × base/drop_nov13/drop_three – Ausgabe nur in den privaten Forschungsordner (nie ins Repo).
+        var outDir = opts.GetValueOrDefault("--out") ?? Path.Combine(home, "export-staging", "ALPHA2_PAIR_CLAUDE");
+        return Pair.Run(runner, home, outDir, jsonOut);
+    }
+    case "slipgrid":
+    {
+        // ALPHA IV Phase 2: P0/P1 × 1/2/3 Ticks, echte chronologische Simulation – Ausgabe nur in den privaten Forschungsordner.
+        var outDir = opts.GetValueOrDefault("--out") ?? Path.Combine(home, "alpha4", "runs", "slipgrid");
+        return SlipGrid.Run(runner, outDir, jsonOut);
+    }
+    case "valevels":
+    {
+        // ALPHA IV Charge 3 H4-E04: VA/POC des Vortags-NY-Profils je Session – Ausgabe nur in den privaten Forschungsordner.
+        SlipGrid.Levels(runner, opts.GetValueOrDefault("--out") ?? Path.Combine(home, "alpha4", "runs", "charge3"));
+        return 0;
+    }
+    case "cash":
+    {
+        // CLAUDE-CASH-01: Auszahlungskette, getrennte Nenner, Monatsbeträge – Ausgabe nur in den privaten Forschungsordner.
+        var outDir = opts.GetValueOrDefault("--out") ?? Path.Combine(home, "export-staging", "ALPHA2_PAIR_CLAUDE");
+        return Cash.Run(runner, home, outDir, jsonOut);
+    }
+    case "money":
+    {
+        // ALPHA3-MONEY-01: Geld-Audit (Ebenen, Nenner, Horizonte, Perzentile) – Ausgabe nur privat.
+        var outDir = opts.GetValueOrDefault("--out") ?? Path.Combine(home, "export-staging", "ALPHA3_MONEY");
+        var prices = new List<(string, decimal)>();
+        var pf = Path.Combine(repo, "config", "propfirms", "lucid-alpha3-money.json");
+        if (File.Exists(pf))
+            foreach (var e in System.Text.Json.JsonDocument.Parse(File.ReadAllText(pf)).RootElement.GetProperty("evalPrices").EnumerateArray())
+                prices.Add((e.GetProperty("key").GetString()!, e.GetProperty("usd").GetDecimal()));
+        return Money.Run(runner, home, outDir, jsonOut, prices);
+    }
+    case "robust":
+    {
+        // ALPHA3-ROBUST-01: Einzeltage, Leave-One-Month-Out, Ausführungsstress, Tagesreihen – Ausgabe nur privat.
+        var outDir = opts.GetValueOrDefault("--out") ?? Path.Combine(home, "export-staging", "ALPHA3_ROBUST");
+        return Robust.Run(runner, home, outDir, jsonOut);
+    }
     case "status":
     {
         using var reg = new AlphaRegistry(AlphaHome.Db(home));

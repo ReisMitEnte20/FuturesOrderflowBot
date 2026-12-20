@@ -1,4 +1,4 @@
-# ATAS Session Collector 1.5.0 – All-in-one-Paket (Vorabversion)
+# ATAS Session Collector 1.6.0 – All-in-one-Paket (Vorabversion)
 
 Zeichnet ATAS-Replay-Trades lokal auf (Research/Simulation-only: keine Orders, keine Broker-Anbindung, keine
 Kontoänderungen). Das Paket enthält alles außer ATAS selbst.
@@ -31,6 +31,23 @@ Recorder hinzufügen → Zeitraum laden → Ladebereich prüfen → abspielen �
 sofort stoppen → Recorder entfernen → Writer-Abschluss prüfen → Daten prüfen und an die gemeinsame CSV anhängen →
 nächster Tag. Ein nicht vollständig abgeschlossener Tag stoppt den Lauf; abgeschlossene Tage bleiben erhalten,
 „Fortsetzen“ überspringt sie.
+
+## Was in 1.6.0 geändert ist (Replay-Reparatur ATAS 8.0.16, Tick-Datenbank)
+
+- **Geschwindigkeit in ATAS 8.0.16:** Der Geschwindigkeitsknopf hat dort keinen Namen mehr; der Wert steht in einem
+  inneren Textfeld, das Menü öffnet nur ein echter Klick. Die Probe liest und setzt die Geschwindigkeit wieder
+  (geprüft: 1×, 10×, 100× im Tick-Modus; im Modus „Ticks und Orderbuch“ bietet ATAS höchstens 10× an).
+- **Kontrakt- und Datentyp-Prüfung vor Play:** Die Probe liest den abgespielten Kontrakt (ATAS-Log + Recorder-meta.json)
+  und den ATAS-Datentyp. Ein Endloskontrakt (z. B. `#MNQH7`), ein falscher Monatskontrakt oder Kerzendaten stoppen den
+  Lauf **vor** dem Abspielen (systematischer Fehler, keine Wiederholung).
+- **Replay-Einstellungen:** Datenmodus (Kerzen / Ticks / Ticks und Orderbuch) und „Auto-Wiederholung“ werden vor jedem
+  Laden gesetzt und zurückgelesen (ATAS setzt den Modus beim Schließen der Replay-Ansicht selbst auf „Ticks“ zurück).
+- **Neue Leiste „Tick-Datenbank (ganze Tage)“:** lädt ganze CME-Globex-Tage (18:00 ET Vortag bis 17:00 ET; Feiertage,
+  Sommerzeit) im jeweils gültigen Monatskontrakt laut Rollkalender und speichert je Tag eine geprüfte Parquet-Datei
+  (ZSTD) mit Manifest (Status, Lücken, Prüfsummen). Der Download läuft als eigener Prozess, pausiert bei systematischen
+  Fehlern, wiederholt vorübergehende Fehler mit Wartezeit, setzt nach Stopp/Neustart fort und hält sich aus den
+  eingestellten Live-Zeitfenstern heraus. Einstellungen: **Konfiguration …** (`%LOCALAPPDATA%\AtasSessionCollector\tickdb-download.json`).
+  **Data Center öffnen** zeigt den Kalender im FOB-Dashboard (`/datacenter`, Dashboard muss laufen).
 
 ## Was in 1.5.0 geändert ist (Speicher / Archivierung)
 

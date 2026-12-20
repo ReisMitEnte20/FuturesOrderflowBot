@@ -1,6 +1,122 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-13** (oberster Abschnitt). Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
+> Stand: **2026-12-20** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## PROJECT ALPHA IV – Phase 2: Research Completion (2026-12-20)
+
+- **Ort:** Branch `research/alpha4-autonomous-quant` im Worktree `A:\Projects\FOB-alpha4`. Nicht nach main gemergt. Der Push des Branches ist freigegeben.
+- **Ergebnis: kein neuer robuster Kandidat.** Details stehen in `docs/alpha4/ALPHA4_PHASE2_RESULTS.md`.
+  - P1 korrigiert: 86 Trades / 4.553 USD, chronologisch neu simuliert. Die ALPHA-IV-Angabe 85 / 4.086 war aus P0 gefiltert.
+  - Neu simuliert mit 1/2/3 Ticks: P0 4.386 / 4.232 / 4.194 USD, P1 4.553 / 4.429 / 4.421 USD.
+  - Kaggle-NQ-1m auditiert. Unabhängig prüfbar ist damit nur OIP-P, und **H4-O01 hat OIP-P nicht bestätigt**.
+  - Charge 3 (E01–E04, N01–N07): alles verworfen oder nicht robust.
+  - Funded ab tatsächlichem Start: NICHT BELASTBAR.
+  - Literatur: 2.060 Bewertungen, 108 Volltexte, 125 Mechanismen.
+- **Tests:** dotnet 1270/1270, npm 258/258, tsc ok, pytest 58/58.
+- **Offen:**
+  - Forward-Prüfung erst nach Freeze-Ende.
+  - Hindsight: Die Warteschlange (291 Einträge) ist vollständig übertragen und per Recall-Stichprobe bestätigt.
+  - V1 ist nur mit kostenpflichtigen historischen Footprint-Daten unabhängig prüfbar.
+
+## PROJECT ALPHA IV – Autonomes Quant-Research (2026-12-16)
+
+- **Ort:**
+  - Worktree `A:\Projects\FOB-alpha4`, Branch `research/alpha4-autonomous-quant` (aus `research/alpha2-pair` + Merge `feature/data-engine-v2`).
+  - Forschungsordner `F:\FOB-Alpha\alpha4`.
+  - Nicht nach main gemergt.
+- **Ergebnis: nichts Besseres als P0 gefunden.**
+  - 21 Hypothesen-IDs mit 122 Konfigurationen, alle vorregistriert: Charge 1 (Tagesdaten 1999–2026), H4-D03 FOMC, Charge 2 (NQ 1m 2023–2025, unabhängig von 2026), Charge P (P0-Filter).
+  - Alle sind verworfen außer H4-D05R. Dieser ist EXPLORATORY: versiegelt formal Netto > 0, aber p = 0,33, ohne die besten 5 Trades negativ und für die Prop-Evaluation untauglich.
+  - Portfolio P0 + D05R ist schlechter.
+- **P0:**
+  - Python-Reproduktion exakt (172 / 4.386; fair60 59/129 bei 1 Tick, 51/129 bei 2 Ticks).
+  - DSR mit Altlast (N ≈ 18.600) **0,048**; Pässe auf nur 9 Markttagen.
+  - Geld: Median 505 USD je Flex-Konto bis Tag 120 (vor Gebühr). Pro zahlt bis Tag 120 im Median 0. Bei 2 Ticks gehen 17/87 Flex-Funded-Konten verloren. 180/365 Tage NICHT BELASTBAR.
+- **Dokumente:**
+  - `docs/alpha4/*`: Charter, Protokoll, Register, Daten, Prop-Regeln, Audit, Ergebnisse, Prognose, Replikation, nächste Schritte.
+  - `research/alpha4/ALPHA4_RESEARCH_STATE.json`.
+- **Dashboard:**
+  - `/alpha` → Bereich „ALPHA IV Lab“ (Command, Leaderboard, Geld, Paper Library, Friedhof), API `/api/alpha/alpha4/*`.
+  - Research-Instanz über `START-ALPHA4-DASHBOARD.cmd` auf den Ports 5035/5037/5900; geschützte Ports 5034/5036/5899 bleiben unberührt.
+- **Tests:**
+  - dotnet 1269/1269 (voll, vor den letzten C#-Hinweistexten); danach Alpha4/Execution/Architektur gezielt 38/38.
+  - npm 258/258, tsc ok, Vite-Build ok.
+  - Python 55/55.
+  - Browser 35/35 bei 1920/1440/1024/820/390.
+- **Behoben:**
+  - Hansen-SPA-Rezentrierung in `research/alpha4/stats/robust.py`.
+  - Der Export schreibt kein NaN mehr ins JSON.
+  - Der Charge-P-Horizont rechnet in Kalendertagen wie die Referenz.
+- **Pakete:** `D:\ALPHA_RESEARCH_EXPORT\ALPHA4_AUDIT_SHAREABLE.zip` und `ALPHA4_REPLICATION_LOCAL.zip`, beide durch Entpacken, Privatscan und pytest verifiziert.
+- **Nächster Schritt** (siehe `docs/alpha4/ALPHA4_NEXT_STEPS.md`):
+  - Forward-Shadow-Lauf P0/P1 tatsächlich starten (0 auswertbare Forward-Tage).
+  - Echte MNQ-Ticks für die Mikrostruktur-Mechanismen beschaffen.
+
+## ALPHA III – Prüfung des Vorwärtstests (2026-12-15)
+
+- **Branch und Commits:** `research/alpha2-pair`, Commits f14be2be … 8c663183. Nicht gemergt, nicht gepusht. Register 01 und seine geschützten Dateien sind unverändert (Test).
+- **Befund** (`docs/alpha/ALPHA3_FORWARD_CHECK.md`):
+  - Der Vergleich läuft **nicht**.
+  - Seit dem Freeze (13.12., 16:00 UTC) wurde keine Session aufgenommen; der PC war am 14.12. aus. Das B/R0-Ledger ist leer.
+  - Die Shadow-Quelle hängt an der nicht gesetzten Variable `FOB_SHADOW_FORWARD_DIR`. Die registrierten Kontrollen „4/4“ sind auch ohne Quelle grün.
+  - Frühester Kontostart: 16.12. in MNQH7. Das 11.12.-Profil stammt aus MNQZ6 und ist nicht übertragbar.
+- **Nächster Klick:**
+  - Vor 08:00 UTC `START-TRADING-DEMO.cmd` starten.
+  - Nach jeder Session im Dashboard 5899: `/backtesting?view=results&e60=e60-20261211-011303` → Vorwärtstest → „Neue Sessions einlesen“.
+- **Neu:**
+  - API `GET /api/backtest/ofv2/forward/shadow/status` und `/forward/shadow/session` (`OrderflowV2Service.ShadowStatus.cs`).
+  - Dashboard: Datenstand oben (Command Center und Forward Test); Sessions → Tag → Journal → Replay → zurück.
+  - Blockauswertung `ALPHA3-MONEY-BLOCKS-01` und ML-Diagnose `ALPHA3-ML-DIAG-01`.
+  - Entwurf `docs/alpha/ALPHA3_FORWARD_REGISTER_02_DRAFT.md`: Kernfixes F1–F7 und Bootstrap-Festlegung. **Nicht aktiv.**
+- **Tests:**
+  - dotnet: Build mit 0 Fehlern; 1261 von 1262 Tests grün. Der eine Fehler (DemoControlTests) entsteht nur durch zu wenig Platz auf C: (1 GB); mit TEMP auf F: ist er grün.
+  - npm 249/249, tsc ok, Vite-Build ok.
+  - Klicktest (Edge headless, CDP) bei 1440, 820 und 390 px: alle Schritte ok.
+- **Offen:**
+  - Echte Vorwärtssessions aufnehmen.
+  - Freigabe des Entwurfs 02 entscheidet der Nutzer.
+  - C: hat sehr wenig Platz. Der Tick-Ordner liegt auf D: und ist nicht betroffen.
+
+## PROJECT ALPHA III – Abgleich, Geld, P1-Shadow, Terminal (2026-12-13, abends)
+
+- **Branch:** `research/alpha2-pair` (Worktree `A:\Projects\FOB-alpha`), Commits c82168ba … 0777039a. **Nicht gemergt, nicht gepusht.**
+- **Ergebnis** (`docs/alpha/ALPHA3_RESULTS.md`):
+  - Claude = Codex: decisions 2160/2160; accounts nur dokumentierte Definitionen D1/D2; 0 Fehler.
+  - Monatsmedian ab Eval = 0 USD bei P0 und P1.
+  - P1 nur historisch leicht vorn (im Rauschen, Juli-abhängig) → SHADOW-TEST.
+  - P2–P5 und K1–K5 verworfen. ML und 4RxV: DATEN FEHLEN.
+- **Vorwärtsregister** `docs/alpha/ALPHA3_FORWARD_REGISTER.md` (ALPHA3-SHADOW-01, Freeze 13.12.2026 16:00 UTC):
+  - P1 nur virtuell, `orderPermission false`.
+  - Checkpoints bei 20 und 60 Kontotagen, Entscheidung nach 120.
+  - API `GET /api/backtest/ofv2/forward/shadow`; Journal append-only nur im eigenen Worktree.
+- **Dashboard „Research Terminal“** (`/alpha`, 8 Bereiche): Command Center, Strategievergleich, Evaluation, Funded & Auszahlungen, Forward Test,
+  Trade Explorer (Replay pausiert vor dem Signal, 1×, 1m/5m, Delta, Footprint), Research Lab, Datenqualität.
+  API `/api/alpha/alpha3`, `/alpha3/trades`, `/alpha3/session`. Screenshots `F:\FOB-Alpha\alpha3\screens`.
+- **Paket:** `D:\ALPHA_RESEARCH_EXPORT\ALPHA3_PAIR_CLAUDE.zip` (59 Dateien, Prüfsumme in `.sha256`, privat).
+  Builder `research/alpha/export/build_alpha3_package.py`.
+- **Tests:**
+  - dotnet 1251/1251; Build ok.
+  - Clean Clone mit `FobNoPrivate=true`: Build ok, Tests 1244 + 5 übersprungen. 1 Fehler nur durch zu wenig Platz auf C: (4,8 GB < 5 GB Recorder-Schwelle); mit TEMP auf F: grün.
+  - npm 249/249, tsc ok, Vite-Build ok.
+- **Offen:**
+  - C: hat kaum Platz.
+  - Recorder hat noch keinen vollständigen Ticktag (`D:\FOB-Ticks` leer).
+  - Klickpfade im Terminal nur per URL und Unit-Tests geprüft (kein interaktiver Browser).
+  - Merge-Entscheidung liegt beim Nutzer.
+- **Nächster Schritt:** Vorwärtstest laufen lassen, Checkpoint nach 20 Kontotagen (mindestens 10 P1-Trades). Recorder für vollständige Ticktage starten.
+
+## PROJECT ALPHA II – Doppelprüfung P0–P5 + Auszahlungen (2026-12-13, nachmittags)
+
+- **Branch:** `research/alpha2-pair` im Worktree `A:\Projects\FOB-alpha`, Basis 0686e527. **Nicht gemergt, nicht gepusht** (Auftrag: kein Merge/Push auf main).
+- **Ergebnis:** keine Variante Beobachtungskandidat, B/R0 bleibt. P1 „nur Short“ ist unklar (1 Tick +2 Starts, 2 Ticks +10). Details `docs/alpha/ALPHA2_RESULTS.md`.
+- **Referenz exakt** (Trade für Trade, 1/2 Ticks, Konten 15/165 · 81/165 · 59/129). Neue Forschungsschalter `SupplementScope`/`ExcludeDays`; Standard unverändert.
+- **CLI:** `AlphaLab pair` und `AlphaLab cash` (`--home <Forschungsordner>`). Ausgabe nur privat (`export-staging/ALPHA2_PAIR_CLAUDE`, `runs/ALPHA2-PAIR-01`, `runs/CLAUDE-CASH-01`).
+- **Dashboard:** `/alpha?view=compare` (Vergleich & Auszahlungen, nur lesen, Drilldown bis Replay pausiert bei 1×); API `/api/alpha/pair*`.
+- **Export-Fix:** Manifest und Prüfsummen werden je Paket berechnet; neue Pakete `_r2` auf D:, alte unverändert; `--verify`.
+- **Paket:** `D:\ALPHA_RESEARCH_EXPORT\ALPHA2_PAIR_CLAUDE.zip` (privat, nie ins Repo). Partnerpaket fehlte, darum kein Abgleich.
+- **Tests:** dotnet 1243/1243, öffentlicher Build ok, npm 242/242, Vite-Build ok. Browser per Edge-Headless-Screenshots (1440 und 820 px), weil die Browser-Tools fehlten.
+- **Offen:** Abgleich mit dem Partnerpaket; Merge-Entscheidung des Nutzers; Pro-Scale-DLL-Basis; schmale Ansicht unter ca. 700 px (App-Seitenleiste).
+- **Nächster Schritt:** Partnerergebnis gegen `decisions.csv`/`accounts.csv` prüfen (erste abweichende Entscheidung isolieren), danach Merge-Freigabe einholen.
 
 ## Lokale KI (Qwen 3.5) – API `/api/llm` (2026-12-18)
 
@@ -31,6 +147,24 @@
 - **Offen:** ML (Phase 9), Hansen SPA, rollierende WFA, Bayes/evolutionäre Suche; persönliche Orderflow-Strategie blockiert (echte Ticks nötig); Datenlizenz vor Weitergabe des FULL-Pakets klären.
 - **Nächster Schritt:** Vorwärtsdaten sammeln und eine registrierte Bestätigungsstudie B/R0 Strukturstop/2R vs. ATR ~2,5× / 2,5–3R auf Daten nach 24.11.2026.
 - Codex-Einstieg: `docs/CODEX_HANDOFF.md`; Überblick `docs/alpha/PROJECT_ALPHA.md`.
+## Data Engine V2: ATAS-Replay repariert, Tickdatenbank, Data Center (2026-12-15, Branch `feature/data-engine-v2`)
+
+- **Ursache 100×-Fehler (bewiesen):** In ATAS 8.0.16 hat der Geschwindigkeitsknopf keinen Namen mehr (Wert im inneren
+  TextBlock, Menü nur per echtem Klick) → alte Probe las „?“ (rc=8). Zusätzlich spielte der Collector am 15.12. den
+  Endloskontrakt `#MNQH7` ohne Kontraktprüfung (0 Daten).
+- **Probe 1.6.0:** Geschwindigkeit, Replay-Datenmodus/Auto-Wiederholung, Kontrakt-/Datentyp-Gate vor Play, Datenbankmodus.
+  Geprüft 03.12.2026 08:00–08:05Z MNQZ6: 1×/10×/100× Ticks und 10× Ticks+L2 identisch zum Live-Mitschnitt (9.221 Trades).
+  Ticks+L2: ATAS bietet höchstens 10× an.
+- **Ganzer Tag 03.12.2026 (MNQZ6, 100×):** 3.571.350 Trades bis 21:34:43Z, dann wurde ATAS manuell geschlossen →
+  `PARTIAL`. Parquet 26,1 MB unter `<TickDB>/MNQ/MNQZ6/2026/`. Gegen Live-Mitschnitt: Replay enthält alle Live-Trades
+  plus 119.417 Trades aus drei Aussetzern des Live-Mitschnitts.
+- **Neu:** `research/data-engine/` (globex, tickdb, dlm + 19 Tests), Rollkalender bis H23 (berechnet, ungeprüft),
+  Collector 1.6.0 mit Leiste „Tick-Datenbank“, Dashboard `/datacenter` + `/api/datacenter` (nur lesend),
+  schmale Bildschirme im Layout. `research/atas-api-probe/` gebaut, **nicht** in ATAS ausgeführt.
+- **Tests:** dotnet 1222/1222, npm 238/238, tsc + Vite-Build ok, Python 19/19, Probe-Regress bestanden.
+- **Offen:** Instrumentwechsel im Chart per Automatisierung gesperrt (Knopf `IsEnabled=False`) → andere Kontrakte
+  (H6/M6/U6) brauchen manuelles Umstellen; zweiter Tag + Stopp/Fortsetzen live (Phase G); API-Probe live;
+  Jahreslauf konfiguriert (`%LOCALAPPDATA%\AtasSessionCollector\tickdb-download.json`), **nicht gestartet**.
 
 ## Korrektur nach externer Prüfung: CME-Rollkalender + Testtrade-Abbruchpfade (2026-12-13, nachts)
 

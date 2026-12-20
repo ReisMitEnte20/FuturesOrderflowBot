@@ -3,6 +3,16 @@
 > Für ChatGPT/Codex oder jeden Menschen, der ohne Vorgespräch einsteigt. Wird nach jedem größeren Forschungsauftrag aktualisiert.
 > Stand: **2026-12-13**, Branch `feature/project-alpha-research-lab` (Basis `main` 20731f02). Sprache des Projekts: Deutsch.
 
+## 0. Neu: PROJECT ALPHA III (13.12.2026, Branch `research/alpha2-pair`)
+
+- Paket für den Abgleich: `ALPHA3_PAIR_CLAUDE.zip` (README, REGISTER, RESULTS, CROSS_VALIDATION, CSVs mit Schlüsseln, manifest.json, SHA256SUMS).
+- Ergebnisse: `docs/alpha/ALPHA3_RESULTS.md`. Vorwärtsregister ALPHA3-SHADOW-01: `docs/alpha/ALPHA3_FORWARD_REGISTER.md`.
+  - P0 B/R0 läuft weiter; P1 Short-only nur virtuell. Freeze 13.12.2026 16:00 UTC.
+- Euer Paket ALPHA2_PAIR_CODEX wurde abgeglichen:
+  - decisions identisch.
+  - accounts: 4.291 Zeilen andere Definition (D1 leer vs. weitergetragen, D2 Puffer vor/nach EOD-Trailing).
+  - 0 Implementierungsfehler. Details: `docs/alpha/ALPHA3_CROSS_VALIDATION.md`.
+
 ## 1. Was ist das?
 
 **FuturesOrderflowBot** – C#/.NET-8-Forschungsplattform für Intraday-Futures (primär **MNQ**) mit React-Dashboard. Ziel: eine nach Gebühren,
@@ -73,6 +83,13 @@ Code: `src/TradingBot.Application/Strategies/Research/Br0Core.cs` (Signale, per 
   Code: `research/alpha/infocontent/` (Python auf dem Research-Export).
 - Lucid-Regeln am 2026-12-13 offiziell geprüft (`docs/alpha/FUNDED_RESULTS.md`); offen: Basis der LucidPro-Scale-DLL.
 - Alle Details: `docs/alpha/EVALUATION_RESULTS.md`, `docs/alpha/PROJECT_ALPHA.md`.
+
+## 6b. PROJECT ALPHA II (Branch research/alpha2-pair)
+
+- Register `docs/alpha/ALPHA2_PAIR_REGISTER.md`, Ergebnis `docs/alpha/ALPHA2_RESULTS.md`, Literatur `docs/alpha/ALPHA2_LITERATURE.md`.
+- Austauschformat ALPHA2-PAIR-01: `decisions.csv` (eine Zeile je Ursprungssignal × Variante × Ticks, Gründe direction/busy/v1_day/v1_session/v1_side/close_out/gap/invalid_stop/other),
+  `accounts.csv` (Status passed/lost/blocked/open/missing am Stichtag), `summary.csv`. Team CLAUDE rechnet mit `AlphaLab pair` bzw. `cash`.
+- Für den Abgleich zuerst P0 Trade für Trade gegen `trades_br0_fee050_slip{1,2}.csv` prüfen; bei Abweichung die erste abweichende Entscheidung isolieren, keine Parameter anpassen.
 
 ## 7. Wie arbeiten
 

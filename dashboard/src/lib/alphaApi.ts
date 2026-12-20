@@ -97,6 +97,29 @@ export interface SpecSchema {
 }
 export interface ForwardInfo { cutoff: string; exists: boolean; folder: string | null; files: number; note: string; rules: string[] }
 
+// ALPHA2-PAIR-01 / CLAUDE-CASH-01 – Ergebnisdateien unverändert (PascalCase aus .NET-Records bzw. camelCase aus anonymen Objekten).
+export interface PairOverview { exists: boolean; hint: string | null; result: any | null; cash: any | null; register: any | null }
+export interface PairStartRow { start: string; fair60: boolean; status: string; passDay: string | null; net: number | null; bestDay: number | null; buffer: number | null }
+export interface PairStarts { exists: boolean; hint: string | null; variant: string; slip: number; stress: string; horizon: number; rows: PairStartRow[] }
+export interface PairTrade { signalId: number; day: string; session: string; kind: string; side: string; entryUtc: string; exitUtc: string; entry: number | null; stop: number | null; target: number | null; exit: number | null; exitReason: string; net1: number | null }
+export interface PairAccount { exists: boolean; hint: string | null; variant: string; slip: number; start: string; detail: any | null; trades: PairTrade[]; chain: any | null }
+
+// PROJECT ALPHA III – Ergebnisse (runs/ALPHA3-*), Entscheidungen P0–P5, 1m-Session mit Delta (nur Forschungshistorie).
+export interface Alpha3Overview {
+  exists: boolean; hint: string | null; xval: any | null; stats: any | null; mech: any | null; ml: any | null; adverse: any | null;
+  robustness: Record<string, any>[]; daily: Record<string, any>[]; money: any | null; inventory: Record<string, any>[];
+  /** getrennt beschriftete Blockstatistiken (ALPHA3-MONEY-BLOCKS-01) */ blocks?: any | null; /** ML-Diagnose (ALPHA3-ML-DIAG-01) */ mlDiag?: any | null;
+}
+export interface Alpha3Trade {
+  variant: string; slip: number; signalId: number; day: string; session: string; kind: string; side: string; decision: string; reason: string | null;
+  entryUtc: string | null; exitUtc: string | null; entry: number | null; stop: number | null; target: number | null; exit: number | null; exitReason: string | null; net1: number | null;
+}
+export interface Alpha3Bar { t: string; o: number; h: number; l: number; c: number; v: number; delta: number; lv: [number, number, number][] }
+export interface Alpha3Session { exists: boolean; hint: string | null; day: string; session: string; source: string; bars: Alpha3Bar[]; trades: Alpha3Trade[] }
+
+export interface Alpha4Section<T = Record<string, unknown>> { exists: boolean; hint: string | null; data: T | null }
+export interface Alpha4PaperPage { exists: boolean; hint: string | null; total: number; page: number; pageSize: number; levels: Record<string, number> | null; rows: Record<string, unknown>[] }
+
 const BASE = apiUrl("/api/alpha");
 async function get<T>(path: string, what: string, signal?: AbortSignal): Promise<T> {
   const r = await fetch(`${BASE}${path}`, { signal });
@@ -121,4 +144,13 @@ export const alphaApi = {
   specSchema: (s?: AbortSignal) => get<SpecSchema>("/spec-schema", "Spec-Schema", s),
   dataQuality: (s?: AbortSignal) => get<DataInfo>("/data-quality", "Datenqualität", s),
   forward: (s?: AbortSignal) => get<ForwardInfo>("/forward", "Vorwärtstest", s),
+  pair: (s?: AbortSignal) => get<PairOverview>("/pair", "Vergleich", s),
+  alpha3: (s?: AbortSignal) => get<Alpha3Overview>("/alpha3", "ALPHA III", s),
+  alpha3Trades: (variant: string, slip: number, s?: AbortSignal) => get<Alpha3Trade[]>(`/alpha3/trades?variant=${variant}&slip=${slip}`, "Trades", s),
+  alpha3Session: (day: string, session: string, s?: AbortSignal) => get<Alpha3Session>(`/alpha3/session?day=${day}&session=${session}`, "Session", s),
+  alpha4: <T = Record<string, unknown>>(section: "summary" | "board" | "graveyard" | "money", s?: AbortSignal) =>
+    get<Alpha4Section<T>>(`/alpha4/${section}`, "ALPHA IV", s),
+  alpha4Papers: (query: string, s?: AbortSignal) => get<Alpha4PaperPage>(`/alpha4/papers?${query}`, "Paper Library", s),
+  pairStarts: (query: string, s?: AbortSignal) => get<PairStarts>(`/pair/starts?${query}`, "Starts", s),
+  pairAccount: (query: string, s?: AbortSignal) => get<PairAccount>(`/pair/account?${query}`, "Konto", s),
 };

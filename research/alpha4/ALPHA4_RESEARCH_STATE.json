@@ -1,0 +1,76 @@
+{
+ "project": "PROJECT ALPHA IV",
+ "branch": "research/alpha4-autonomous-quant",
+ "worktree": "<repo>",
+ "researchRoot": "F:/FOB-Alpha/alpha4",
+ "python": "F:/FOB-Alpha/alpha4/venv/Scripts/python.exe",
+ "protectedPorts": [
+  5034,
+  5036,
+  5899
+ ],
+ "researchPorts": [
+  5035,
+  5037,
+  5900
+ ],
+ "phase": "Phase 2 (Research Completion) bearbeitet - 20.12.2026",
+ "lastCheckpoint": "2026-12-20",
+ "completed": [
+  "PHASE 0: Worktree/Branch, venv auf F:, Merge feature/data-engine-v2",
+  "PHASE 1: Literatur-DB (Agent): >45.000 Titel gefunden, Abstracts/Volltexte nach Zugriffstiefe gezaehlt, 68 Mechanismen extrahiert",
+  "PHASE 2: freie Daten (Agent): 97 Datensaetze mit DQ, Event-Termine FOMC/CPI/NFP, Loader mit Reserve-Schnitt ab 2026-12-14",
+  "PHASE 3: Charter, Validierungsprotokoll, Hypothesenregister (Charge 1, Praezisierung D03, Charge 2, Charge P) jeweils vor dem Lauf",
+  "PHASE 4/5: Charge 1 (12 Tageshypothesen + I01), H4-D03, Charge 2 (3 Intraday auf NQ 1m) - alle verworfen; H4-D05R EXPLORATORY",
+  "PHASE 6: Charge P (Event-Tage, Tagesstopp) auf P0 - verworfen",
+  "PHASE 7: Robustheit/Statistik: DSR (N inkl. 18.500 Altlast), White RC, Hansen SPA (Fehler behoben), Kausalitaetstests",
+  "PHASE 8: Portfolio P0 + D05R - schlechter (45 statt 59 PASSED, 6 FAILED)",
+  "PHASE 9: P0-Reproduktion exakt (172/4386, fair60 59/129, 51/129); Lucid-Regelvarianten",
+  "PHASE 10: Cashflow eval->funded->payout bis 120 Tage; 180/365 NICHT BELASTBAR",
+  "PHASE 11: Dashboard /alpha ALPHA IV Lab (5 Ansichten), Browser-Abnahme 35/35 bei 1920/1440/1024/820/390",
+  "PHASE 12: Export-Pakete gebaut und durch Entpacken + pytest verifiziert",
+  "PHASE2-1: P1-Differenz geklaert: korrekt 86 Trades / 4.553 USD (chronologisch, Filter vor Tagesregel); ALPHA-IV-P1 (85/4.086) war aus P0 gefiltert - ersetzt",
+  "PHASE2-2: P0/P1 mit 1/2/3 Ticks vollstaendig neu simuliert (AlphaLab slipgrid): P0 4386/4232/4194, P1 4553/4429/4421",
+  "PHASE2-3: Kaggle-NQ-1m-Audit: echte CME-Front-Month, rueckwaerts additiv rolladjustiert, Label = Bar-Ende, abgeschnitten; keine POC/Footprint-Nutzung",
+  "PHASE2-4: Testbarkeitsmatrix: nur OIP-P unabhaengig pruefbar; H4-O01 NICHT BESTAETIGT (127 Trades, p_ctrl 0,104, ohne beste 5 Tage -374)",
+  "PHASE2-5: Hindsight: Mechanismen L4-M01..M68 + Literaturnotizen gespeichert (mehrere 504, Stichproben per Recall gespeichert)",
+  "PHASE2-6: Literatur 2.060 Bewertungen >= Abstract (1.933 eigene), 108 Volltexte, 125 Mechanismen (57 neu)",
+  "PHASE2-7/8: Charge 3 vorregistriert (cdedfd03): E01-E04 (P0-Varianten) nicht robust/REJECTED; N01-N07 alle nicht bestanden",
+  "PHASE2-9: Funded-Cashflow ab tatsaechlichem Funded-Start berechnet - NICHT BELASTBAR (4-10 Starttage)",
+  "PHASE2-10: Doku ALPHA4_PHASE2_RESULTS.md, ALPHA4_TESTABILITY_MATRIX.md, Nachtraege; Audit-Paket neu"
+ ],
+ "running": [],
+ "result": "Kein neuer robuster Kandidat. P0/P1 bleiben 2026-spezifisch explorativ; OIP-P auf 2023-2025 nicht bestaetigt. Keine unabhaengige Bestaetigung zukuenftigen Gewinns.",
+ "next": [
+  "Forward-Pruefung P0/P1 erst nach Freeze-Ende mit echten Forward-Daten ab 14.12.2026",
+  "Laengere freie 1m-Historie fuer Retest H4-N03 suchen",
+  "V1 unabhaengig nur mit historischen Footprint-/Tickdaten (kostenpflichtig, Nutzerentscheidung)",
+  "Jump-Modell-Regimefilter vorregistrieren; Planted-Signal-Power-Check in Pipeline"
+ ],
+ "missingData": [
+  "Echte MNQ-Tickhistorie (1 Tag PARTIAL)",
+  "Historische Optionsdaten (Gamma/0DTE)",
+  "Point-in-time Makro-Konsens",
+  "8 von 11 Sektor-ETFs",
+  "Verifizierte FOMC-Uhrzeiten vor 2013"
+ ],
+ "failedDownloads": [
+  "Stooq (JS-Bot-Pruefung, nicht umgangen)",
+  "BLS-Kalender (403, Ersatz ALFRED)",
+  "Quellen mit API-Key (nicht registriert)"
+ ],
+ "reservedData": "Alle MNQ/NQ-Daten ab Handelstag 2026-12-14 sind Forward/Out-of-Sample (Freeze 13.12.2026) - nicht fuer Suche/Optimierung; Loader schneiden standardmaessig ab.",
+ "budget": {
+  "screeningConfigsMax": 24,
+  "deepeningConfigsMax": 48,
+  "totalMax": 1500,
+  "usedRegistryRows": 122
+ },
+ "sealedOpenings": [
+  {
+   "hypothesis": "H4-D05R",
+   "utc": "2026-12-15T22:50:28Z"
+  }
+ ],
+ "nextDecision": "Nutzer: Forward-Shadow-Betrieb und Tickdaten-Beschaffung freigeben; kein Merge nach main ohne Freigabe"
+}

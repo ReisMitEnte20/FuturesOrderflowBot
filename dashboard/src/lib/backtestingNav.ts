@@ -45,7 +45,7 @@ const KEEP: Record<View, string[]> = {
     "cs1", "cs1tab", "cs1v", "cs1x", "cs1q", "cs1h", "cs1d", "cs1t", "cs1r", "cs1s", "cs1g", "cs1k", "cs1m", "cs1n", "cs1c", "pp1", "pp1tab", "pp1f", "pp1c", "pp1d", "pp1rv", "pp1pr",
     "e30", "e30p", "e30s", "e30m", "h14", "h14s", "h14r", "h14st", "x30", "x30s", "lim", "lims", "e60", "e60m", "e60s", "e60h", "e60v", "e60p", "e60a",
     "mny", "mnyp", "mnyh", "mnym", "mnys", "mnyv", "mnyf", "mnyx", "mnyb", "mnyc", "mnya", "fws", "fwp", "fwc"],
-  replay: ["day", "sess", "chart", "srun", "run", "mrun", "trade", "parity", "pt", "startc", "scat", "sct", "setup", "sid", "sat", "back", "rv", "ofv", "var", "cid", "osess", "grp", "tv",
+  replay: ["day", "sess", "chart", "speed", "srun", "run", "mrun", "trade", "parity", "pt", "startc", "scat", "sct", "setup", "sid", "sat", "back", "rv", "ofv", "var", "cid", "osess", "grp", "tv",
     "poi", "rid", "plan", "pvar", "pplan", "pmode", "psess", "psetup", "ppoi", "ids", "idsl", "nypoc", "ntab", "scalp", "stab", "svar", "splan", "sacc",
     "spoi", "sptab", "sps", "spv", "spx", "spacc", "spk", "spc",
     "v2", "v2tab", "v2c", "v2acc", "v2k", "v2s", "dtm", "dtab", "dc", "dr", "dday", "lf", "lftab", "lfv", "lfz", "lfp", "lfm", "lfd",

@@ -48,6 +48,17 @@ public sealed class MainForm : Form
     private readonly Button _arStop = new() { Text = "Archivierung abbrechen", Width = 160, Height = 30, Enabled = false };
     private readonly CheckBox _arAuto = new() { Text = "Neue Aufnahmen automatisch nach dem Sammellauf komprimieren", AutoSize = true, Margin = new Padding(12, 8, 3, 3) };
     private readonly CollectorOptions _options = CollectorOptions.Load();
+
+    // Tick-Datenbank (ganze Globex-Tage -> Parquet). Eigener Prozess (dlm.py); nie parallel zu Sammellauf/Archivierung.
+    private readonly Button _dbStart = new() { Text = "Download starten", Width = 140, Height = 30 };
+    private readonly Button _dbResume = new() { Text = "Pause aufheben + fortsetzen", Width = 190, Height = 30 };
+    private readonly Button _dbStop = new() { Text = "Download stoppen", Width = 140, Height = 30, Enabled = false };
+    private readonly Button _dbPlan = new() { Text = "Plan / Status", Width = 110, Height = 30 };
+    private readonly Button _dbConfig = new() { Text = "Konfiguration …", Width = 120, Height = 30 };
+    private readonly Button _dbCenter = new() { Text = "Data Center öffnen", Width = 140, Height = 30 };
+    private readonly Label _dbStatus = new() { AutoSize = false, Width = 1000, Height = 20, Margin = new Padding(3, 4, 3, 3) };
+    private readonly System.Windows.Forms.Timer _dbTimer = new() { Interval = 5000 };
+    private DatabaseRunner? _db;
     private ArchiveRunner? _archive;
     private bool _archiveBusy;
 
@@ -59,7 +70,7 @@ public sealed class MainForm : Form
     public MainForm()
     {
         Text = $"ATAS-Session-Collector v{Program.AppVersion}";
-        Width = 1080; Height = 820; StartPosition = FormStartPosition.CenterScreen; MinimumSize = new Size(900, 640);
+        Width = 1080; Height = 890; StartPosition = FormStartPosition.CenterScreen; MinimumSize = new Size(900, 700);
 
         foreach (var s in SessionCalendar.Sessions) _session.Items.Add(s.DisplayName);
         _session.Items.Add("Benutzerdefiniert (Uhrzeit + Zeitzone)");
@@ -97,6 +108,15 @@ public sealed class MainForm : Form
         _arAnalyze.Click += async (_, _) => await ArchiveAnalyze();
         _arCompress.Click += async (_, _) => await ArchiveCompress(null, ask: true);
         _arRestore.Click += async (_, _) => await ArchiveRestore();
+        _db = new DatabaseRunner(_tools);
+        _dbStart.Click += (_, _) => DbStart(resume: false);
+        _dbResume.Click += (_, _) => DbStart(resume: true);
+        _dbStop.Click += (_, _) => { _db?.RequestStop(); _dbStop.Enabled = false; _dbStatus.Text = "Stopp angefordert – der laufende Tag wird kontrolliert beendet."; };
+        _dbPlan.Click += (_, _) => DbPlan();
+        _dbConfig.Click += (_, _) => DbConfig();
+        _dbCenter.Click += (_, _) => OpenUrl("http://127.0.0.1:5899/datacenter");
+        _dbTimer.Tick += (_, _) => DbRefresh();
+        _dbTimer.Start();
         _arStop.Click += (_, _) => { _archive?.RequestStop(); _arStop.Enabled = false; _stepLabel.Text = "Archivierung: Abbruch angefordert - aktuelle Datei wird verworfen, Original bleibt."; };
 
         RefreshPreview();
@@ -220,7 +240,15 @@ public sealed class MainForm : Form
         split.Panel2.Controls.Add(_progress);
         split.Panel2.Controls.Add(_stepLabel);
 
+        var dbBar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 66, FlowDirection = FlowDirection.LeftToRight, Padding = new Padding(8, 2, 8, 2), WrapContents = true };
+        dbBar.Controls.Add(new Label { Text = "Tick-Datenbank (ganze Tage):", AutoSize = true, Margin = new Padding(3, 9, 6, 3), Font = new Font(SystemFonts.DefaultFont, FontStyle.Bold) });
+        dbBar.Controls.AddRange(new Control[] { _dbStart, _dbResume, _dbStop, _dbPlan, _dbConfig, _dbCenter });
+        dbBar.SetFlowBreak(_dbCenter, true);
+        _dbStatus.Margin = new Padding(178, 2, 3, 3);
+        dbBar.Controls.Add(_dbStatus);
+
         Controls.Add(split);
+        Controls.Add(dbBar);
         Controls.Add(archiveBar);
         Controls.Add(runBar);
         Controls.Add(inputs);
@@ -423,6 +451,77 @@ public sealed class MainForm : Form
         _archive = new ArchiveRunner(_tools, dataDir);
         if (!_archive.ScriptPresent) { MessageBox.Show(this, "bridge\\atas_archive.py fehlt in der Installation: " + _tools.ArchiveScript); return false; }
         return true;
+    }
+
+    // ---------------- Tick-Datenbank ----------------
+    private bool DbReady(out string dataDir)
+    {
+        dataDir = _output.Text;
+        if (_db is null || !_db.ScriptPresent) { MessageBox.Show(this, "bridge\\dataengine\\dlm.py fehlt in der Installation.", "Tick-Datenbank"); return false; }
+        if (!AppPaths.Validate(dataDir, out var why)) { MessageBox.Show(this, "Datenordner nicht verfuegbar: " + why); return false; }
+        return true;
+    }
+
+    private void DbStart(bool resume)
+    {
+        if (!DbReady(out var dataDir)) return;
+        if (!_start.Enabled || _archiveBusy) { MessageBox.Show(this, "Erst den Sammellauf bzw. die Archivierung beenden – ATAS-Replay kann nur einen Lauf gleichzeitig bedienen.", "Belegt"); return; }
+        if (_db!.RunningPid() is { } pid) { MessageBox.Show(this, $"Der Download laeuft bereits (PID {pid}).", "Tick-Datenbank"); return; }
+        var c = _db.EnsureConfig(dataDir);
+        if (!resume)
+        {
+            c["from"] = DateOnly.FromDateTime(_from.Value).ToString("yyyy-MM-dd");
+            c["to"] = DateOnly.FromDateTime(_to.Value).ToString("yyyy-MM-dd");
+            _db.SaveConfig(c);
+        }
+        var (code, plan) = _db.RunShort("plan");
+        AppendDetail("\n=== TICK-DATENBANK PLAN " + DateTime.Now.ToString("HH:mm:ss") + " ===\n" + plan.Trim());
+        if (code != 0) { MessageBox.Show(this, "Plan fehlgeschlagen:\n" + plan, "Tick-Datenbank", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+        var ok = MessageBox.Show(this,
+            $"Ganze CME-Globex-Tage {DatabaseRunner.Str(c, "from")} bis {DatabaseRunner.Str(c, "to")} ({DatabaseRunner.Str(c, "instrument")}, Monatskontrakt laut Rollkalender) " +
+            $"per ATAS-Replay laden und als geprüfte Parquet-Dateien speichern.\n\nZiel: {DatabaseRunner.Str(c, "tickdbRoot")}\n\n" +
+            "ATAS muss laufen (Chart mit dem passenden Kontrakt, Replay verfügbar). Bei einem systematischen Fehler pausiert der Lauf sofort. " +
+            "Live-Zeitfenster aus der Konfiguration werden nicht berührt.\n\n" + (resume ? "Pause aufheben und fortsetzen?" : "Jetzt starten?"),
+            "Tick-Datenbank", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (ok != DialogResult.Yes) return;
+        var reg = DatabaseRunner.RegisterForDashboard(DatabaseRunner.Str(c, "tickdbRoot")!, DatabaseRunner.Str(c, "stateDir")!);
+        if (reg != null) AppendDetail("Dashboard-Zuordnung: " + reg);
+        try { AppendDetail("Download gestartet, Log: " + _db.Start(resume)); }
+        catch (Exception ex) { MessageBox.Show(this, "Start fehlgeschlagen: " + ex.Message, "Tick-Datenbank"); }
+        DbRefresh();
+    }
+
+    private void DbPlan()
+    {
+        if (!DbReady(out var dataDir)) return;
+        _db!.EnsureConfig(dataDir);
+        var (_, txt) = _db.RunShort("status");
+        AppendDetail("\n=== TICK-DATENBANK STATUS " + DateTime.Now.ToString("HH:mm:ss") + " ===\n" + txt.Trim());
+    }
+
+    private void DbConfig()
+    {
+        if (!DbReady(out var dataDir)) return;
+        _db!.EnsureConfig(dataDir);
+        try { Process.Start(new ProcessStartInfo("notepad.exe", "\"" + _db.ConfigPath + "\"") { UseShellExecute = false }); }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message); }
+    }
+
+    private void DbRefresh()
+    {
+        if (_db is null) return;
+        var pid = _db.RunningPid();
+        var line = _db.Describe(out var paused);
+        _dbStart.Enabled = pid is null;
+        _dbResume.Enabled = pid is null && paused != null;
+        _dbStop.Enabled = pid is not null;
+        _dbStatus.ForeColor = paused != null ? Color.Firebrick : pid is not null ? Color.DarkGreen : SystemColors.ControlText;
+        _dbStatus.Text = (pid is not null ? "LÄUFT – " : paused != null ? "PAUSIERT: " + paused + " – " : "") + (line ?? "noch kein Download");
+    }
+
+    private static void OpenUrl(string url)
+    {
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
     }
 
     private void SetArchiveBusy(bool busy)

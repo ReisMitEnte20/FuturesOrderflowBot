@@ -29,6 +29,13 @@ public sealed class AlphaSim
         skip = null;
         var bars = s.Bars;
         if (!s.Index.TryGetValue(sig.DecidedAt, out int k0)) { skip = "Einstiegskerze fehlt (Lücke oder Sessionende)"; return null; }
+        if (spec.EntryDelayBars is > 0 and var delay)
+        {
+            // Stress: verspäteter Einstieg – nur innerhalb derselben lückenlosen Session (keine Verschiebung über eine Datenlücke).
+            int kd = k0 + delay;
+            if (kd >= bars.Count || bars[kd].OpenTime != bars[k0].OpenTime.AddMinutes(delay)) { skip = "Einstiegskerze fehlt (Lücke oder Sessionende)"; return null; }
+            k0 = kd;
+        }
         var b0 = bars[k0];
         var closeOut = s.W.CloseOutUtc;
         if (b0.OpenTime >= closeOut) { skip = "Close-Out – keine Einstiege"; return null; }

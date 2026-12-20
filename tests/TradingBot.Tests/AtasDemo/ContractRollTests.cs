@@ -36,7 +36,10 @@ public sealed class ContractRollTests
 
     private static readonly HashSet<DateOnly> UsHolidays2026_2027 = new()
     {
-        // NYSE/CME-Börsenfeiertage (Aktienindex) 2026/2027 – nur zur Prüfung, dass kein Rolltermin auf einen Feiertag fällt
+        // NYSE/CME-Börsenfeiertage (Aktienindex) 2023–2027 – nur zur Prüfung, dass kein Rolltermin auf einen Feiertag fällt
+        new(2023, 1, 2), new(2023, 1, 16), new(2023, 2, 20), new(2023, 4, 7), new(2023, 5, 29), new(2023, 6, 19), new(2023, 7, 4), new(2023, 9, 4), new(2023, 11, 23), new(2023, 12, 25),
+        new(2024, 1, 1), new(2024, 1, 15), new(2024, 2, 19), new(2024, 3, 29), new(2024, 5, 27), new(2024, 6, 19), new(2024, 7, 4), new(2024, 9, 2), new(2024, 11, 28), new(2024, 12, 25),
+        new(2025, 1, 1), new(2025, 1, 9), new(2025, 1, 20), new(2025, 2, 17), new(2025, 4, 18), new(2025, 5, 26), new(2025, 6, 19), new(2025, 7, 4), new(2025, 9, 1), new(2025, 11, 27), new(2025, 12, 25),
         new(2026, 1, 1), new(2026, 1, 19), new(2026, 2, 16), new(2026, 4, 3), new(2026, 5, 25), new(2026, 6, 19), new(2026, 7, 3), new(2026, 9, 7), new(2026, 11, 26), new(2026, 12, 25),
         new(2027, 1, 1), new(2027, 1, 18), new(2027, 2, 15), new(2027, 3, 26), new(2027, 5, 31), new(2027, 6, 18), new(2027, 7, 5), new(2027, 9, 6), new(2027, 11, 25), new(2027, 12, 24),
     };
@@ -45,7 +48,7 @@ public sealed class ContractRollTests
     public void Repo_roll_calendar_covers_every_quarter_2026_2027_with_the_cme_monday_rule()
     {
         var cal = TestRolls.Repo;
-        cal.Entries.Select(e => $"{e.Month}{e.Year}").Should().Equal("H2026", "M2026", "U2026", "Z2026", "H2027", "M2027", "U2027", "Z2027");
+        cal.Entries.Select(e => $"{e.Month}{e.Year}").Should().Equal("H2023", "M2023", "U2023", "Z2023", "H2024", "M2024", "U2024", "Z2024", "H2025", "M2025", "U2025", "Z2025", "H2026", "M2026", "U2026", "Z2026", "H2027", "M2027", "U2027", "Z2027");
         // Nutzerprüfung der offiziellen CME-Tabelle: Dezember 2026 rollt am Montag, 14.12.2026 (nicht am 10.12.)
         cal.Of(new FuturesContract("MNQ", 'Z', 2026))!.RollDate.Should().Be(D(2026, 12, 14));
         foreach (var e in cal.Entries)
@@ -59,6 +62,22 @@ public sealed class ContractRollTests
             e.LastTradeDate.Should().Be(last, $"{e.Month}{e.Year}: letzter Handelstag");
         }
         cal.Of(new FuturesContract("MNQ", 'M', 2026))!.LastTradeDate.Should().Be(D(2026, 6, 18));   // Juneteenth 19.06.2026
+    }
+
+    [Fact]
+    public void Front_month_is_known_for_history_back_to_2023_and_fails_closed_before_the_first_roll()
+    {
+        var cal = TestRolls.Repo;
+        cal.ValidFrom.Should().Be(D(2023, 3, 13));
+        cal.Front("MNQ", D(2023, 3, 10)).Should().BeNull();                // vor dem ersten Rolltermin: Vorgänger unbekannt
+        FuturesContract.Problem("MNQH3", "MNQ", D(2023, 3, 10), cal).Should().Contain("beginnt erst");
+        cal.Front("MNQ", D(2023, 3, 13))!.Code.Should().Be("MNQM3");
+        cal.Front("MNQ", D(2024, 6, 14))!.Code.Should().Be("MNQM4");      // Fr vor dem Roll 17.06.2024
+        cal.Front("MNQ", D(2024, 6, 17))!.Code.Should().Be("MNQU4");
+        cal.Front("MNQ", D(2025, 9, 15))!.Code.Should().Be("MNQZ5");      // U25-Roll 15.09.2025 (Sekundärquelle)
+        cal.Front("MNQ", D(2025, 12, 12))!.Code.Should().Be("MNQZ5");
+        cal.Front("MNQ", D(2025, 12, 15))!.Code.Should().Be("MNQH6");
+        cal.Front("MNQ", D(2026, 1, 2))!.Code.Should().Be("MNQH6");       // erster Datentag des Datenbank-Primärzeitraums
     }
 
     [Fact]

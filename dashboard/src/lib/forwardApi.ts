@@ -45,6 +45,31 @@ export interface LiveCounters { linesReceived: number; trades: number }
 export interface LiveState { listener: { port: number; error: string | null }; state: { status: string; statusNote: string; instrument: string | null; tickSize: number | null;
   lastMarketTime: string | null; lastMessageUtc: string | null; counters: LiveCounters } }
 
+// ALPHA3-SHADOW-01: P0 | P1 virtuell auf denselben Vorwärtssessions (nur Rechnung, keine Orders).
+export interface ShadowStrategyDef { key: string; label: string; direction: string }
+export interface ShadowConfig { id: string; frozenAt: string; freezeUtc: string; note: string; baseConfig: string; orderPermission: boolean; qty: number;
+  primarySlip: number; stressSlip: number; journalSlips: number[]; strategies: ShadowStrategyDef[] }
+export interface ShadowSignal { strategy: string; id: number; kind: string; session: string; day: string; long: boolean; decidedAt: string; refPrice: number; stop: number;
+  stopPts: number | null; entryUtc: string | null; entry: number | null; exitUtc: string | null; exit: number | null; exitReason: string | null; decision: string; reason: string | null;
+  qty: number; net: number | null; netBySlip: Record<string, number | null>; maePts: number | null; mfePts: number | null; maeR: number | null; mfeR: number | null;
+  movePts: number | null; missedNet: number | null }
+export interface ShadowSide { strategy: string; label: string; primary: FwdAccount; stress: FwdAccount; signals: number; taken: number; rejectedByRules: number;
+  droppedByDirection: number; missedNet: number }
+export interface ShadowView { generatedUtc: string; config: ShadowConfig; configSha256: string; sourceDir: string; sourceIsOwn: boolean; accountStart: string | null;
+  accountDays: string[]; incompleteFrom: string | null; incompleteWhy: string | null; completeSessions: number; sides: ShadowSide[]; signals: ShadowSignal[];
+  checks: FwdCheck[]; notes: string[] }
+/** Diagnose ALPHA3-SHADOW-01 (außerhalb des eingefrorenen Pfads): Datenbereitschaft getrennt von technischen Kontrollen. */
+export interface ShadowSessionState { day: string; session: string; startUtc: string; endUtc: string; state: string; stage: string; expectedContract: string; contract: string;
+  captureId: string | null; rawTrades: number | null; minutes: number | null; expectedMinutes: number | null; ledgerStatus: string | null; ledgerReason: string | null;
+  registeredUtc: string | null; sessionFileReadable: boolean | null; nyPriorDay: string | null; nyPrior: string; rawSignals: number; takenP0: number; takenP1: number;
+  droppedP1: number; detail: string }
+export interface ShadowCheck { name: string; kind: string; state: string; expected: string; actual: string }
+export interface ShadowReadiness { generatedUtc: string; status: string; statusText: string; tone: "ok" | "warn" | "bad"; blockReason: string | null; nextStep: string;
+  firstMissingStage: string | null; sourceDir: string; sourceFromEnv: boolean; sourceExists: boolean; ledgerEntries: number; completeSessions: number; accountDays: number;
+  accountStart: string | null; incompleteFrom: string | null; tradesP0: number; tradesP1: number; lastIngestUtc: string | null; journalLines: number;
+  lastJournalUtc: string | null; interimAllowed: boolean; decisionAllowed: boolean; shadowFreezeUtc: string; sessions: ShadowSessionState[]; technical: ShadowCheck[];
+  data: ShadowCheck[]; notes: string[]; error: string | null }
+
 async function j<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(apiUrl(path), init);
   const body = await r.json().catch(() => ({}));
@@ -53,6 +78,10 @@ async function j<T>(path: string, init?: RequestInit): Promise<T> {
 }
 export const forwardApi = {
   view: (signal?: AbortSignal) => j<FwdView>("/api/backtest/ofv2/forward", { signal }),
+  shadow: (signal?: AbortSignal) => j<ShadowView>("/api/backtest/ofv2/forward/shadow", { signal }),
+  shadowStatus: (signal?: AbortSignal) => j<ShadowReadiness>("/api/backtest/ofv2/forward/shadow/status", { signal }),
+  shadowSession: (day: string, session: string, signal?: AbortSignal) =>
+    j<import("./alphaApi").Alpha3Session>(`/api/backtest/ofv2/forward/shadow/session?day=${encodeURIComponent(day)}&session=${encodeURIComponent(session)}`, { signal }),
   ingest: () => j<{ results: string[]; view: FwdView }>("/api/backtest/ofv2/forward/ingest", { method: "POST" }),
   recorder: (signal?: AbortSignal) => j<FwdRecorder>("/api/backtest/ofv2/forward/recorder", { signal }),
   live: (signal?: AbortSignal) => j<LiveState>("/api/marketdata/live/state", { signal }),

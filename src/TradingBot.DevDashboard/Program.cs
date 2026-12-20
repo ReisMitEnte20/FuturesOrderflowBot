@@ -43,6 +43,7 @@ builder.Services.AddSingleton(tickReplay);
 // ATAS-Demo-Journal (nur lesen; der Adapter in ATAS schreibt). Keine Orders, keine Execution-Referenz.
 builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Demo.DemoJournalService(repoRoot ?? AppContext.BaseDirectory));
 builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Demo.TickDbService());
+builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.DataCenter.DataCenterService());
 builder.Services.AddSingleton<TradingBot.DevDashboard.Services.Demo.DemoControlService>();
 // LONDON + NEW YORK (gemeinsamer Lauf, eine Strategie, ein Konto) – Plan und Lauf ueber die bestehende Tick-Engine; Laeufe
 // liegen lokal unter artifacts/sessions-runs (gitignored).
@@ -489,6 +490,15 @@ demo.MapGet("/replay", (string run, string sig, bool? history, TradingBot.DevDas
 {
     try { return Results.Ok(s.Replay(run, sig, history ?? false)); }
     catch (Exception ex) when (ex is ArgumentException or FileNotFoundException) { return Results.NotFound(new { error = ex.Message }); }
+});
+
+// Data Center: lokale MNQ-Tickdatenbank (Kalender, Tagesdetail, Download-Fortschritt). Nur lesen; Downloads startet der Collector.
+var dc = app.MapGroup("/api/datacenter").RequireCors(ReactCors);
+dc.MapGet("/", (TradingBot.DevDashboard.Services.DataCenter.DataCenterService s) => Results.Ok(s.Get(DateTimeOffset.UtcNow)));
+dc.MapGet("/day", (string day, string contract, TradingBot.DevDashboard.Services.DataCenter.DataCenterService s) =>
+{
+    try { return s.Day(day, contract) is { } m ? Results.Ok(m) : Results.NotFound(new { error = "kein Manifest für " + day + " " + contract }); }
+    catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
 });
 
 var ss = app.MapGroup("/api/backtest/sessions").RequireCors(ReactCors);
@@ -1041,6 +1051,10 @@ ofv2.MapGet("/forward/recorder", (IServiceProvider sp) => Fwd(sp, s => Results.O
 ofv2.MapPost("/forward/ingest", (IServiceProvider sp) => Fwd(sp, s => Results.Ok(s.ForwardIngest())));
 ofv2.MapGet("/forward/session", (string key, string day, bool? probe, IServiceProvider sp) =>
     Fwd(sp, s => s.ForwardReplay(key, day, probe ?? false) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Session nicht gefunden." })));
+// ALPHA3-SHADOW-01: P0 (B/R0) und P1 (nur Short) virtuell auf denselben Vorwärtssessions; nur Rechnung, keine Orders (docs/alpha/ALPHA3_FORWARD_REGISTER.md).
+ofv2.MapGet("/forward/shadow", (IServiceProvider sp) => Fwd(sp, s => Results.Ok(s.ShadowCompare())));
+ofv2.MapGet("/forward/shadow/status", (IServiceProvider sp) => Fwd(sp, s => Results.Ok(s.ShadowStatus())));
+ofv2.MapGet("/forward/shadow/session", (string day, string session, IServiceProvider sp) => Fwd(sp, s => Results.Ok(s.ShadowSession(day, session))));
 ofv2.MapPost("/forward/decisions", (TradingBot.DevDashboard.Services.Research.FwdDecisionRequest q, IServiceProvider sp) => Fwd(sp, s => Results.Ok(s.AddDecision(q))));
 static IResult Fwd(IServiceProvider sp, Func<TradingBot.DevDashboard.Services.Research.OrderflowV2Service, IResult> f)
 {
@@ -1225,6 +1239,20 @@ alpha.MapGet("/propfirms", (TradingBot.DevDashboard.Services.Alpha.AlphaLabServi
 alpha.MapGet("/spec-schema", (TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(s.SpecSchema));
 alpha.MapGet("/data-quality", (TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(s.DataQuality));
 alpha.MapGet("/forward", (TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(s.Forward));
+alpha.MapGet("/pair", (TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(s.Pair));
+alpha.MapGet("/pair/starts", (string? variant, int? slip, string? stress, int? horizon, string? status, TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) =>
+    AlphaSafe(() => s.PairStarts(variant, slip, stress, horizon, status)));
+alpha.MapGet("/pair/account", (string? variant, int? slip, string? start, TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) =>
+    AlphaSafe(() => s.PairAccount(variant, slip, start)));
+// PROJECT ALPHA III (nur lesen): Ergebnisse, Entscheidungen je Variante, 1m-Session mit Delta für das Trade-Replay.
+alpha.MapGet("/alpha3", (TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(s.Alpha3));
+alpha.MapGet("/alpha3/trades", (string? variant, int? slip, TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(() => s.Alpha3Trades(variant, slip)));
+alpha.MapGet("/alpha3/session", (string? day, string? session, TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(() => s.Alpha3Session(day, session)));
+// PROJECT ALPHA IV (nur lesen): Command Center, Leaderboard, Graveyard, Geld, Paper-Bibliothek aus <AlphaHome>/alpha4/dashboard.
+alpha.MapGet("/alpha4/papers", (string? q, bool? reviewed, string? family, int? minAccess, int? yearFrom, string? sort, int? page, int? pageSize,
+    TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) =>
+    AlphaSafe(() => s.Alpha4Papers(new(q, reviewed, family, minAccess, yearFrom, sort, page ?? 1, pageSize ?? 50))));
+alpha.MapGet("/alpha4/{section}", (string section, TradingBot.DevDashboard.Services.Alpha.AlphaLabService s) => AlphaSafe(() => s.Alpha4(section)));
 
 // Paper-Research-Einträge (Quelle, Hypothese, Regeln, dokumentierte Abweichungen).
 quant.MapGet("/papers", async (QuantApiService s, CancellationToken ct) => Results.Ok(await s.ListPapersAsync(ct)));

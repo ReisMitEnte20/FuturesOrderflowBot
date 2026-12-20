@@ -6,9 +6,23 @@
 
 export type AlphaView =
   | "overview" | "research" | "papers" | "strategies" | "optimizer" | "leaderboard"
-  | "robustness" | "evaluation" | "funded" | "trades" | "data" | "forward";
+  | "robustness" | "evaluation" | "funded" | "compare" | "trades" | "data" | "forward"
+  | "command" | "p0p1" | "money" | "shadow" | "explorer" | "lab3" | "data3"
+  | "a4command" | "a4board" | "a4money" | "a4papers" | "a4graveyard";
 
 export const ALPHA_VIEWS: { key: AlphaView; label: string; hint: string }[] = [
+  { key: "command", label: "Command Center", hint: "P0 | P1, Abstand, Zahlungen" },
+  { key: "a4command", label: "ALPHA IV Übersicht", hint: "Forschungsstand, Zähler, Kandidaten" },
+  { key: "a4board", label: "ALPHA IV Leaderboard", hint: "Status je Strategie" },
+  { key: "a4money", label: "ALPHA IV Geld", hint: "Evaluation → Funded → Auszahlung" },
+  { key: "a4papers", label: "ALPHA IV Paper Library", hint: "Literaturdatenbank" },
+  { key: "a4graveyard", label: "Research Graveyard", hint: "verworfen und warum" },
+  { key: "p0p1", label: "P0 gegen P1", hint: "Equity, Drawdown, Kalender" },
+  { key: "money", label: "Geld (ALPHA3)", hint: "sieben Ebenen, ab Eval/Funded" },
+  { key: "shadow", label: "Forward P0 | P1", hint: "virtuell, ab Freeze" },
+  { key: "explorer", label: "P0/P1 Trades", hint: "jeder Trade, Replay" },
+  { key: "lab3", label: "ALPHA III Prüfungen", hint: "Kreuzprüfung, Robustheit, ML" },
+  { key: "data3", label: "Tickdaten", hint: "echt/generiert, Lücken" },
   { key: "overview", label: "Übersicht", hint: "Status, Reproduktion, Hinweise" },
   { key: "research", label: "Forschung", hint: "Studien, Registrierung, Urteil" },
   { key: "papers", label: "Paper Library", hint: "Literatur, Bewertungen, Mechanismen" },
@@ -18,13 +32,14 @@ export const ALPHA_VIEWS: { key: AlphaView; label: string; hint: string }[] = [
   { key: "robustness", label: "Robustheit", hint: "ALPHA-002 / ALPHA-001" },
   { key: "evaluation", label: "Evaluation", hint: "ALPHA-003 Lucid-Größen" },
   { key: "funded", label: "Funded", hint: "ALPHA-006 Monte Carlo" },
+  { key: "compare", label: "Vergleich & Auszahlungen", hint: "ALPHA2 P0–P5, Geldkette" },
   { key: "trades", label: "Trade Explorer", hint: "Trades eines Versuchs" },
   { key: "data", label: "Datenqualität", hint: "Sessions, Lücken, Quelle" },
   { key: "forward", label: "Vorwärtstest", hint: "getrennt von Forschung" },
 ];
 
 export function normalizeAlphaView(raw: string | null | undefined): AlphaView {
-  return (ALPHA_VIEWS.find((v) => v.key === raw)?.key ?? "overview");
+  return (ALPHA_VIEWS.find((v) => v.key === raw)?.key ?? "command");
 }
 
 // ---------------------------------------------------------------- Zahlen / Daten (de-DE)
@@ -157,7 +172,7 @@ export function paperLink(p: { url?: string | null; doi?: string | null; arxivId
 /** Bestehendes Replay (Backtesting → Replay) für Tag + Session eines Trades. Der Alpha-Trade selbst wird dort nicht eingezeichnet. */
 export function replayLinkFor(day: string, session: string): string {
   const sess = session === "London" ? "london" : session === "NewYork" || session === "New York" ? "newyork" : "both";
-  const q = new URLSearchParams({ view: "replay", day, sess, chart: "1m" });
+  const q = new URLSearchParams({ view: "replay", day, sess, chart: "1m", speed: "1" });
   return `/backtesting?${q}`;
 }
 

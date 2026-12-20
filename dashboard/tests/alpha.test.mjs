@@ -7,12 +7,13 @@ import {
   buildSpec, specLabel, specWarnings, DEFAULT_FORM, leaderboardQuery, DEFAULT_LEADERBOARD, countRows, groupName, CAT, FAMILY_COLOR,
 } from "../src/lib/alphaFormat.ts";
 
-test("zwölf Ansichten, unbekannte → Übersicht", () => {
-  assert.equal(ALPHA_VIEWS.length, 12);
-  assert.equal(new Set(ALPHA_VIEWS.map((v) => v.key)).size, 12);
+test("fünfundzwanzig Ansichten (inkl. ALPHA IV), unbekannte → Command Center", () => {
+  assert.equal(ALPHA_VIEWS.length, 25);
+  assert.equal(new Set(ALPHA_VIEWS.map((v) => v.key)).size, 25);
   assert.equal(normalizeAlphaView("funded"), "funded");
-  assert.equal(normalizeAlphaView("quatsch"), "overview");
-  assert.equal(normalizeAlphaView(null), "overview");
+  assert.equal(normalizeAlphaView("quatsch"), "command");
+  assert.equal(normalizeAlphaView(null), "command");
+  assert.equal(normalizeAlphaView("a4papers"), "a4papers");
 });
 
 test("deutsche Zahlen- und Datumsformate", () => {
@@ -66,8 +67,8 @@ test("Spec-Baukasten: Originalregel minimal, Abweichungen ausdrücklich, keine G
 });
 
 test("Replay-Link für Tag + Session nutzt das bestehende Backtesting-Replay", () => {
-  assert.equal(replayLinkFor("2026-01-06", "NewYork"), "/backtesting?view=replay&day=2026-01-06&sess=newyork&chart=1m");
-  assert.equal(replayLinkFor("2026-01-06", "London"), "/backtesting?view=replay&day=2026-01-06&sess=london&chart=1m");
+  assert.equal(replayLinkFor("2026-01-06", "NewYork"), "/backtesting?view=replay&day=2026-01-06&sess=newyork&chart=1m&speed=1");
+  assert.equal(replayLinkFor("2026-01-06", "London"), "/backtesting?view=replay&day=2026-01-06&sess=london&chart=1m&speed=1");
 });
 
 test("Paper-Link: URL vor DOI vor arXiv vor SSRN", () => {

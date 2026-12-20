@@ -1,0 +1,1091 @@
+{
+ "schema": "prior-tried-1",
+ "created": "2026-12-15",
+ "source": "docs/alpha4/WHAT_WE_ALREADY_TRIED.md",
+ "data_classes": {
+  "A": "echte MNQ-Ticks",
+  "B": "MNQ-1m-Kerzen",
+  "B/F": "448 ATAS-Sessions: 1m + Minuten-Footprint original, Intra-Minute-Reihenfolge erfunden",
+  "C": "NQ",
+  "D": "Proxy",
+  "E": "Makro/Kalender",
+  "F": "generiert/synthetisch"
+ },
+ "cost_model": "ab 21D/Eval30/ALPHA: 0,50 USD je Seite und Kontrakt + 1 Tick Slippage je Market-Fill (= 2,00 USD RT je MNQ); ältere Läufe 0,39 USD/Seite",
+ "consumed_configs_on_448": {
+  "documented_N_dsr": 15826,
+  "registry_trials": 15406,
+  "estimate_total_strategy_configs": 18530,
+  "estimate_descriptive_stress_extra": 280,
+  "recommended_N_for_dsr": 18500
+ },
+ "entries": [
+  {
+   "id": "fehlausbruch-delta-v1",
+   "name": "Fehlausbruch + 4RxV-Delta (inkl. hvn-ha/hvn/ha, ohne OF)",
+   "family": "fehlausbruch-tick",
+   "mechanism": "Gescheiterter Stop-Run über 5m-Extrem mit Delta-Drehung fängt Ausbruchs-Trader.",
+   "data_class": "A (1 Session London 2026-12-03)",
+   "params": "Level letzte 5m-Kerze, 4RxV P4, Trigger 5 min, Stop Extrem-1 Tick, Ziel 2R; Filter HVN/HA",
+   "n_configs": 5,
+   "result_summary": "10 Tr +149,20 PF 2,02; ohne 2 beste −33,24; HVN+HA 1 Tr +44,72; HA 4 Tr −39,12; 0,39 USD/Seite, 1 Tick",
+   "net_usd": 149.2,
+   "trades": 10,
+   "rejection_reason": "Kein Edge-Nachweis (10 Trades, 1 Tag); Schlussprüfung nie durchgeführt",
+   "retest_with_better_data": {
+    "value": true,
+    "reason": "Einzige tick-native Regel; ≥ 20 Tick-Sessions inkl. NY-Rohstrom nötig"
+   },
+   "docs": [
+    "docs/STRATEGY_V1_FREEZE.md",
+    "docs/STRATEGY_V1_RESULTS.md",
+    "docs/SETUP_BACKTEST_2026-12-02.md"
+   ],
+   "code": [
+    "src/TradingBot.Application/MarketState/Setups/FailedBreakoutDeltaSetup.cs",
+    "src/TradingBot.Application/MarketState/Setups/SetupBacktest.cs",
+    "src/TradingBot.DevDashboard/Services/Mtf/MtfRunService.cs"
+   ]
+  },
+  {
+   "id": "kerzen-v2-abc",
+   "name": "Strategiesuche V2 Kerzen A/B/C × 1R/2R",
+   "family": "preis-setups",
+   "mechanism": "Fehlausbruch / Ausbruch-Rücktest / Trend-Pullback EMA9 auf reinen 1m-Kerzen.",
+   "data_class": "B (448, IS bis 31.08., OOS ab 01.09.)",
+   "params": "3 Setups × Ziel 1R/2R × 2 Sessions",
+   "n_configs": 12,
+   "result_summary": "A-1R 4.176 Tr −9.045,78 (OOS −3.093); C-1R NY IS +1.875,86 → OOS −549,50; keine Konfiguration erfüllt Auswahlregel",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Auswahlregel (≥100 Tr, netto>0, PF≥1,10) verfehlt; OOS-Fenster damit verbraucht",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Reine Preisregel, 1m reicht"
+   },
+   "docs": [
+    "docs/STRATEGY_RESEARCH_V2_FREEZE.md",
+    "docs/STRATEGY_RESEARCH_V2_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.Application/Strategies/Research/SessionCandleSetupStrategy.cs",
+    "src/TradingBot.Application/Strategies/Research/CandleStrategyCatalog.cs",
+    "src/TradingBot.DevDashboard/Services/Research/StrategySearchService.cs"
+   ]
+  },
+  {
+   "id": "ofv-l5",
+   "name": "OFV Fehlausbruch 5m-Level + Delta/HVN/HA",
+   "family": "fehlausbruch-1m",
+   "mechanism": "Fehlausbruch am 1m-Schluss mit Orderflow-Filter.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden)",
+   "params": "2 Level × 5 Varianten × 1/2 Ticks",
+   "n_configs": 20,
+   "result_summary": "Nur Preis 5.168 Tr −4.169,54 PF 0,95; +Delta −2.538; +HVN −2.469; +HA −1.044; Lauf ofv-20261204-174125",
+   "net_usd": -4169.54,
+   "trades": 5168,
+   "rejection_reason": "Filter senken nur Tradezahl, je Trade schlechter",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Tick-Version ist fehlausbruch-delta-v1"
+   },
+   "docs": [
+    "docs/ORDERFLOW_1M_VARIANTS.md"
+   ],
+   "code": [
+    "src/TradingBot.Application/Strategies/Research/OrderflowCandleStrategy.cs",
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowVariantService.cs"
+   ]
+  },
+  {
+   "id": "or15-preis",
+   "name": "OR15 Fehlausbruch (preis/delta/hvn/ha/kombi)",
+   "family": "opening-range",
+   "mechanism": "Sweep eines 15-min-Opening-Range-Extrems mit Rückkehr.",
+   "data_class": "B / B/F (448) + 3 frische Tage",
+   "params": "Range 3×5m, 1 Kandidat je Richtung/Session, Ziel 2R",
+   "n_configs": 5,
+   "result_summary": "Preis 300 Tr +608,50 PF 1,11 (2 Ticks +404), ohne 3 beste Tage negativ; +Delta 46 Tr −582,88; frische Tage 2 Tr −30,06",
+   "net_usd": 608.5,
+   "trades": 300,
+   "rejection_reason": "Bestwert aus 10 Varianten, rein IS, tagesgetrieben",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Preisregel; nur Forward (zählt als gesehene Zelle)"
+   },
+   "docs": [
+    "docs/ORDERFLOW_1M_VARIANTS.md",
+    "docs/OR15_FRESH_DAYS_FREEZE.md"
+   ],
+   "code": [
+    "src/TradingBot.Application/Strategies/Research/OrderflowCandleStrategy.cs"
+   ]
+  },
+  {
+   "id": "poi-momentum",
+   "name": "POI-Momentum (alle POI-Typen, Setup A/B, Momentum/Volumen/VWAP)",
+   "family": "poi-reaktion",
+   "mechanism": "Reaktion an Vor-Session-POC/VAH/VAL/LVN/HVN/VWAP.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden)",
+   "params": "POI-Typ × A/B × 5 Einstiege × 2 Exits × Session",
+   "n_configs": 1628,
+   "result_summary": "Alle POIs 2.626 Tr −5.727,28 (Trailing −6.883); +Mom+Vol 1.084 Tr +709 (+1 Tick −356); ny-poc 146 Tr +4.117 (→ V1); london-val +2.277 (H1 negativ)",
+   "net_usd": -5727.28,
+   "trades": 2626,
+   "rejection_reason": "Brutto ≈ 0 vor Kosten; Zellzahl widersprüchlich (≈370 vs. 1.628)",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Minutenlogik; Problem ist fehlender Edge"
+   },
+   "docs": [
+    "docs/POI_MOMENTUM_RULES.md"
+   ],
+   "code": [
+    "src/TradingBot.Application/Strategies/Research/PoiMomentum.cs",
+    "src/TradingBot.Backtesting/Ohlc/PoiTradeSimulator.cs",
+    "src/TradingBot.DevDashboard/Services/Research/PoiMomentumService.cs"
+   ]
+  },
+  {
+   "id": "ny-poc-reaction-v1",
+   "name": "NY POC Reaction V1 (A)",
+   "family": "ny-poc",
+   "mechanism": "Vortags-NY-POC (09:30–12:00 ET) als Reaktionslevel, Setup A Rückeroberung / B Rücktest, Struktur-Stop, 2R.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden); 426 auswertbar",
+   "params": "eingefroren",
+   "n_configs": 1,
+   "result_summary": "142 Tr +3.880,74 @0,39 / +3.849,50 @0,50 USD/Seite, 1 Tick; PF 1,87/1,86; DD 476/482; 2/3 Ticks +3.735/+3.705; ohne 10 beste Tage +713; Holm 1,0, RC 0,74",
+   "net_usd": 3849.5,
+   "trades": 142,
+   "rejection_reason": "Referenz ohne belegten Edge (Auswahl aus 1.628 Zellen)",
+   "retest_with_better_data": {
+    "value": true,
+    "reason": "Nur Forward auf neuen Tagen; echte Ticks ändern wenig (0 Kerzen mit Stop+Ziel)"
+   },
+   "docs": [
+    "docs/NY_POC_REACTION_V1.md",
+    "docs/SMART_ORDERFLOW_V2_RULES.md"
+   ],
+   "code": [
+    "src/TradingBot.Application/Strategies/Research/NyPocReactionV1.cs",
+    "src/TradingBot.DevDashboard/Services/Research/NyPocV1Service.cs",
+    "src/TradingBot.Alpha/"
+   ]
+  },
+  {
+   "id": "v1-derivatives",
+   "name": "V1-Ableger: exit-trailing, exit-time-opp, atr-stop, regime-sideways, limit-entry, daycontrol-alt",
+   "family": "ny-poc",
+   "mechanism": "Exit-/Stop-/Regime-/Einstiegsvarianten auf V1.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden)",
+   "params": "je 1 Variante",
+   "n_configs": 10,
+   "result_summary": "Trailing +4.423 (DD 890, offen); ATR-Stop +1.612; Seitwärts 19 Tr −46; Limit 103 Tr +940,50; daycontrol-alt 111 Tr +3.340,50",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Nachträglich; schlechter als V1 außer Trailing (offen)",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Nur Forward"
+   },
+   "docs": [
+    "docs/SMART_ORDERFLOW_V2_RESULTS.md",
+    "docs/alpha/RESEARCH_INVENTORY.md"
+   ],
+   "code": [
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.cs"
+   ]
+  },
+  {
+   "id": "s1-other-levels",
+   "name": "V1-Logik an NY-VAH/VAL, London-POC/VAH/VAL",
+   "family": "ny-poc",
+   "mechanism": "Gleiche Reaktion an anderen Profil-Levels.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden)",
+   "params": "5 Level",
+   "n_configs": 5,
+   "result_summary": "−214 / −373 / −980 / −1.564 / −886",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Alle negativ",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Minutenlogik"
+   },
+   "docs": [
+    "docs/SMART_ORDERFLOW_V2_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.cs"
+   ]
+  },
+  {
+   "id": "smart-poi-a-e",
+   "name": "Smart POI Scalper A–E + Score",
+   "family": "konfluenz-scalper",
+   "mechanism": "Konfluenz-Zonen mit Absorption, Sweep, Pullback, Breakout-Retest, LVN.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden)",
+   "params": "Strategie × Variante × Exit A–D",
+   "n_configs": 260,
+   "result_summary": "Basis A 10.887 Tr −21.267 … E 517 Tr −884; 35/260 positiv mit wenig Trades; beste 103 Tr +491 (ohne 5 beste Tage −253); Score ρ 0,002",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Brutto −0,08…−0,47/Trade vs. Kosten 1,66; Holm 1, RC 0,9998",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Basis vor Kosten ≈ 0"
+   },
+   "docs": [
+    "docs/SMART_POI_RULES.md"
+   ],
+   "code": [
+    "src/TradingBot.Application/Strategies/Research/SmartPoi/SmartPoiEngine.cs",
+    "src/TradingBot.Backtesting/Ohlc/SmartPoiSimulator.cs"
+   ]
+  },
+  {
+   "id": "scalper-s1-s6",
+   "name": "MNQ Orderflow Scalper S1–S6 + Kombi",
+   "family": "scalper",
+   "mechanism": "Sweep+Absorption, Momentum-Ausbruch, VWAP-Pullback, HVN+HA, LVN+Delta, 5m-Retest.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden)",
+   "params": "7 Strategien × 5 Managementpläne, Ziel 1,5R",
+   "n_configs": 35,
+   "result_summary": "Kombi 3.765 Tr −7.917 PF 0,87; alle negativ außer S1+Zeitausstieg (+15)",
+   "net_usd": -7917,
+   "trades": 3765,
+   "rejection_reason": "Holm/BH/RC 1; vor Kosten ≈ 0",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Kein Edge vor Kosten"
+   },
+   "docs": [
+    "docs/SCALPER_RULES.md"
+   ],
+   "code": [
+    "src/TradingBot.Application/Strategies/Research/ScalpDetector.cs",
+    "src/TradingBot.Backtesting/Ohlc/ScalpTradeSimulator.cs"
+   ]
+  },
+  {
+   "id": "smart-orderflow-v2",
+   "name": "Smart Orderflow V2 / Adaptive POI Trader (S1–S4, Router, Portfolio)",
+   "family": "regime-router",
+   "mechanism": "Regime leitet an Profil-Level, Absorption-Trap, Trend-Continuation, Breakout-Acceptance weiter.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden)",
+   "params": "22 primäre Konfigurationen + ≈10 Sensitivitäten",
+   "n_configs": 22,
+   "result_summary": "S2 −438…−1.705; S3-Retest +547 (2 Ticks −259); S4 bis −4.713; Router −1.237; Portfolio +1.619 nur dank V1 (3 Ticks −476)",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Regime-Hypothese widerlegt; nur V1 erfüllt Kriterien",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Minutenlogik"
+   },
+   "docs": [
+    "docs/SMART_ORDERFLOW_V2_RULES.md",
+    "docs/SMART_ORDERFLOW_V2_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.Application/Strategies/Research/OrderflowV2/",
+    "src/TradingBot.Backtesting/Ohlc/OrderflowV2Simulator.cs"
+   ]
+  },
+  {
+   "id": "dtm-d1-d10-st1",
+   "name": "Daily Trade Management D1–D10, ST1",
+   "family": "tagesregeln",
+   "mechanism": "Sperre neuer Einstiege nach realisierten Tagesergebnissen.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden); Lauf dtm-20261206-233916",
+   "params": "11 Regeln × 7 Konfigurationen + 64 Setup-Qualitäts-Tests",
+   "n_configs": 141,
+   "result_summary": "0/77 signifikant (min Holm 0,246); nur D9 (−2R) +159,68 auf V1",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Effekte an 2–20 Tagen; D9 offen",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Stichprobe ist das Problem, nicht Auflösung"
+   },
+   "docs": [
+    "docs/DAILY_TRADE_MANAGEMENT_RULES.md",
+    "docs/DAILY_TRADE_MANAGEMENT_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.Backtesting/Ohlc/DailyTradeManagement.cs",
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.Daily.cs"
+   ]
+  },
+  {
+   "id": "confluence-scalper-v1",
+   "name": "Confluence Scalper V1 H2/H3 (+ Spur T)",
+   "family": "konfluenz-scalper",
+   "mechanism": "POI + ≥2/3 aus Absorption, Delta/CVD-Divergenz, 4RxV-Gegenreaktion, Aggressoren ohne Fortschritt.",
+   "data_class": "Spur H B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden); Spur T A (03.12.)",
+   "params": "H2/H3 × Exit E1–E5 (+5 Kontogrößen × 2 Horizonte)",
+   "n_configs": 10,
+   "result_summary": "H2 597 Tr, E2 −991 (2/3 Ticks −1.288/−1.743), p 0,90–0,997; H3 7 Tr +53,50; Spur T 13 Signale +39; 0,50 USD/Seite",
+   "net_usd": -991,
+   "trades": 597,
+   "rejection_reason": "Trefferquote schon brutto unter Gewinnschwelle; Bedingung C auf 1m nie auswertbar",
+   "retest_with_better_data": {
+    "value": true,
+    "reason": "4-aus-ABCD nur auf echten Ticks prüfbar, ab ≈20 Tick-Sessions"
+   },
+   "docs": [
+    "docs/CONFLUENCE_SCALPER_V1_FREEZE.md",
+    "docs/CONFLUENCE_SCALPER_V1_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.Application/Strategies/Research/Confluence/ConfluenceScalperV1.cs",
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.Confluence.cs",
+    "config/strategies/confluence-scalper-v1.json"
+   ]
+  },
+  {
+   "id": "pp1",
+   "name": "POI-Pullback PP1 (baseline/main)",
+   "family": "nutzer-setup",
+   "mechanism": "POI → 1–3 Gegenkerzen → Bruch mit Delta-Flip + HA-Marker.",
+   "data_class": "Pfad M B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden); Pfad T A (03.12.)",
+   "params": "2 Modelle × 2 Pfade × 1/2 Ticks, Ziel 50 Ticks",
+   "n_configs": 4,
+   "result_summary": "M: Baseline 6.614 Tr −14.725,92; Haupt 189 Tr −1.190,92; T: 1 Bruch",
+   "net_usd": -1190.92,
+   "trades": 189,
+   "rejection_reason": "1m-Gegenkerzen ≠ 4RxV-Gegenkerzen (Stop 3–4× zu groß); Original blockiert durch Daten",
+   "retest_with_better_data": {
+    "value": true,
+    "reason": "Nur auf 4RxV-Ticks über mehrere Wochen sinnvoll"
+   },
+   "docs": [
+    "docs/POI_PULLBACK_V1_RULES.md",
+    "docs/POI_PULLBACK_V1_RESULTS.md",
+    "docs/POI_PULLBACK_V1_DIAGNOSE.md"
+   ],
+   "code": [
+    "src/TradingBot.Application/Strategies/Research/PoiPullback/",
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.PoiPullback.cs"
+   ]
+  },
+  {
+   "id": "proof-500tick",
+   "name": "Proof Momentum / Fade / DeltaFlow auf 500-Tick-Bars",
+   "family": "proof",
+   "mechanism": "Bar-Richtung folgen / dagegen / Bar-Delta > ±30.",
+   "data_class": "F (generierte Ticks NY 26.–30.10. + 17.11.)",
+   "params": "3 Strategien × 5 Tage + 1 Lauf",
+   "n_configs": 3,
+   "result_summary": "Momentum 3.731 Tr −45.565,18; DeltaFlow 1.875 Tr −15.336,50; Fade 3.731 Tr +32.282,82",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Bars aus erfundener Intra-Minuten-Reihenfolge; Fade = Spiegel von Momentum → wahrscheinlich Generator-Artefakt",
+   "retest_with_better_data": {
+    "value": true,
+    "reason": "Nur Fade als billige Widerlegung auf echten Ticks"
+   },
+   "docs": [
+    "docs/MNQ_NEWYORK_20261026_30_RUNS.md",
+    "docs/LONDON_NEW_YORK.md"
+   ],
+   "code": [
+    "src/TradingBot.Application/Strategies/OrderFlow/MultiStrategyProofStrategies.cs",
+    "src/TradingBot.Research/Orderflow/",
+    "src/TradingBot.OrderflowRun/Program.cs"
+   ]
+  },
+  {
+   "id": "engine-reference",
+   "name": "SMA-Crossover / Donchian (Engine-Referenz)",
+   "family": "engine",
+   "mechanism": "Nur Engine-Prüfung.",
+   "data_class": "Sierra MES",
+   "params": "–",
+   "n_configs": 2,
+   "result_summary": "SMA −524,78, DD 536,22",
+   "net_usd": -524.78,
+   "trades": null,
+   "rejection_reason": "Keine Forschung",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Technik"
+   },
+   "docs": [
+    "docs/QUANT_RESEARCH.md"
+   ],
+   "code": []
+  },
+  {
+   "id": "lf50k-a-b",
+   "name": "LucidFlex 50K Simulation A (V1) / B (V1+D9)",
+   "family": "prop-konto",
+   "mechanism": "Jeder Börsentag startet ein Eval-Konto bis bestanden/verloren/Datenende.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden); 231 Starts, Lauf lucid-20261207-000539",
+   "params": "2 Varianten × 1–5 MNQ × 1/2/3 Ticks × Prüfmodus",
+   "n_configs": 60,
+   "result_summary": "A·3 MNQ 184/231 bestanden (0 verloren); A·4 offen 151/55 verloren; B·4 206/0; 1 MNQ zahlt nie aus; 0,39 USD/Seite",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Überlappende Starts, beschreibend",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Stichprobe/Starts, nicht Auflösung"
+   },
+   "docs": [
+    "docs/LUCIDFLEX_50K_RULES.md",
+    "docs/LUCIDFLEX_50K_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.Backtesting/PropFirm/LucidFlexSimulator.cs",
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.Lucid.cs",
+    "config/propfirms/lucidflex-50k.json"
+   ]
+  },
+  {
+   "id": "ltr-v1",
+   "name": "LucidFlex Intelligent Trader (C0–C4, R0–R4, P0–P3, Stress, MC)",
+   "family": "prop-risiko",
+   "mechanism": "Risiko-, Consistency- und Auszahlungsregeln auf denselben Signalen.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden) + MC (F); Lauf ltr-20261207-010658",
+   "params": "27 Szenarien; MC 3×5×10.000 Pfade",
+   "n_configs": 27,
+   "result_summary": "14 Tage fast nie (A·5 9/223); R1–R4 0 Verluste, langsamer; P0 16 Verluste nach Auszahlung, P1 0; MC A·3 88–92 % bestanden",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Wenige Signale; keine Empfehlung",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Regelklärung wichtiger als Daten"
+   },
+   "docs": [
+    "docs/LUCIDFLEX_INTELLIGENT_TRADER.md"
+   ],
+   "code": [
+    "src/TradingBot.Backtesting/PropFirm/LucidTraderEngine.cs",
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.LucidTrader.cs",
+    "config/propfirms/lucidflex-intelligent-trader.json"
+   ]
+  },
+  {
+   "id": "oip-21d",
+   "name": "Opening-Impulse-Pullback OIP-P / OIP-Δ (21D, M1–M4)",
+   "family": "opening-range",
+   "mechanism": "15-min-Range, 5m-Schluss jenseits Range+VWAP, erster gehaltener Rücklauf mit Bestätigung (Δ-Variante mit Delta-Flip).",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden); Lauf l21-20261207-031238",
+   "params": "4 Modelle × 3/1 MNQ × 1/2/3 Ticks",
+   "n_configs": 24,
+   "result_summary": "OIP-P 34 Signale, OIP-Δ 13 (13 Tr +855, ohne 5 beste −437); Tag 21 M3 4/183; Tag 30 M3 13/165; M4 fortlaufend 1 MNQ +3.728,50",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Ziel verfehlt; Signalarmut; OIP-P lebt in B/R0 weiter",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Signalzahl ist das Problem"
+   },
+   "docs": [
+    "docs/LUCID_21D_FREEZE.md",
+    "docs/LUCID_21D_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.Application/Strategies/Research/OpeningImpulsePullback.cs",
+    "src/TradingBot.Backtesting/PropFirm/LtDayControl.cs",
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.Lucid21.cs",
+    "config/propfirms/lucidflex-21d.json"
+   ]
+  },
+  {
+   "id": "lucid-v3",
+   "name": "Adaptive Trader V3 (A/B/C × D0–D5 + ALT)",
+   "family": "tagesregeln",
+   "mechanism": "Gewinnstopp erst nach ≥2 Trades statt pauschal max. 2.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden); Lauf lv3-20261207-043012",
+   "params": "18 + ALT (+Stress)",
+   "n_configs": 21,
+   "result_summary": "A-D0 3.849,50; D1 +161; D2 −594; C-D1 +1.016 (p 0,07, Holm 1); 0 verlorene Konten",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Keine robuste Verbesserung (Holm über 17 = 1); 180/183 Fenster zu wenige Signale",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Stichprobe"
+   },
+   "docs": [
+    "docs/LUCID_V3_FREEZE.md",
+    "docs/LUCID_V3_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.LucidV3.cs",
+    "src/TradingBot.Backtesting/PropFirm/LucidV3Analytics.cs",
+    "config/propfirms/lucidflex-v3.json"
+   ]
+  },
+  {
+   "id": "eval30",
+   "name": "EVAL30 A/B × R0/R1/R2 (Flex + Pro)",
+   "family": "prop-groesse",
+   "mechanism": "3 MNQ fest vs. Budget 300/450 USD je Trade.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden); 165 Starts, Lauf e30-20261210-192233",
+   "params": "6 Modelle × 2 Produkte × 1/2 Ticks",
+   "n_configs": 24,
+   "result_summary": "Flex Tag 30: B/R0 15/165, A/R0 9, A/R2 40 (17 verloren), B/R2 47 (42 blockiert; 2 Ticks 18 verloren); Pro B/R0 32",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "R1/R2 Ballung/blockiert; B/R0-Zusatzpässe 100 % am 20.10./31.07.",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Stichprobe"
+   },
+   "docs": [
+    "docs/LUCID_EVAL30_FREEZE.md",
+    "docs/LUCID_EVAL30_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.Eval30.cs",
+    "config/propfirms/lucid-eval30.json",
+    "config/propfirms/lucidpro-50k.json"
+   ]
+  },
+  {
+   "id": "b-r0-p0",
+   "name": "B/R0 = P0 (V1 + OIP-P, 3 MNQ, LucidFlex 50K)",
+   "family": "referenz",
+   "mechanism": "V1 + OIP-P nur vor dem ersten ausgeführten V1-Einstieg des Kontotags; keine Tagesgrenze, kein D9.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden); 165/129 Starts",
+   "params": "eingefroren",
+   "n_configs": 1,
+   "result_summary": "172 Tr +4.386 (1 Tick) / +4.232 (2 Ticks), PF 1,758, DD 785,50; Konten Tag 30 15/165, Tag 60 81/165, fair60 59/129 (2 Ticks 51/129)",
+   "net_usd": 4386.0,
+   "trades": 172,
+   "rejection_reason": "Referenz behalten; DSR 0,05 (N 15.826); 66 Nachpässe an 3 Tagen; Forward 0 Tage",
+   "retest_with_better_data": {
+    "value": true,
+    "reason": "Nur Forward auf neuen Tagen (vorregistriert)"
+   },
+   "docs": [
+    "docs/alpha/ALPHA2_PAIR_REGISTER.md",
+    "docs/LUCID_EVAL30_FREEZE.md",
+    "docs/LUCID_E60_RESULTS.md",
+    "docs/alpha4/P0_REFERENCE_MAP.md"
+   ],
+   "code": [
+    "src/TradingBot.Application/Strategies/Research/Br0Core.cs",
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.Br0.cs",
+    "src/TradingBot.AlphaLab/Pair.cs",
+    "src/TradingBot.Alpha/"
+   ]
+  },
+  {
+   "id": "e60",
+   "name": "E60 – EVAL30-Konten bis Tag 60",
+   "family": "prop-horizont",
+   "mechanism": "Gleiche 165 Konten fortgeführt, kein neues Konto an Tag 31.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden); Lauf e60-20261211-011303",
+   "params": "6 Modelle × 1/2 Ticks",
+   "n_configs": 12,
+   "result_summary": "B/R0 81/165 (fair 59/129), 2 Ticks 73 (51); A/R0 60 (40); B/R2 74 davon 54 blockiert; Funded B/R0 40/40 erste Auszahlung",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Referenzstand; 3 Markttage tragen",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Neue Tage nötig"
+   },
+   "docs": [
+    "docs/LUCID_E60_REGISTER.md",
+    "docs/LUCID_E60_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.Eval60.cs",
+    "config/propfirms/lucid-e60.json"
+   ]
+  },
+  {
+   "id": "h14",
+   "name": "H14 H1–H4 (a/b/c) + Größen S1/S2",
+   "family": "marktverhalten",
+   "mechanism": "Preisfortschritt je Delta, Akzeptanz außerhalb Vortages-VA, Kompression+Rücktest, gescheiterter Gegenimpuls.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden); Konten ab 01.04.",
+   "params": "Perzentile aus 20 Vorsessions, R2T30, Walk-Forward Apr–Nov",
+   "n_configs": 14,
+   "result_summary": "0/8 Monate freigegeben; H1a 259 Tr −324; H3c −2.667; H4b 3 Tr +57,50; V1 und B/R0 in 14 Tagen 0/155",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Kein Kandidat; R ≤ 25 Pkt",
+   "retest_with_better_data": {
+    "value": true,
+    "reason": "Nur Merkmale, die Tick-Reihenfolge brauchen (waren nicht auswertbar)"
+   },
+   "docs": [
+    "docs/LUCID_H14_REGISTER.md",
+    "docs/LUCID_H14_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.Application/Strategies/Research/MarketBehaviorH14.cs",
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.H14.cs",
+    "config/propfirms/lucid-h14.json"
+   ]
+  },
+  {
+   "id": "x30",
+   "name": "X30 Raster Ausstieg × Größe × eigener Tagesstopp",
+   "family": "prop-risiko",
+   "mechanism": "Trailing/Zeitausstieg, Größe F3/F5/R300/R450/R600, Tagesstopp D450/D600/D900.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden); Dev 87 / Prüfung 57 Starts, Lauf x30-20261210-225100",
+   "params": "2 × 3 × 5 × 4",
+   "n_configs": 120,
+   "result_summary": "Gewählt A-E0-R450-D600: Prüfung 19 Pässe @1 Tick (B/R0 13), 7 @2 Ticks (B/R0 13); B/R2+D600 48/0/28",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Vorteil nur bei 1 Tick; persönl. Tagesstopp offen",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Stichprobe"
+   },
+   "docs": [
+    "docs/LUCID_X30_REGISTER.md",
+    "docs/LUCID_X30_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.X30.cs",
+    "config/propfirms/lucid-x30.json"
+   ]
+  },
+  {
+   "id": "lim",
+   "name": "LIM – Limit an Triggerlinie statt Market",
+   "family": "einstieg",
+   "mechanism": "Passiver Einstieg spart Slippage.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden); Lauf lim-20261211-004427",
+   "params": "2 Fill-Behandlungen",
+   "n_configs": 2,
+   "result_summary": "Limit 103 Tr +940,50 vs. Market 142 Tr +3.849,50; −19,85 USD je Signal; 29/39 ungefüllte wären Gewinner",
+   "net_usd": 940.5,
+   "trades": 103,
+   "rejection_reason": "Adverse Selection; kein zweiter Versuch",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Queue-Daten ändern Adverse Selection kaum"
+   },
+   "docs": [
+    "docs/LUCID_LIMIT_REGISTER.md",
+    "docs/LUCID_LIMIT_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.Limit.cs",
+    "config/propfirms/lucid-limit.json"
+   ]
+  },
+  {
+   "id": "noise-area-na",
+   "name": "Rauschband NA (Zarattini/Aziz/Barbon 2024) + K1/K2",
+   "family": "intraday-momentum",
+   "mechanism": "Ausbruch aus tageszeitabhängigem 14-Tage-Rauschband.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden); NY 206 Tage",
+   "params": "VM = 1 eingefroren",
+   "n_configs": 3,
+   "result_summary": "161 Signale +1.741,50 / +1.580,50; ohne 3 beste Tage −847,50; B/R0+NA Tag 60 86 Pässe, 37 verloren",
+   "net_usd": 1741.5,
+   "trades": 161,
+   "rejection_reason": "Stufe 1 nicht bestanden; hängt an 3 Tagen",
+   "retest_with_better_data": {
+    "value": true,
+    "reason": "Original braucht vollen RTH-Tag bis 16:00 und Gap-Anpassung"
+   },
+   "docs": [
+    "docs/LUCID_E60_REGISTER.md",
+    "docs/LUCID_E60_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.Application/Strategies/Research/NoiseArea.cs",
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.Noise.cs",
+    "config/propfirms/lucid-na.json"
+   ]
+  },
+  {
+   "id": "amt-m1-m3",
+   "name": "AMT M1–M3 (a/b/c)",
+   "family": "amt",
+   "mechanism": "London-Inventar-Korrektur, Rückkehr ins VWAP±2σ-Band, POC-Wanderung.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden); Lauf e60-20261213-001741",
+   "params": "eingefroren, R2T30, R ≤ 25 Pkt",
+   "n_configs": 15,
+   "result_summary": "M1 0 Trades; M2a 739 Tr −2.251; M3a 487 Tr −3.319; B/R0+M2 Tag 60 61 statt 81",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Alle verworfen",
+   "retest_with_better_data": {
+    "value": true,
+    "reason": "Nur M1: braucht echte Globex-Overnight-Daten; M2/M3 nein"
+   },
+   "docs": [
+    "docs/AMT_IDEAS_REGISTER.md",
+    "docs/AMT_IDEAS_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.Application/Strategies/Research/AuctionIdeas.cs",
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.Amt.cs",
+    "config/propfirms/lucid-amt.json"
+   ]
+  },
+  {
+   "id": "money-cashflow",
+   "name": "MONEY / CASHFLOW Auszahlungsvarianten (P0, A/B/C, Flex/Pro)",
+   "family": "auszahlung",
+   "mechanism": "Auszahlungspolitik auf B/R0.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden); 165 Starts, 15 Funded-Starttage",
+   "params": "P0 × 1/2 Ticks × Stress; A/B/C × Flex/Pro × Lesart",
+   "n_configs": 22,
+   "result_summary": "Ab Eval-Start Median 0 USD bis Tag 90, Tag 120 504,90; 0 Konten mit 2 Monaten ≥ 1.400; Flex C Tag 120 Mittel 2.481",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Beschreibend; 148 Funded-Konten an 15 Tagen",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Stichprobe"
+   },
+   "docs": [
+    "docs/LUCID_MONEY_REGISTER.md",
+    "docs/LUCID_MONEY_RESULTS.md",
+    "docs/LUCID_CASHFLOW_REGISTER.md",
+    "docs/LUCID_CASHFLOW_RESULTS.md",
+    "docs/LUCID_FLEX_VS_PRO.md"
+   ],
+   "code": [
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.Money.cs",
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.Cashflow.cs"
+   ]
+  },
+  {
+   "id": "ALPHA-001",
+   "name": "Long vs. Short",
+   "family": "richtung",
+   "mechanism": "Richtungsfilter vor Positionslogik.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden)",
+   "params": "{V1,OIP-P,B/R0} × Richtung × Session × Slippage",
+   "n_configs": 54,
+   "result_summary": "B/R0 Short 86 Tr +4.553, Long 87 Tr +300; Holm 0/9 (min 0,09)",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Nachträglich, 1 Jahr → P1",
+   "retest_with_better_data": {
+    "value": true,
+    "reason": "Nur Forward"
+   },
+   "docs": [
+    "docs/alpha/EVALUATION_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.AlphaLab/Studies.cs"
+   ]
+  },
+  {
+   "id": "ALPHA-002",
+   "name": "Stop-/Ziel-Fläche",
+   "family": "stop-ziel",
+   "mechanism": "Stop- und Zielgeometrie.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden)",
+   "params": "600 Zellen × 9 Gruppen",
+   "n_configs": 5415,
+   "result_summary": "B/R0 3×ATR14/2,5R 130 Tr +4.432 (Training schlechter); RC p 0,064, PBO 0,13, DSR ≈ 0",
+   "net_usd": 4432,
+   "trades": 130,
+   "rejection_reason": "Nicht belastbar, nur Forward-Hypothese",
+   "retest_with_better_data": {
+    "value": true,
+    "reason": "Nur Forward"
+   },
+   "docs": [
+    "docs/alpha/EVALUATION_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.AlphaLab/Studies.cs"
+   ]
+  },
+  {
+   "id": "ALPHA-003",
+   "name": "Positionsgröße Lucid",
+   "family": "prop-groesse",
+   "mechanism": "Feste Kontrakte vs. Risikobudget.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden)",
+   "params": "2 × 3 Produkte × 21 Stufen × 2",
+   "n_configs": 252,
+   "result_summary": "B/R0 Flex R1-500 68 vs. 59 (2. Hälfte schlechter); Pro 15 MNQ 80 vs. 63",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "≈ 8 unabhängige Fälle; B/R0 bleibt 3 MNQ",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Stichprobe"
+   },
+   "docs": [
+    "docs/alpha/EVALUATION_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.AlphaLab/Studies.cs"
+   ]
+  },
+  {
+   "id": "ALPHA-004",
+   "name": "37 Literatur-Mechanismen M01–M37",
+   "family": "literatur",
+   "mechanism": "Siehe WHAT_WE_ALREADY_TRIED.md Abschnitt ALPHA-004.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden) + D/E-Proxys",
+   "params": "feste Schwellen, kein Grid",
+   "n_configs": 27,
+   "result_summary": "0 bestätigt; 16 verworfen, 2 Hinweis roh (M22 p 0,031 Holm 0,64; M12), 12 blockiert, 7 nicht getestet",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Holm 1,0",
+   "retest_with_better_data": {
+    "value": true,
+    "reason": "Nur blockierte: M08/M21/M29/M37 (Kalender), M23 (RTH), M28/M35 (Ticks/L1), M22/M30/M36 (Historie)"
+   },
+   "docs": [
+    "docs/alpha/ALPHA-004_MECHANISMS.md"
+   ],
+   "code": [
+    "research/alpha/infocontent/alpha004_spec.py",
+    "research/alpha/infocontent/alpha004_mechanisms.py"
+   ]
+  },
+  {
+   "id": "ALPHA-006",
+   "name": "Funded-Monte-Carlo",
+   "family": "auszahlung",
+   "mechanism": "Beschreibend.",
+   "data_class": "F (MC)",
+   "params": "10 × 4.000 Pfade",
+   "n_configs": 10,
+   "result_summary": "B/R0 Flex Funded-Median Tag 120 1.935 USD; Monate ≥ 1.400 USD 16,7 %",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Beschreibend",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "–"
+   },
+   "docs": [
+    "docs/alpha/FUNDED_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.AlphaLab/Studies.cs"
+   ]
+  },
+  {
+   "id": "ALPHA-007",
+   "name": "46 Indikatoren F01–F46 (Rank-IC)",
+   "family": "indikatoren",
+   "mechanism": "Informationsgehalt gegen Forward-Rendite 5/15/30 min.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden)",
+   "params": "46 × 3 Horizonte × 2 Sessions",
+   "n_configs": 270,
+   "result_summary": "12 roh p<0,05 (Zufall ≈14), 0 nach Holm/BH; max |IC| 0,050; OF-ICs 0,01–0,02",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Nicht handelbar nach 1 Pkt Kosten",
+   "retest_with_better_data": {
+    "value": true,
+    "reason": "Nur neue kausale Größe aus Intra-Minuten-Reihenfolge (A); Minutenmerkmale bleiben gleich"
+   },
+   "docs": [
+    "docs/alpha/INDICATOR_CATALOG.md"
+   ],
+   "code": [
+    "research/alpha/infocontent/alpha007_indicators.py",
+    "research/alpha/infocontent/features.py"
+   ]
+  },
+  {
+   "id": "ALPHA-008",
+   "name": "Breite LHS-Suche",
+   "family": "stop-ziel",
+   "mechanism": "Familie × Session × Richtung × Stop × Ziel × BE × Zeitlimit × max Trades/Tag.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden)",
+   "params": "LHS",
+   "n_configs": 10003,
+   "result_summary": "6.978/10.000 netto positiv; Auswahl Training 2.068 → Prüfhälfte 179; RC p 0,079, PBO 0,18, DSR 0,07; bester B/R0 NY-only 2,5×ATR 4,95R BE 1,25R (SPA p 0,125)",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Kein Kandidat; NY-only+ATR-Stop wäre Wiederholung",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "Datenschnüffelei, nicht Auflösung"
+   },
+   "docs": [
+    "docs/alpha/OPTIMIZER.md",
+    "docs/alpha/EVALUATION_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.AlphaLab/Optimizer.cs"
+   ]
+  },
+  {
+   "id": "ALPHA2-PAIR-01",
+   "name": "P0–P5 (P1 Short-only, P2 Long-only, P3–P5 OIP-Sperre gelockert)",
+   "family": "richtung",
+   "mechanism": "Richtungsfilter bzw. Supplement-Scope auf B/R0.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden); 165/129 Starts",
+   "params": "6 Varianten × 2 Kosten × 3 Datenstände",
+   "n_configs": 36,
+   "result_summary": "P0 172/+4.386; P1 86/+4.553 fair60 61/61; P2 87/+300 0/0; P3 174/+4.777 55/49; P4=P5 173/+4.853 59/51",
+   "net_usd": 4553,
+   "trades": 86,
+   "rejection_reason": "P1 unklar (Vorteil Mai–Juli) → Shadow; P2–P5 verworfen",
+   "retest_with_better_data": {
+    "value": true,
+    "reason": "P1 nur Forward"
+   },
+   "docs": [
+    "docs/alpha/ALPHA2_PAIR_REGISTER.md",
+    "docs/alpha/ALPHA2_RESULTS.md"
+   ],
+   "code": [
+    "src/TradingBot.AlphaLab/Pair.cs"
+   ]
+  },
+  {
+   "id": "ALPHA2-LIT-01",
+   "name": "Montagmorgen-Short (Harris 1986) + N02–N07 gesichtet",
+   "family": "kalender",
+   "mechanism": "Wochentagseffekt NY 09:31–10:15.",
+   "data_class": "B, 220 NY",
+   "params": "1",
+   "n_configs": 1,
+   "result_summary": "n 42 vs. 178, D −30,98 Pkt, p 0,876",
+   "net_usd": null,
+   "trades": 42,
+   "rejection_reason": "Nicht bestätigt; N02–N07 nie gerechnet",
+   "retest_with_better_data": {
+    "value": true,
+    "reason": "N02/N05/N06 nur mit Mehrjahres-Historie"
+   },
+   "docs": [
+    "docs/alpha/ALPHA2_LITERATURE.md"
+   ],
+   "code": [
+    "research/alpha/infocontent/alpha2_lit01.py"
+   ]
+  },
+  {
+   "id": "ALPHA3-MECH-01",
+   "name": "K1–K5",
+   "family": "literatur",
+   "mechanism": "Volumen×Autokorrelation, seitengetrenntes Kyle-λ, Efficiency-Ratio, unfertige Auktion, signierte Semivarianz.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden); 437 saubere Sessions",
+   "params": "5 Tests",
+   "n_configs": 5,
+   "result_summary": "Alle verworfen; K4 +7,0 pp p 0,031 Holm 0,154; K5 ≈ ret30 (ρ 0,76)",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Holm über 5",
+   "retest_with_better_data": {
+    "value": true,
+    "reason": "K2-OFI nur mit L1; K4 nur Forward"
+   },
+   "docs": [
+    "docs/alpha/ALPHA3_RESEARCH.md",
+    "docs/alpha/ALPHA3_LITERATURE.md"
+   ],
+   "code": [
+    "research/alpha/mech/alpha3_mech.py"
+   ]
+  },
+  {
+   "id": "ALPHA3-ML-01",
+   "name": "Meta-Labeling Logit/ENet/GBM/RF (+ ML-DIAG-01)",
+   "family": "ml",
+   "mechanism": "Filter auf P0-Trades (Trade netto > 0).",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden); 130 Trades / 80 Tage",
+   "params": "4 Modelle (+ Seeds/Korrekturen in Diag)",
+   "n_configs": 4,
+   "result_summary": "AUC 0,44–0,47; kein Modell schlägt ungefiltert (1.669)",
+   "net_usd": null,
+   "trades": 130,
+   "rejection_reason": "Daten fehlen (5,7 Gewinner je Merkmal)",
+   "retest_with_better_data": {
+    "value": true,
+    "reason": "Bei 250–450 Trades (≈1,5–2,5 Jahre Historie)"
+   },
+   "docs": [
+    "docs/alpha/ALPHA3_RESULTS.md"
+   ],
+   "code": [
+    "research/alpha/ml/alpha3_ml.py",
+    "research/alpha/ml/alpha3_ml_diag.py"
+   ]
+  },
+  {
+   "id": "ALPHA3-ROBUST-STATS",
+   "name": "Robustheit/Statistik P0/P1 (170 Kennungen)",
+   "family": "robustheit",
+   "mechanism": "Stress, LOMO, Verzögerung, Gebühr; SPA/RC/DSR/PBO.",
+   "data_class": "B/F (448 Sessions ATAS generated ticks: 1m-OHLC + Minuten-Footprint original, Intra-Minute erfunden)",
+   "params": "170 Stresskennungen",
+   "n_configs": 170,
+   "result_summary": "SPA p 0,125, White RC 0,080; DSR 0,00 (N 15.412); PBO 0,46/0,31; Walk-Forward 3.564 vs. immer P0 3.906; Einstieg +1 min bis 36 verlorene Konten",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "P0 bleibt",
+   "retest_with_better_data": {
+    "value": false,
+    "reason": "–"
+   },
+   "docs": [
+    "docs/alpha/ALPHA3_ROBUSTNESS.md"
+   ],
+   "code": [
+    "src/TradingBot.AlphaLab/Robust.cs",
+    "research/alpha/robust/alpha3_stats.py"
+   ]
+  },
+  {
+   "id": "personal-4rxv-absorption",
+   "name": "Personalisierte 4RxV-/Heavy-Absorption-Kette",
+   "family": "nutzer-setup",
+   "mechanism": "POI → Heavy Absorption → Delta-Flip auf 4RxV-Ticks.",
+   "data_class": "A fehlt (kein vollständiger echter Ticktag)",
+   "params": "–",
+   "n_configs": 0,
+   "result_summary": "Nie gerechnet (nur Näherungen PP1/Confluence)",
+   "net_usd": null,
+   "trades": null,
+   "rejection_reason": "Blockiert durch Daten",
+   "retest_with_better_data": {
+    "value": true,
+    "reason": "Kernkandidat für Klasse-A-Daten"
+   },
+   "docs": [
+    "docs/alpha/STRATEGY_CATALOG.md",
+    "docs/alpha/ALPHA3_LITERATURE.md"
+   ],
+   "code": []
+  },
+  {
+   "id": "forward-b-r0",
+   "name": "Forward B/R0 (+ Shadow P0/P1)",
+   "family": "validierung",
+   "mechanism": "Vorwärtstest auf neuen Live-Sessions nach Freeze.",
+   "data_class": "A (live)",
+   "params": "fest",
+   "n_configs": 1,
+   "result_summary": "0 auswertbare Forward-Tage (Stand 15.12.)",
+   "net_usd": null,
+   "trades": 0,
+   "rejection_reason": "Läuft nicht (NY-Vortagsprofil fehlt, FOB_SHADOW_FORWARD_DIR nicht gesetzt)",
+   "retest_with_better_data": {
+    "value": true,
+    "reason": "Ist selbst der Retest"
+   },
+   "docs": [
+    "docs/LUCID_FORWARD_REGISTER.md",
+    "docs/alpha/ALPHA3_FORWARD_REGISTER.md",
+    "docs/alpha/ALPHA3_FORWARD_CHECK.md"
+   ],
+   "code": [
+    "src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.Forward.cs",
+    "config/propfirms/lucid-forward.json"
+   ]
+  }
+ ]
+}

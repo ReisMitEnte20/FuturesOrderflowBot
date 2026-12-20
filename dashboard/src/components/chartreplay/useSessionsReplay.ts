@@ -21,7 +21,11 @@ export function useSessionsReplay(ids: string[] | null) {
   const [layout, setLayout] = useState<{ baseAnchorMs: number; bucketUnits: number; segs: SegLayout[] } | null>(null);
   const [load, setLoad] = useState<MultiLoad>({ phase: "idle", loaded: 0, total: 0 });
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(10);
+  // Starttempo optional per URL (?speed=1|10|100|500, z. B. Research-Lab-Links „pausiert bei 1×“); ohne Parameter wie bisher 10×.
+  const [speed, setSpeed] = useState(() => {
+    const v = typeof window === "undefined" ? NaN : Number(new URLSearchParams(window.location.search).get("speed"));
+    return [1, 10, 100, 500].includes(v) ? v : 10;
+  });
   const [, bump] = useReducer((x: number) => x + 1, 0);
 
   const storeRef = useRef<TickStore | null>(null);

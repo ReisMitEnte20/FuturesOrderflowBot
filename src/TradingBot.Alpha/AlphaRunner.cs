@@ -36,6 +36,7 @@ public sealed class AlphaRunner
 
     public AlphaDataSet Data => _data;
     public AlphaInstrument Instrument => _inst;
+    public IReadOnlyList<AlphaSignal> Signals => _signals;
 
     public PropFirmProfile Profile(string product)
     {
@@ -62,6 +63,8 @@ public sealed class AlphaRunner
             if (!kinds.Contains(s.Kind)) continue;
             if (spec.Sessions != "both" && s.Session != spec.Sessions) continue;
             if (spec.Direction == "long" && !s.Long || spec.Direction == "short" && s.Long) continue;
+            if (spec.ExcludeDays is { } ex && ex.Contains(s.Day)) continue;
+            if (spec.ExcludeSignals is { } xs && xs.Contains(s.Id)) continue;
             n++;
             var t = sim.Simulate(_data.Sessions[s.SessionIndex], s, spec, out var why);
             if (t is null) { skips[why ?? "kein Trade"] = skips.GetValueOrDefault(why ?? "kein Trade") + 1; continue; }
@@ -71,7 +74,8 @@ public sealed class AlphaRunner
     }
 
     public LtControlRules Rules(AlphaSpec spec, decimal plannedCost) =>
-        new(spec.MaxTradesPerDay ?? int.MaxValue, null, new Dictionary<string, decimal?>(), true, plannedCost, SupplementOnlyBeforeV1: spec.Strategy == "br0");
+        new(spec.MaxTradesPerDay ?? int.MaxValue, null, new Dictionary<string, decimal?>(), true, plannedCost,
+            SupplementOnlyBeforeV1: spec.Strategy == "br0" && spec.SupplementScope != "none", SupplementScope: spec.SupplementScope ?? "day");
 
     public static Dictionary<string, List<LtTrade>> ByDay(IEnumerable<LtTrade> l) =>
         l.GroupBy(t => t.Day).ToDictionary(g => g.Key, g => LtDayControl.Order(g));
