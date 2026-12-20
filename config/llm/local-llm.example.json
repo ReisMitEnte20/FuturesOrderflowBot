@@ -1,0 +1,6 @@
+{
+  "note": "Vorlage. Als config/llm/local-llm.local.json kopieren (gitignored) und den eigenen NVIDIA-Key eintragen (kostenlos auf build.nvidia.com, beginnt mit nvapi-). Nie einen echten Key in diese Datei schreiben. Alle anderen Einstellungen stehen in src/TradingBot.DevDashboard/appsettings.json, siehe docs/LOCAL_LLM.md.",
+  "LocalLlm": {
+    "ApiKey": "nvapi-HIER-EIGENEN-KEY-EINTRAGEN"
+  }
+}
