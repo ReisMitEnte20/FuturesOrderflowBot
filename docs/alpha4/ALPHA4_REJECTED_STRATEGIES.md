@@ -1,5 +1,14 @@
 # ALPHA IV – Verworfene Strategien (Friedhof)
 
+> **Nachtrag Phase 2 (20.12.2026):** Neu verworfen (Charge 3):
+> - H4-E01 60 Kerzen, H4-E02 Range-Ziel, H4-E03 HAR-Sizing, H4-E04 VA-Rand → POC (178 Trades, −200 USD bei 2 T).
+> - H4-N01 Overnight-Drift Europa, H4-N02 Spät-Session-Umkehr, H4-N04 Efficiency Ratio, H4-N05 Halbstunden-Persistenz.
+> - H4-N06 HMM-Regime und H4-N07 Cross-Asset: p klein, aber Mittel unter 2× Round-Trip.
+> - H4-N03 Vola-Überraschung: nicht bestanden, n = 70 < 100; Retest mit längerer 1m-Historie sinnvoll.
+> - H4-O01: OIP-P auf Kaggle-NQ 2023–2025 nicht bestätigt.
+>
+> Siehe `ALPHA4_PHASE2_RESULTS.md` §5.
+
 Jede Zeile ist eine vorregistrierte Hypothese mit dem Grund ihrer Ablehnung. Die Spalte „Retest“ sagt, ob neue Daten (nicht neue Parameter) einen erneuten Test rechtfertigen.
 Frühere Phasen (ALPHA I–III, 43 Einträge, ≈ 18.500 Konfigurationen): `WHAT_WE_ALREADY_TRIED.md`.
 Live-Ansicht: Dashboard `/alpha?view=a4graveyard`.

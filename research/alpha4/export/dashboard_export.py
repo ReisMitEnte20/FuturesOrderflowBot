@@ -101,7 +101,60 @@ NAMES = {
     "H4-D07": "Nach VIX-Spitze Long", "H4-D08": "Intraday-Short-Bias (RTH)", "H4-D09": "Wochentagseffekt", "H4-D10": "Verfallstag (Opex)",
     "H4-D11": "Narrow-Range-Ausbruch", "H4-C01": "London-Open-Vorzeichen (L4-M02)", "H4-C02": "Short-only Opening-Reversal 0DTE (L4-M12)",
     "H4-C03": "Erholung nach Abwärtsstoß (L4-M13)", "H4-P01": "P0 ohne CPI/NFP/FOMC-Tage (L4-M22)", "H4-P02": "P0 Tagesstopp nach Verlusttrades (L4-M57)",
+    "H4-N01": "Overnight-Drift zur Europa-Eröffnung", "H4-N02": "Spät-Session-Umkehr von Tag zu Tag", "H4-N03": "Vola-Überraschung (L4-M17)",
+    "H4-N04": "Kaufman Efficiency Ratio", "H4-N05": "Halbstunden-Persistenz", "H4-N06": "HMM-Regime (Tagesdaten)", "H4-N07": "Cross-Asset ZN/DXY/SMH (Tagesdaten)",
 }
+
+
+def slipgrid_index():
+    """{'p0_slip1': {'trades','net'}, ...} from runs/slipgrid/slipgrid_summary.json (C# AlphaLab, Phase 2)."""
+    sg = jload(ROOT / "runs" / "slipgrid" / "slipgrid_summary.json", None) or {}
+    out = {}
+    for r in (sg.get("summary") if isinstance(sg, dict) else sg) or []:
+        k = f'{str(r.get("variant", "")).lower()}_slip{r.get("slip")}'
+        out[k] = {"trades": r.get("trades"), "net": r.get("net_usd")}
+    return out
+
+
+def charge3_rows():
+    """Charge 3 (Phase 2, 20.12.2026): O01 independent test, E01-E04 explorative P0 variants, N01-N07 new mechanisms."""
+    rows = []
+    c3 = ROOT / "runs" / "charge3"
+    o = (jload(c3 / "o01.json", {}) or {}).get("main")
+    if o:
+        rows.append({"id": "H4-O01", "name": "OIP-P unverändert auf Kaggle-NQ 2023–2025 (unabhängige Prüfung)", "data_class": "C",
+                     "status": "REJECTED", "configs": 1, "trades": o.get("n"), "net_usd": o.get("net_2t"),
+                     "reason": f'NICHT BESTÄTIGT: Netto 2 T {o.get("net_2t"):+.0f} USD, p_ctrl {o.get("p_ctrl"):.3f} (≥ 0,10), ohne beste 5 Tage {o.get("no_best5_days_2t"):+.0f}',
+                     "result": "Bestätigt weder OIP-P noch P0 unabhängig"})
+    e = (jload(c3 / "e.json", {}) or {}).get("variants") or {}
+    for k, r in e.items():
+        if "_base_" in k or not k.endswith("_2t"):
+            continue
+        rows.append({"id": f"H4-{k.split('_')[1]}/{k}", "name": "P0-Variante (explorativ, 2026)", "data_class": "B/F",
+                     "status": "EXPLORATORY" if r.get("exploratory") else "REJECTED",
+                     "configs": 1, "trades": r.get("trades"), "net_usd": r.get("net_1c"),
+                     "reason": f'Netto 2 T {r.get("net_1c"):.0f} USD, fair60 {r["fair60"]["PASSED"]}/{r["fair60"]["FAILED"]}/{r["fair60"]["RISK_BLOCKED"]} (PASSED/FAILED/RISK_BLOCKED)',
+                     "result": "explorativ, keine Beförderung möglich" + ("; formal EXPLORATORY nur bei 2 Ticks – bei 1 Tick 22 FAILED, bei 2 Ticks 22 RISK_BLOCKED: nicht robust" if r.get("exploratory") else "")})
+    e4 = jload(c3 / "e04.json", {}) or {}
+    if e4:
+        r = e4["by_slip"]["2t"]
+        rows.append({"id": "H4-E04", "name": "Value-Area-Rand → POC (L4-M37, MNQ 2026, Footprint-Profil)", "data_class": "B/F", "status": e4.get("verdict"),
+                     "configs": 1, "trades": r.get("trades"), "net_usd": r.get("net_1c"),
+                     "reason": f'Netto 2 T {r.get("net_1c"):.0f} USD, ohne beste 5 Tage {r.get("no_best5_days"):.0f}'})
+    n = jload(c3 / "n.json", {}) or {}
+    for sect, cls in (("intraday", "C"), ("daily", "D")):
+        hs = n.get(sect, {})
+        if sect == "daily":
+            hs = hs.get("main", {})
+        for hid, h in hs.items():
+            if not isinstance(h, dict) or "configs" not in h:
+                continue
+            best = min(h["configs"], key=lambda c: c.get("p_ctrl_holm", 1.0))
+            rows.append({"id": hid, "name": NAMES.get(hid, hid), "data_class": cls, "status": "PROMISING" if h.get("val_passed") else "REJECTED",
+                         "configs": len(h["configs"]), "dev_passed": h.get("dev_passed"), "best_dev_n": best.get("n"),
+                         "best_dev_mean_1t": best.get("mean_1t"), "best_dev_params": best.get("params") or best.get("cfg"),
+                         "reason": f'Entwicklung nicht bestanden: beste Holm-p {best.get("p_ctrl_holm", 1):.3f}, n {best.get("n")}, Mittel 1 T {best.get("mean_1t", 0):.2f} USD (Schwelle n ≥ 100, Holm < 0,025, Mittel > 4 USD)'})
+    return rows
 
 
 def board_and_graveyard():
@@ -115,6 +168,7 @@ def board_and_graveyard():
     d05p = jload(ROOT / "runs" / "batch1" / "d05r_prop.json", {}) or {}
     i01 = jload(ROOT / "runs" / "batch1" / "i01.json", {}) or {}
     p0 = jload(ROOT / "runs" / "p0" / "p0_repro.json", {}) or {}
+    sg = slipgrid_index()
     rows, grave = [], []
     # reference rows (class B/F, explorative)
     for key, name, status, mech in (("P0_1t", "P0 = B/R0 (NY-POC V1 + OIP-P), 3 MNQ", "REFERENCE", "POC-Reaktion + Eröffnungs-Pullback"),
@@ -124,11 +178,15 @@ def board_and_graveyard():
             continue
         fs = r["fair60_status"]
         rows.append({"id": key[:2], "name": name, "mechanism": mech, "data_class": "B/F", "status": status,
-                     "trades": 172 if key.startswith("P0") else 85, "net_1t": 4386.0 if key.startswith("P0") else None,
-                     "net_2t": 4232.0 if key.startswith("P0") else None, "pass30": f'{r["pass_by30"]}/{r["starts30"]}',
+                     "trades": (sg.get("p0_slip1") or {}).get("trades", 172) if key.startswith("P0") else (sg.get("p1_slip1") or {}).get("trades", 86),
+                     "net_1t": (sg.get("p0_slip1" if key.startswith("P0") else "p1_slip1") or {}).get("net"),
+                     "net_2t": (sg.get("p0_slip2" if key.startswith("P0") else "p1_slip2") or {}).get("net"),
+                     "net_3t": (sg.get("p0_slip3" if key.startswith("P0") else "p1_slip3") or {}).get("net"),
+                     "pass30": f'{r["pass_by30"]}/{r["starts30"]}',
                      "pass60": f'{fs["PASSED"]}/{fs["n"]}', "failed60": fs["FAILED"], "active60": fs["ACTIVE"],
                      "risk_blocked60": fs["RISK_BLOCKED"], "distinct_pass_days": fs["distinct_decisive_days"],
-                     "note": "2026-Sessions, bereits intensiv beforscht – kein Holdout"})
+                     "note": "2026-Sessions, bereits intensiv beforscht – kein Holdout" + (
+                         "" if key.startswith("P0") else "; P1 chronologisch neu simuliert (86 Trades), nicht aus P0 gefiltert")})
     for hid, h in (b1.get("hypotheses") or {}).items():
         cfgs = h.get("configs") or []
         best = None
@@ -182,6 +240,7 @@ def board_and_graveyard():
                           "configs": 1, "net_usd": c.get("delta_1t"), "trades": c.get("removed"),
                           "reason": f'P0-Filter: {c.get("removed")} Trades entfernt ({c.get("removed_winners")} Gewinner), Netto Δ1t {c.get("delta_1t"):+.0f} / Δ2t {c.get("delta_2t"):+.0f} USD',
                           "result": f'fair60 PASSED 1t/2t {c["fair60_1t"].get("PASSED")}/{c["fair60_2t"].get("PASSED")} (P0: {cp["base"]["fair60_1t"]["PASSED"]}/{cp["base"]["fair60_2t"]["PASSED"]}), explorativ, kein Holdout'})
+    grave.extend(charge3_rows())
     # prior research (ALPHA I-III)
     prior = jload(REPO / "research" / "alpha4" / "experiments" / "prior_tried.json", [])
     if isinstance(prior, dict):
@@ -205,7 +264,9 @@ def money():
             if "|" not in key:
                 continue
             prod, slip, combo = key.split("|")
-            out["rows"].append({"horizon": int(H), "product": prod, "slip": int(slip.replace("slip", "")), "combo": combo,
+            sl = slip.replace("slip", "")
+            out["rows"].append({"horizon": int(H), "product": prod, "slip": int(sl.rstrip("tc")) if not sl.endswith("tc") else None,
+                                "slip_key": sl, "conservative": sl.endswith("tc"), "combo": combo,
                                 "n": r["n"], "passed": r["passed"], "no_payout": r["no_payout"], "funded_failed": r["funded_failed"],
                                 "cash": r["cash_to_trader"], "neg_share": r["share_negative_net"],
                                 "net_after_fee": {k: (v or {}).get("median") for k, v in r["net_after_fee"].items()},

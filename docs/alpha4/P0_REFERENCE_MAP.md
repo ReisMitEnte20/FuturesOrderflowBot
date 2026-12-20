@@ -133,3 +133,8 @@ Kopien der Ursprungsläufe auch in `A:\Projects\FOB-alpha\artifacts\strategy-res
   (bis 31.08./ab 01.09.) sind beide verbraucht.
 - Überlappende Kontostarts teilen Markttage → 165/129 sind keine unabhängigen Versuche; 66 Nachpässe hängen an 20.10., 31.07., 25.06.
 - Minutenlogik: Reihenfolge innerhalb der Minute unbekannt (Daten generiert), Doppelberührung konservativ als Stop.
+
+## Nachtrag Phase 2 (20.12.2026)
+- **3 Ticks:** P0 172 Trades / 4.194 USD, P1 86 / 4.421 USD, neu simuliert mit AlphaLab `slipgrid`.
+- **Zielkonvention der Engine:** Das Ziel liegt 2R vom tatsächlichen Fill entfernt; mehr Slippage vergrößert auch das Ziel. Konservativ mit festem 1-Tick-Ziel: P0 3 T 3.993, P1 3 T 4.304 USD.
+- **Python-Simulator:** `experiments/p0sim.py` reproduziert P0 bei 1 T und 2 T mit 172/172 identischen Trades.

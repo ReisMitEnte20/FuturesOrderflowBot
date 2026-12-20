@@ -1,5 +1,7 @@
 # ALPHA IV – Hypothesenregister
 
+> **Nachtrag Phase 2 (20.12.2026):** Die Ergebnisse von Charge 3 stehen in `ALPHA4_PHASE2_RESULTS.md` §5. Die Registrierung unten ist unverändert (Commit `cdedfd03`, vor jedem Lauf).
+
 Regeln: siehe `ALPHA4_VALIDATION_PROTOCOL.md`. Jede Charge wird **vor** ihrem ersten Ergebnislauf eingetragen und datiert. Spätere Änderungen nur als datierter Nachtrag.
 Bezug zu früheren Tests: `WHAT_WE_ALREADY_TRIED.md` und `docs/alpha/ALPHA-004_MECHANISMS.md` (M01–M37).
 

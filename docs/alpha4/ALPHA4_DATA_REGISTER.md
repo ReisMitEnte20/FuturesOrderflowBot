@@ -1,5 +1,7 @@
 # ALPHA IV: Daten-Register
 
+> **Nachtrag Phase 2 (20.12.2026):** Kaggle-NQ 1m (2022-12-26 bis 2025-12-11) ist auditiert: echte CME-Front-Month-Daten, rückwärts additiv rolladjustiert (Abstand zu Yahoo am Ende ca. 256 Punkte), Label = Bar-Ende, abgeschnitten am Tabellenlimit. Keine Duplikate oder OHLC-Fehler. Gegen Yahoo 1h stimmt der Schlusskurs in 84 % der Fälle auf 1 Tick genau. Nicht nutzbar für POC, Profil oder Footprint. Details in `ALPHA4_PHASE2_RESULTS.md` §3, Testbarkeit in `ALPHA4_TESTABILITY_MATRIX.md`.
+
 Maschinenlesbar: `research/alpha4/data/registry.json`. Dort stehen je Datensatz id, Klasse, Pfad relativ zu
 `F:/FOB-Alpha/alpha4`, Zeitraum, Zeilen, SHA256, DQ-Status, DQ-Befunde, `reserved_from` und die known_at-Regel.
 DQ-Berichte je Datensatz liegen unter `F:\FOB-Alpha\alpha4\data\dq\<id>.json`, die Übersicht in `dq\summary.csv|md`.

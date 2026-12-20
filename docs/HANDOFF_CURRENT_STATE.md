@@ -1,6 +1,22 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-16** (oberster Abschnitt). Ersetzt den veralteten Stand (`ab032ea`, 347 Tests). Historische Phasen siehe unten.
+> Stand: **2026-12-20** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## PROJECT ALPHA IV – Phase 2: Research Completion (2026-12-20)
+
+- **Ort:** Branch `research/alpha4-autonomous-quant` im Worktree `A:\Projects\FOB-alpha4`. Nicht nach main gemergt. Der Push des Branches ist freigegeben.
+- **Ergebnis: kein neuer robuster Kandidat.** Details stehen in `docs/alpha4/ALPHA4_PHASE2_RESULTS.md`.
+  - P1 korrigiert: 86 Trades / 4.553 USD, chronologisch neu simuliert. Die ALPHA-IV-Angabe 85 / 4.086 war aus P0 gefiltert.
+  - Neu simuliert mit 1/2/3 Ticks: P0 4.386 / 4.232 / 4.194 USD, P1 4.553 / 4.429 / 4.421 USD.
+  - Kaggle-NQ-1m auditiert. Unabhängig prüfbar ist damit nur OIP-P, und **H4-O01 hat OIP-P nicht bestätigt**.
+  - Charge 3 (E01–E04, N01–N07): alles verworfen oder nicht robust.
+  - Funded ab tatsächlichem Start: NICHT BELASTBAR.
+  - Literatur: 2.060 Bewertungen, 108 Volltexte, 125 Mechanismen.
+- **Tests:** dotnet 1270/1270, npm 258/258, tsc ok, pytest 58/58.
+- **Offen:**
+  - Forward-Prüfung erst nach Freeze-Ende.
+  - Ein Teil der 172 Hindsight-Kernsätze aus Phase 2 ist noch nicht übertragen.
+  - V1 ist nur mit kostenpflichtigen historischen Footprint-Daten unabhängig prüfbar.
 
 ## PROJECT ALPHA IV – Autonomes Quant-Research (2026-12-16)
 

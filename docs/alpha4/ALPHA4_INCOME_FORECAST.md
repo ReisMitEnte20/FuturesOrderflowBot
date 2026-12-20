@@ -1,5 +1,7 @@
 # ALPHA IV – Einkommensprognose (Stand 2026-12-16)
 
+> **Nachtrag Phase 2 (20.12.2026):** Die Prognose bleibt bei Median ca. 500 USD je Flex-Konto bis Tag 120 für P0 (1 T 505, 2 T 497, 3 T 489 USD; Funded-Verluste steigen auf 17 bzw. 42 von 70). Für P1 → P1 liegt sie bei ca. 1.000 USD (1 T 1.026, 3 T konservativ 924). Die einzige unabhängig prüfbare Komponente OIP-P ist auf 2023–2025 **nicht bestätigt** (H4-O01). Die Prognose bleibt daher eine 2026-spezifische Rückrechnung ohne unabhängige Bestätigung.
+
 **Grundlage:** Geldsimulation aus `ALPHA4_FUNDED_RESULTS.md`. Einziger Kandidat mit Prop-Tauglichkeit ist weiterhin P0 (bzw. P1 als Shadow). ALPHA IV hat **keinen** neuen Kandidaten gefunden, der das ändert.
 Alle Zahlen gelten je Konto (LucidFlex 50K, 3 MNQ), in USD vor Steuern, **ohne** Evaluationsgebühr (G, Preis offiziell nicht einsehbar).
 

@@ -1,5 +1,7 @@
 # ALPHA IV – Strategie-Register (Stand 2026-12-16)
 
+> **Nachtrag Phase 2 (20.12.2026):** P1-Zeile korrigiert (86 Trades). Neue Einträge aus Charge 3: H4-O01 NICHT BESTÄTIGT; H4-E01 (30 Kerzen) formal EXPLORATORY nur bei 2 T, nicht robust; H4-E01 (60 Kerzen), E02, E03 und E04 REJECTED; H4-N01–N07 REJECTED (N03 knapp, n < 100). Details in `ALPHA4_PHASE2_RESULTS.md` §5.
+
 Zulässige Status: UNTESTED / EXPLORATORY / REJECTED / PROMISING / INSUFFICIENT_DATA / SHADOW_ONLY / FORWARD_VALIDATED.
 Zusätzlich gibt es die Referenz P0 und das Wartelabel WAITING_FOR_TICKS.
 Datenklassen:
@@ -17,7 +19,7 @@ Vorregistrierung und Kriterien: `ALPHA4_HYPOTHESIS_REGISTER.md`, `ALPHA4_VALIDAT
 | ID | Beschreibung | Klasse | Status | Kernzahlen |
 |---|---|---|---|---|
 | P0 | B/R0 = NY-POC-Reaktion V1 + Opening-Impulse-Pullback, Strukturstop, 2R, 3 MNQ | B/F | REFERENZ (einzige installierte Logik) | 172 Trades, +4.386 USD (1 Tick) / +4.232 (2 Ticks); fair60 LucidFlex 59/129 bzw. 51/129 PASSED, 0 FAILED. **DSR mit Altlast 0,048** |
-| P1 | P0 nur Short | B/F | SHADOW_ONLY (aus ALPHA III, unverändert) | 85 Trades aus P0-Ledger; fair60 61/129; Mediantage bis Pass 37 statt 48 |
+| P1 | P0 nur Short | B/F | SHADOW_ONLY (aus ALPHA III, unverändert) | **86 Trades / 4.553 USD (1 T), 4.429 (2 T), 4.421 (3 T), chronologisch neu simuliert** (korrigiert 20.12.: früher fälschlich 85 Trades aus dem P0-Ledger gefiltert); fair60 61/129; Mediantage bis Pass 37 statt 48 |
 | H4-D05R | Umkehr nach großer Vortagsbewegung (\|Eröffnung→Schluss\| > 1,5 ATR), ohne Stop, Ausstieg zum Schluss | D | EXPLORATORY | Validierung n = 57, +62 USD/Trade, p = 0,0006. Versiegelt n = 43, +4.578 USD netto (2 Ticks, 1 MNQ), aber p = 0,33, ohne beste 5 −5.202, MaxDD 4.840 > MLL. Prop 0 PASSED / 332 Starts. 2026: 8 Trades −4.773. Mit P0 im selben Konto 45 statt 59 PASSED, 6 FAILED |
 
 ## Getestet in ALPHA IV (alle verworfen)

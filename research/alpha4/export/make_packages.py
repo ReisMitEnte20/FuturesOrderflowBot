@@ -18,12 +18,15 @@ PY = sys.executable
 CODE_GLOBS = ["research/alpha4/**/*.py", "research/alpha4/**/*.json", "research/alpha4/**/*.mjs", "research/alpha4/**/*.md",
               "research/alpha4/literature/library_meta.jsonl.gz", "research/alpha4/literature/reviews.jsonl",
               "docs/alpha4/*.md", "*ALPHA4*.cmd",
-              "dashboard/src/components/alpha/Alpha4Views.tsx", "dashboard/src/lib/alpha4Format.ts", "dashboard/tests/alpha4.test.mjs",
+              "dashboard/src/components/alpha/Alpha4Views.tsx", "src/TradingBot.AlphaLab/SlipGrid.cs", "src/TradingBot.AlphaLab/Program.cs", "dashboard/src/lib/alpha4Format.ts", "dashboard/tests/alpha4.test.mjs",
               "src/TradingBot.DevDashboard/Services/Alpha/AlphaLabService.Alpha4.cs", "tests/TradingBot.Tests/DevDashboard/Alpha4ServiceTests.cs"]
 RESULT_FILES = ["runs/batch1/results.json", "runs/batch1/results_H4-D03.json", "runs/batch1/d05r.json", "runs/batch1/d05r_sealed.json",
                 "runs/batch1/d05r_prop.json", "runs/batch1/i01.json", "runs/charge2/results.json", "runs/chargeP/results.json",
                 "runs/portfolio/portfolio.json", "runs/audit/stats_audit.json", "runs/p0/p0_repro.json", "runs/cashflow/cashflow.json",
-                "runs/browser/report.json", "data/dq/summary.md", "data/dq/register_table.md", "lit/stats.json"]
+                "runs/browser/report.json", "data/dq/summary.md", "data/dq/register_table.md", "lit/stats.json",
+                # Phase 2 (20.12.2026): aggregated only (no trade lists with prices)
+                "runs/phase2/p0p1.json", "runs/phase2/nq_kaggle_audit.json", "runs/slipgrid/slipgrid_summary.json",
+                "runs/charge3/o01_summary.json", "runs/charge3/e.json", "runs/charge3/e04.json", "runs/charge3/n.json"]
 LOCAL_EXTRA = ["state/experiments.sqlite", "dashboard/summary.json", "dashboard/board.json", "dashboard/graveyard.json", "dashboard/money.json"]
 DENY = re.compile(r"(\.parquet|\.csv|\.scid|\.tct|\.dll|\.exe|\.env|Connectors\.cnf|credentials|secret|__pycache__)", re.I)
 
@@ -111,7 +114,7 @@ def verify(zp):
     if hits:
         raise SystemExit(f"{zp.name}: privater Inhalt nach Entpacken: {hits[:5]}")
     r = subprocess.run([PY, "-I", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_engine.py", "tests/test_prop.py",
-                        "tests/test_charge2_causal.py", "data/test_dq.py"], cwd=tmp / "research" / "alpha4", capture_output=True, text=True,
+                        "tests/test_charge2_causal.py", "tests/test_charge3_causal.py", "data/test_dq.py"], cwd=tmp / "research" / "alpha4", capture_output=True, text=True,
                        env=dict(os.environ, PYTHONPATH=str(tmp / "research" / "alpha4")))
     tail = (r.stdout.strip().splitlines() or ["(keine Ausgabe)"])[-1]
     print(f"  verify {zp.name}: entpackt, CRC ok, Privatscan ok, pytest: {tail}")

@@ -6,13 +6,27 @@ Optional "hs": kompakter deutscher Satzblock fuer die Hindsight-Warteschlange (m
 Ziffernketten > 6 werden entfernt).
 """
 import json
+import os
 import re
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE / "reviews.jsonl"
-HQ = Path("F:/FOB-Alpha/alpha4/lit/hindsight_queue.jsonl")
+# Parallelbetrieb (Phase 2): ALPHA4_REVIEWS_OUT / ALPHA4_HQ_OUT zeigen auf eigene Teildateien (parts/), merge_reviews.py fuehrt zusammen.
+OUT = Path(os.environ.get("ALPHA4_REVIEWS_OUT") or HERE / "reviews.jsonl")
+HQ = Path(os.environ.get("ALPHA4_HQ_OUT") or "F:/FOB-Alpha/alpha4/lit/hindsight_queue.jsonl")
+
+
+def other_levels() -> dict:
+    """Stufen aus allen anderen Bewertungsdateien (Hauptdatei + Teildateien), damit kein Paper doppelt bewertet wird."""
+    lv = {}
+    for f in [HERE / "reviews.jsonl", *sorted((HERE / "parts").glob("reviews_*.jsonl"))]:
+        if f.resolve() == OUT.resolve() or not f.exists():
+            continue
+        for line in f.open(encoding="utf-8"):
+            if line.strip():
+                o = json.loads(line); lv[o["paper_id"]] = max(lv.get(o["paper_id"], 0), int(o["access_level"]))
+    return lv
 FIELDS = ["paper_id", "title", "authors", "year", "doi", "url", "source", "access_level", "publication_status", "market",
           "period", "data_frequency", "data_needed", "mechanism", "original_hypothesis", "entry_logic", "exit_logic",
           "risk_model", "transaction_costs", "robustness_tested", "key_results", "counterarguments", "lookahead_risks",
@@ -35,6 +49,7 @@ def main():
                 have.add(o["paper_id"])
                 levels[o["paper_id"]] = int(o["access_level"])
                 lines.append(o)
+    others = other_levels()
     n = 0
     for line in sys.stdin:
         line = line.strip()
@@ -42,6 +57,9 @@ def main():
             continue
         d = json.loads(line)
         assert d.get("paper_id") and d.get("title") and int(d.get("access_level", 0)) in (3, 4, 5), d.get("paper_id")
+        if others.get(d["paper_id"], 0) >= int(d["access_level"]):
+            print("skip duplicate (other file)", d["paper_id"])
+            continue
         if d["paper_id"] in have:
             if int(d["access_level"]) > levels[d["paper_id"]]:
                 # Hoeherstufung nur durch neue eigene Lektuere (z. B. Volltext): alten Eintrag ersetzen

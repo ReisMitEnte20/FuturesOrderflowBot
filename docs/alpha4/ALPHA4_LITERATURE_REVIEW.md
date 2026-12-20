@@ -1,5 +1,13 @@
 # ALPHA IV – Literaturübersicht (Literature Discovery)
 
+> **Nachtrag Phase 2 (20.12.2026):** Stand jetzt:
+> - 2.060 deduplizierte Bewertungen mit mindestens selbst gelesenem Abstract (1.933 eigene + 127 aus ALPHA II/III).
+> - 108 Volltextanalysen: 106 auf Stufe 4, 2 auf Stufe 5. Alle Volltexte waren rechtmäßig frei zugänglich und wurden nicht gespeichert; 3 Abrufe scheiterten.
+> - 125 Mechanismen, davon 57 neu (L4-M69–M125).
+> - Neue Mechanismen, die auf freien Daten geprüft wurden: N01, N02, N05 (alle verworfen).
+>
+> Siehe `ALPHA4_PHASE2_RESULTS.md` §7 und `research/alpha4/literature/mechanisms.json`.
+
 Stand: 16.12.2026 · Branch `research/alpha4-autonomous-quant` · nur Research, keine Execution.
 Erstellt vom Literatur-Agenten. Alle Zahlen sind aus `F:\FOB-Alpha\alpha4\lit\stats.json`, `reviews.jsonl` und
 `mechanisms.json` gezählt. Es gilt strikt: **automatisch gescreent ≠ gelesen**.

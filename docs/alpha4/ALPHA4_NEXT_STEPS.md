@@ -1,5 +1,12 @@
 # ALPHA IV – Nächste Schritte (priorisiert)
 
+> **Nachtrag Phase 2 (20.12.2026):** Priorität nach Charge 3:
+> 1. Forward-Daten ab 14.12.2026 erst nach dem Freeze-Ende auswerten, nur als echte Forward-Prüfung von P0/P1.
+> 2. Eine längere 1m-Historie (freie Quelle, nicht gekauft) für einen Retest von H4-N03 Vola-Überraschung suchen.
+> 3. V1 lässt sich nur mit historischen Footprint- oder Tickdaten unabhängig prüfen; die wären kostenpflichtig und brauchen eine Nutzerentscheidung.
+> 4. Das Jump-Modell als Regimefilter für P0 vorregistrieren (explorativ). Den Teststärke-Check mit eingepflanztem Signal in die Pipeline aufnehmen.
+> 5. Keine weiteren P0-Exit- oder Sizing-Varianten auf 2026, denn die Forschungshistorie ist verbraucht.
+
 Grundsatz: P0 bleibt Referenz. Neue Handelslogik wird erst nach separater Freigabe installiert. Es gibt keine Orders und keinen Broker.
 
 | # | Schritt | Warum | Aufwand | Freigabe nötig? |

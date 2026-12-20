@@ -102,6 +102,18 @@ switch (cmd)
         var outDir = opts.GetValueOrDefault("--out") ?? Path.Combine(home, "export-staging", "ALPHA2_PAIR_CLAUDE");
         return Pair.Run(runner, home, outDir, jsonOut);
     }
+    case "slipgrid":
+    {
+        // ALPHA IV Phase 2: P0/P1 × 1/2/3 Ticks, echte chronologische Simulation – Ausgabe nur in den privaten Forschungsordner.
+        var outDir = opts.GetValueOrDefault("--out") ?? Path.Combine(home, "alpha4", "runs", "slipgrid");
+        return SlipGrid.Run(runner, outDir, jsonOut);
+    }
+    case "valevels":
+    {
+        // ALPHA IV Charge 3 H4-E04: VA/POC des Vortags-NY-Profils je Session – Ausgabe nur in den privaten Forschungsordner.
+        SlipGrid.Levels(runner, opts.GetValueOrDefault("--out") ?? Path.Combine(home, "alpha4", "runs", "charge3"));
+        return 0;
+    }
     case "cash":
     {
         // CLAUDE-CASH-01: Auszahlungskette, getrennte Nenner, Monatsbeträge – Ausgabe nur in den privaten Forschungsordner.

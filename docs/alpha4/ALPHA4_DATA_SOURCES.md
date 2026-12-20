@@ -1,5 +1,7 @@
 # ALPHA IV: Datenquellen (Stand 15./16.12.2026)
 
+> **Nachtrag Phase 2 (20.12.2026):** Kaggle-NQ-Audit (Herkunft, Rolladjustierung, Zeitkonvention, Qualität) steht in `ALPHA4_PHASE2_RESULTS.md` §3. Es wurden keine neuen Quellen beschafft und keine kostenpflichtigen Daten genutzt.
+
 Geprüft wurde jede Quelle mit einem eigenen kleinen Testabruf, nicht anhand der Doku. Die Rohergebnisse liegen in
 `F:\FOB-Alpha\alpha4\data\free\probe_sources.json` und `free\yfinance\probe.json`.
 Code: `research/alpha4/data/` (`fetch_*.py`, `probe_sources.py`, `inventory_local.py`, `dq.py`, `loaders.py`, `run_dq.py`).

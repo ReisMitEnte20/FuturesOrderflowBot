@@ -1,5 +1,7 @@
 # ALPHA IV – Funded und Auszahlungen (Stand 2026-12-16)
 
+> **Nachtrag Phase 2 (20.12.2026):** Die Werte sind mit dem korrigierten P1 (86 Trades) und 1/2/3 Ticks (zusätzlich 3 T konservativ) neu gerechnet. Neu ist die Auswertung ab tatsächlichem Funded-Start (Perspektive C). Sie ist **NICHT BELASTBAR**, weil sie nur 4–10 verschiedene Starttage hat; P0 hat bei 120 Tagen n = 0. Funded-Verluste bei P0 Flex → Flex bis Tag 120: 0 / 17 / 42 von 70 bei 1/2/3 Ticks. Siehe `ALPHA4_PHASE2_RESULTS.md` §6.
+
 **Quelle:** `research/alpha4/experiments/cashflow.py` → `F:\FOB-Alpha\alpha4\runs\cashflow\cashflow.json`, Dashboard `/alpha?view=a4money`.
 
 **Modellannahmen:**

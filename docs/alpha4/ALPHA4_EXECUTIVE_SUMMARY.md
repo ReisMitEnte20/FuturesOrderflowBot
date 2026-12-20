@@ -1,5 +1,14 @@
 # PROJECT ALPHA IV – Executive Summary (2026-12-16)
 
+> **Nachtrag Phase 2 (20.12.2026):** Phase 2 brachte keinen neuen robusten Kandidaten.
+> - P1 ist korrigiert (86 Trades / 4.553 USD).
+> - P0 und P1 halten 3 Ticks Slippage aus (P0 4.194, P1 4.421 USD).
+> - OIP-P, die einzige mit freien Daten unabhängig prüfbare P0-Komponente, ist auf NQ 2023–2025 **nicht bestätigt**.
+> - Charge 3 umfasste 12 Hypothesen-IDs; alle sind verworfen oder nicht robust.
+> - Literatur: 2.060 Bewertungen, 108 Volltexte, 125 Mechanismen.
+>
+> Siehe `ALPHA4_PHASE2_RESULTS.md`.
+
 ## Ergebnis in einem Satz
 
 ALPHA IV hat **keine neue MNQ-Strategie gefunden, die P0 schlägt oder sinnvoll ergänzt**. P0 bleibt Referenz. P0s eigene Evidenz ist nach Korrektur für die ca. 18.500 bereits verbrauchten Versuche aber schwach (Deflated Sharpe 0,048).

@@ -1,6 +1,8 @@
 """ALPHA IV phase 9/10: evaluation -> funded -> payouts, per start date, with Lucid rule variants.
 
-Ledger: P0 (B/R0) trades 2026 (class B/F, explorative), from the stored reference export.
+Ledger: P0 (B/R0) and P1 (short-only, chronological re-simulation, 86 trades) 2026 (class B/F, explorative), from the C# AlphaLab
+`slipgrid` export via experiments/ledgers.py. Slippage keys: 1t/2t/3t (engine) and 3tc (conservative, see ledgers.py).
+Phase 2 (16.12.2026): P1 was previously filtered from the P0 ledger (85 trades) - corrected.
 Perspective A: from buying the evaluation (day 0 = eval start).
 Perspective C: from the first funded trading day (= day after the pass; Lucid upgrades within minutes,
 so B 'from pass' differs from C by at most one trading day and is not reported separately).
@@ -16,7 +18,8 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from experiments.p0_repro import days_and_gaps, ledger, load_trades  # noqa: E402
+from experiments import ledgers as L  # noqa: E402
+from experiments.ledgers import days_and_gaps, ledger  # noqa: E402
 from prop import sim  # noqa: E402
 
 OUT = Path("F:/FOB-Alpha/alpha4/runs/cashflow"); OUT.mkdir(parents=True, exist_ok=True)
@@ -116,17 +119,58 @@ def dist(x):
     return {"n": int(len(x)), "mean": float(x.mean()), "median": q(.5), "p5": q(.05), "p25": q(.25), "p75": q(.75), "p95": q(.95)}
 
 
+def funded_from_start(days, gaps, eval_led, fund_led, eval_rules, fund_rules, eval_size, fund_size, H, eval_horizon=60):
+    """Task 9 (phase 2): funded cash flow over exactly H calendar days counted from the funded start.
+    'actual': funded starts produced by real eval passes (eval start i with an eligible eval_horizon window, single attempt;
+              funded start = trading day after the pass). 'all_days': every trading day as a hypothetical funded start.
+    A funded window must end inside the data and contain no NY data-gap day."""
+    def one(k):
+        f = sim.run_funded(fund_led, k, H, fund_rules, fund_size)
+        pay = f["payouts"]; cash = sum(p["to_trader"] for p in pay)
+        months = [0.0] * (H // 30)
+        for x in pay:
+            m = (x["day"] - days[k]).days // 30
+            if 0 <= m < len(months):
+                months[m] += x["to_trader"]
+        return {"fstart": days[k], "failed": f["failed"], "payouts": len(pay), "cash": cash, "months": months,
+                "first": (pay[0]["day"] - days[k]).days + 1 if pay else None}
+
+    def summ(rows, distinct):
+        if not rows:
+            return {"n": 0}
+        cash = np.array([r["cash"] for r in rows]); M = np.array([r["months"] for r in rows])
+        firsts = [r["first"] for r in rows if r["first"]]
+        return {"n": len(rows), "distinct_funded_starts": distinct, "funded_failed": int(sum(r["failed"] for r in rows)),
+                "no_payout": int((cash == 0).sum()), "payouts_total": int(sum(r["payouts"] for r in rows)), "cash": dist(cash),
+                "days_to_first_payout": dist(firsts) if firsts else None,
+                "months": int(M.size), "median_month": float(np.median(M)) if M.size else None,
+                "months_ge": {k: int((M >= k).sum()) for k in (500, 1000, 1400, 2000)} if M.size else None}
+
+    ok = lambda k: window_ok(days, gaps, k, H)
+    alld = [one(k) for k in range(len(days)) if ok(k)]
+    act = []; fstarts = set()
+    for i in range(len(days)):
+        if not window_ok(days, gaps, i, eval_horizon):
+            continue
+        r = sim.run_eval(eval_led, i, eval_horizon, eval_rules, eval_size)
+        if r["status"] != "PASSED":
+            continue
+        k = days.index(r["pass_day"]) + 1
+        if k < len(days) and ok(k):
+            act.append(one(k)); fstarts.add(days[k])
+    return {"actual": summ(act, len(fstarts)), "all_days": summ(alld, len(alld))}
+
+
 def main():
     days, gaps = days_and_gaps()
-    t1 = load_trades("trades_br0_fee050_slip1.csv"); t2 = load_trades("trades_br0_fee050_slip2.csv")
-    leds = {("P0", 1): ledger(t1, days), ("P0", 2): ledger(t2, days),
-            ("P1", 1): ledger(t1, days, short_only=True), ("P1", 2): ledger(t2, days, short_only=True)}
+    SLIPS = {"1t": (1, "engine"), "2t": (2, "engine"), "3t": (3, "engine"), "3tc": (3, "cons")}
+    leds = {(v, k): ledger(L.load(v, s, m), days) for v in ("P0", "P1") for k, (s, m) in SLIPS.items()}
     combos = [("P0", 3, "P0", 3), ("P0", 3, "P0", 2), ("P0", 3, "P1", 3), ("P1", 3, "P1", 3), ("P0", 3, "P0", 1)]
     out = {"note": __doc__, "horizons": {}, "combos": [f"EVAL {a}x{b} -> FUNDED {c}x{d}" for a, b, c, d in combos]}
     for H in HORIZONS:
         starts = [i for i in range(len(days)) if window_ok(days, gaps, i, H)]
         hres = {"starts": len(starts), "distinct_start_days": len(starts)}
-        for slip in (1, 2):
+        for slip in SLIPS:
             for prod, frules in FUNDED.items():
                 erules = PRODUCT[prod]
                 for ea, eb, fa, fb in combos:
@@ -156,11 +200,23 @@ def main():
                     hres[key] = rec
         out["horizons"][H] = hres
         print(H, "starts", len(starts))
+    out["funded_start"] = {}
+    for H in HORIZONS:
+        for slip in SLIPS:
+            for prod in ("Flex_total", "Pro_caps"):
+                for v in ("P0", "P1"):
+                    key = f"{prod}|slip{slip}|{v}x3"
+                    out["funded_start"].setdefault(H, {})[key] = funded_from_start(
+                        days, gaps, leds[(v, slip)], leds[(v, slip)], PRODUCT[prod], FUNDED[prod],
+                        sim.Sizing(mode="fixed", contracts=3), sim.Sizing(mode="fixed", contracts=3), H)
+                    a = out["funded_start"][H][key]
+                    print("FS", H, key, "actual", a["actual"].get("n"), a["actual"].get("distinct_funded_starts"),
+                          (a["actual"].get("cash") or {}).get("median"), "all", a["all_days"].get("n"), (a["all_days"].get("cash") or {}).get("median"))
     out["not_modelable"] = {"180": "NICHT BELASTBAR SCHAETZBAR (231 Markttage)", "365": "NICHT BELASTBAR SCHAETZBAR"}
     json.dump(out, open(OUT / "cashflow.json", "w"), indent=1, default=str)
     # compact table
     for H in HORIZONS:
-        for key in [k for k in out["horizons"][H] if "|" in k and "slip1" in k and ("P0x3->FUNDED P0x3" in k or "->FUNDED P1x3" in k)]:
+        for key in [k for k in out["horizons"][H] if "|" in k and "slip1t" in k and ("P0x3->FUNDED P0x3" in k or "->FUNDED P1x3" in k)]:
             r = out["horizons"][H][key]
             print(H, key, "n", r["n"], "pass", r["passed"], "nopay", r["no_payout"], "cash med", round(r["cash_to_trader"]["median"]),
                   "mean", round(r["cash_to_trader"]["mean"]), "neg@150", round(r["share_negative_net"][150], 2), "fundfail", r["funded_failed"])

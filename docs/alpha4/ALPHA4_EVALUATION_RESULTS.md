@@ -1,5 +1,7 @@
 # ALPHA IV – Evaluationsergebnisse (Lucid, Stand 2026-12-16)
 
+> **Nachtrag Phase 2 (20.12.2026):** P1 ist korrigiert: 86 Trades / 4.553 USD, chronologisch neu simuliert, nicht aus P0 gefiltert. fair60 (Flex, 3 MNQ): P0 59/51/51 PASSED bei 1/2/3 Ticks, P1 61/61/61, jeweils 0 FAILED; nur P0 3 T konservativ hat 3 FAILED. Vollständige Tabelle in `ALPHA4_PHASE2_RESULTS.md` §2.
+
 **Simulator:** `research/alpha4/prop/sim.py`, unabhängig von der C#-Engine nachgebaut.
 - Kontostatus: PASSED / FAILED / ACTIVE / RISK_BLOCKED / INSUFFICIENT_DATA / RULE_UNCERTAIN.
 - Regeln und Unklarheiten: `ALPHA4_PROP_RULES.md` (Quellen abgerufen am 15.12.2026; Abweichungen K1–K12 zur C#-Engine dokumentiert).

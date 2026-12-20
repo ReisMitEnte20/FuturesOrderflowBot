@@ -1,6 +1,6 @@
 {
- "generated": "2026-12-16 (Endstand; Teststatus laut Koordinator nach charge 1/2/P)",
- "n_mechanisms": 68,
+ "generated": "2026-12-20 (Phase 2: Charge-3-Status, neue Mechanismen L4-M69 ff. aus Phase-2-Bewertungen)",
+ "n_mechanisms": 125,
  "n_implementable": 24,
  "n_new_vs_alpha2_3": 17,
  "n_partly_new": 14,
@@ -108,7 +108,7 @@
    "testable_with_our_data": "ja (London-Range 08-11 UTC + Tagesdaten fuer Overnight)",
    "new_vs_alpha2_3": "ja",
    "implementable_direction": true,
-   "status": "offen",
+   "status": "REJECTED (Charge 3 H4-E02 Range-Ziel fuer P0: Netto und fair60 sinken) | vorher: offen",
    "proposed_test": "Prognose NY-Range 09:30-11:00 aus London-Range+Gap; P0-Ziel = min(2R, k*Prognose) vs. fix 2R.",
    "priority": 5,
    "supporting_papers": [
@@ -695,7 +695,7 @@
    "testable_with_our_data": "ja (RV-Ist vs. HAR-Prognose aus 1m)",
    "new_vs_alpha2_3": "teilweise (ALPHA-III K3 Effizienz-Regime ohne Vola-Ueberraschung)",
    "implementable_direction": true,
-   "status": "offen",
+   "status": "NICHT BESTANDEN (Charge 3 H4-N03 Kaggle-NQ: n=70 < 100, Holm-p 0,056; Validierung nicht geoeffnet; Kandidat fuer laengere Historie) | vorher: offen",
    "proposed_test": "Vorzeichen der 15-min-Autokorrelation in Terzilen der Vola-Ueberraschung; Momentum nur oberes Terzil.",
    "priority": 3,
    "supporting_papers": [
@@ -791,7 +791,7 @@
    "testable_with_our_data": "ja (RV aus 1m, Tagesdaten fuer HAR)",
    "new_vs_alpha2_3": "teilweise (M13 vola-managed; Semivarianz-Komponente neu, K5 nur als Signal)",
    "implementable_direction": true,
-   "status": "offen",
+   "status": "REJECTED (Charge 3 H4-E03 HAR-Sizing P0: fair60 PASSED sinkt 59->53) | vorher: offen",
    "proposed_test": "Stop/Groesse P0 skaliert mit HAR-SV-Prognose vs. fix; Kennzahl Netto, Max-DD, Prop-Pass-Rate.",
    "priority": 4,
    "supporting_papers": [
@@ -851,7 +851,7 @@
    "testable_with_our_data": "ja",
    "new_vs_alpha2_3": "nein (M13)",
    "implementable_direction": false,
-   "status": "offen",
+   "status": "REJECTED (verwandt: Charge 3 H4-E03 HAR-Sizing) | vorher: offen",
    "proposed_test": null,
    "priority": 2,
    "supporting_papers": [
@@ -1372,7 +1372,7 @@
    "testable_with_our_data": "ja (Vortags-NY-Profil, 1m-Footprint)",
    "new_vs_alpha2_3": "teilweise (P0 POC-Reaktion; VA-Grenze->POC als Ziel neu)",
    "implementable_direction": true,
-   "status": "offen; Pflicht: Distanz-Nullmodell/Spiegel-Placebo, Effekt-Decay seit 2017 beachten",
+   "status": "REJECTED (Charge 3 H4-E04 VA-Rand -> POC, MNQ 2026, Footprint-Profil: 178 Trades, -200 USD bei 2 Ticks) | vorher: offen; Pflicht: Distanz-Nullmodell/Spiegel-Placebo, Effekt-Decay seit 2017 beachten",
    "proposed_test": "VAH/VAL-Rejection (Vortag NY) mit Ziel POC vs. P0-2R; Placebo-Level +-25 Punkte.",
    "priority": 4,
    "supporting_papers": [
@@ -1447,7 +1447,7 @@
    "testable_with_our_data": "ja",
    "new_vs_alpha2_3": "teilweise (Exit-Variante fuer V1/B-R0 nie getestet)",
    "implementable_direction": true,
-   "status": "offen; starker Gegenbeleg: vorregistrierte ORB-Studie (225 Zellen, 9 US-Futures) ohne Ueberleben nach Kosten; starker Gegenbeleg: vorregistrierte ORB-Studie (225 Zellen, 9 US-Futures) ohne Ueberleben nach Kosten",
+   "status": "REJECTED (Zeit-Exit-Teil: Charge 3 H4-E01) | vorher: offen; starker Gegenbeleg: vorregistrierte ORB-Studie (225 Zellen, 9 US-Futures) ohne Ueberleben nach Kosten; starker Gegenbeleg: vorregistrierte ORB-Studie (225 Zellen, 9 US-Futures) ohne Ueberleben nach Kosten",
    "proposed_test": "P0 mit No-Progress-Timeout (z. B. 20 min ohne 0,5R) vs. reines 2R; erste 30 min fuer Levels sperren.",
    "priority": 5,
    "supporting_papers": [
@@ -2213,7 +2213,7 @@
    "testable_with_our_data": "ja",
    "new_vs_alpha2_3": "ja (fuer V1/B-R0 nie getestet)",
    "implementable_direction": true,
-   "status": "offen",
+   "status": "REJECTED (Charge 3 H4-E01 Zeit-Exit 30/60 Kerzen fuer P0: nicht robust) | vorher: offen",
    "proposed_test": "Siehe L4-M38; zusaetzlich Prop-Pass-Rate.",
    "priority": 4,
    "supporting_papers": [
@@ -2617,6 +2617,1347 @@
     }
    ],
    "alpha4_test_status": "OPEN"
+  },
+  {
+   "id": "L4-M69",
+   "name": "Intraday-Periodizitaet: Rendite eines Intervalls sagt Rendite im selben Intervall am Folgetag voraus (Heston-Korajczyk-S",
+   "family": "calendar",
+   "economic_rationale": "Intraday-Periodizitaet: Rendite eines Intervalls sagt Rendite im selben Intervall am Folgetag voraus (Heston-Korajczyk-Sadka auf Indexebene)",
+   "counterparty_or_limit": "Schwaches Journal, alte Daten, keine Kosten/Handelsregel; Effekt pro Intervall vermutlich klein gegen MNQ-Friktion.",
+   "data_class": "B",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "REJECTED (Charge 3 H4-N05 Halbstunden-Persistenz, Kaggle-NQ: Holm-p 1,0, Mittel negativ)",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.5897/ajbm11.1177",
+     "title": "Intraday patterns in the cross-sectional of stock returns: Dow Jones Industrial Average (DJIA) and National Association of Securities Dealers Automated Quotations (NASDAQ) high frequency indexes",
+     "year": 2011,
+     "access_level": 3
+    },
+    {
+     "paper_id": "openalex:W3185594176",
+     "title": "Three essays in intraday momentum, market efficiency and market liquidity",
+     "year": 2020,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M70",
+   "name": "Zeitreihen-Reversal: Rendite der letzten 3 Stunden heute kehrt die der letzten 3 Stunden gestern um",
+   "family": "meanrev",
+   "economic_rationale": "Zeitreihen-Reversal: Rendite der letzten 3 Stunden heute kehrt die der letzten 3 Stunden gestern um",
+   "counterparty_or_limit": "Chinesischer Markt mit T+1 und Retail-Dominanz; Fenster der letzten 3 Stunden willkuerlich waehlbar; Data-Mining-Risiko",
+   "data_class": "B",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "REJECTED (Charge 3 H4-N02 Spaet-Session-Umkehr, Kaggle-NQ: Holm-p 1,0)",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.3846/tede.2025.22634",
+     "title": "Market time-series reversal: evidence from China’s market",
+     "year": 2025,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M71",
+   "name": "Overnight-Drift: US-Aktienfutures steigen in der europaeischen Eroeffnungsstunde, getrieben von Orderimbalance am vorher",
+   "family": "micro",
+   "economic_rationale": "Overnight-Drift: US-Aktienfutures steigen in der europaeischen Eroeffnungsstunde, getrieben von Orderimbalance am vorherigen US-Schluss (Inventarrisiko); Spruenge vor allem an Eroeffnungen/Schluessen",
+   "counterparty_or_limit": "Thesis-Zusammenfassung, keine Kosten; Overnight-Long fuer Prop-Intraday-Regeln problematisch; Imbalance braucht Orderflow (Proxy ueber Schlussbewegung moeglich)",
+   "data_class": "B",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "REJECTED (Charge 3 H4-N01 Overnight-Drift zur Europa-Eroeffnung, Kaggle-NQ: Holm-p 0,98)",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.22439/phd.44.2024",
+     "title": "Price Dynamics and Liquidity in Financial Markets",
+     "year": 2024,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M72",
+   "name": "Statistisches Regime per 'Jump Model': k-Means-artiges Clustering standardisierter, rueckwaertsgerichteter Features (let",
+   "family": "regime",
+   "economic_rationale": "Statistisches Regime per 'Jump Model': k-Means-artiges Clustering standardisierter, rueckwaertsgerichteter Features (letzte zwei Absolutaenderungen, rollende Mittel/Std, Intraday-RV) mit fixer Sprungstrafe lambda; greedy Online-Zuordnung ohne Latenz",
+   "counterparty_or_limit": "Hauptsaechlich Simulation; Regime nur ex post persistent, Mehrwert fuer Intraday-Handel unbelegt",
+   "data_class": "C",
+   "testable_with_our_data": "NQ/QQQ Tagesdaten seit 2000; NQ 1m 2022-2025 Kaggle",
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "offen (verwandt: Charge 3 H4-N06 Gauss-HMM nicht bestanden, Mittel 0,09 USD < 2x RT)",
+   "proposed_test": "Features auf NQ (RTH-RV, Overnight-Range) definieren; lambda nur auf Trainingsjahren waehlen",
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.2139/ssrn.3594875",
+     "title": "Greedy Online Classification of Persistent Market States Using Realized Intraday Volatility Features",
+     "year": 2020,
+     "access_level": 5
+    },
+    {
+     "paper_id": "10.1057/s41260-024-00376-x",
+     "title": "Downside Risk Reduction Using Regime-Switching Signals: A Statistical Jump Model Approach",
+     "year": 2024,
+     "access_level": 4
+    }
+   ]
+  },
+  {
+   "id": "L4-M73",
+   "name": "Nichtlineare Reaktion auf normierte Trendstaerke phi_T (t-Statistik des Trends): R(t+1)=a+b*phi+c*phi^3(+d*phi^5)+e*sign",
+   "family": "regime",
+   "economic_rationale": "Nichtlineare Reaktion auf normierte Trendstaerke phi_T (t-Statistik des Trends): R(t+1)=a+b*phi+c*phi^3(+d*phi^5)+e*sign(phi); schwache Trends setzen sich fort, starke kehren um (Stunden bis Jahre); unter ~1 h umgekehrt (schwache kehren um, signifikante halten)",
+   "counterparty_or_limit": "R2 extrem klein (Hundertstel Basispunkt bei Stunden-Trends) - nach 2 Punkten MNQ-Friktion praktisch wertlos als Einzelsignal; Aggregation ueber 24 Maerkte verschleiert Einzelmarkt-Rauschen; Trend-Effekt verfaellt",
+   "data_class": "C",
+   "testable_with_our_data": "NQ 1m 2022-2025 Kaggle",
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": "phi_T fuer T=30-120 min aus NQ-1m seit RTH-Open berechnen, sigma rollierend statt Gesamtstichprobe",
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "arxiv:2501.16772",
+     "title": "Trends and Reversion in Financial Markets on Time Scales from Minutes to Decades",
+     "year": 2025,
+     "access_level": 4
+    },
+    {
+     "paper_id": "10.1016/j.physa.2020.125642",
+     "title": "Trends, Reversion, and Critical Phenomena in Financial Markets",
+     "year": 2020,
+     "access_level": 4
+    }
+   ]
+  },
+  {
+   "id": "L4-M74",
+   "name": "Vorregistrierter Test von VWAP-Reversion, ORB, Fair-Value-Gaps, Liquidity-Sweep-Umkehr und Order Blocks",
+   "family": "meanrev",
+   "economic_rationale": "Vorregistrierter Test von VWAP-Reversion, ORB, Fair-Value-Gaps, Liquidity-Sweep-Umkehr und Order Blocks",
+   "counterparty_or_limit": "Keine Resultate; FVG/Order-Block-Definitionen sind diskretionaer und schwer eindeutig zu kodieren.",
+   "data_class": "B",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "Kandidat",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.17605/osf.io/ew7ng",
+     "title": "A Systematic Backtest of Five Intraday Trading Strategies Across U.S. ETFs and Equities",
+     "year": 2026,
+     "access_level": 3
+    },
+    {
+     "paper_id": "10.64804/y4pjsg07",
+     "title": "A liquidity-driven framework for Micro E-mini NASDAQ-100 Futures (MNQ1)",
+     "year": 2026,
+     "access_level": 3
+    },
+    {
+     "paper_id": "10.2139/ssrn.6725880",
+     "title": "Multi-Asset A/A+ Momentum Fair Value Gap Strategy",
+     "year": 2026,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M75",
+   "name": "Asymmetrischer Preis des Vola-Risikos: nur in Phasen mit positiver VIX-Futures-Basis (Spot > Futures, Backwardation/Stre",
+   "family": "crossasset",
+   "economic_rationale": "Asymmetrischer Preis des Vola-Risikos: nur in Phasen mit positiver VIX-Futures-Basis (Spot > Futures, Backwardation/Stress) haben Aktien mit hoher Vola-Sensitivitaet signifikant niedrigere Folgerenditen; Information steckt v. a. in OTM-Put-Vola",
+   "counterparty_or_limit": "Querschnitts-Aktienpraemie auf Monatsbasis, kein Index-Timing; Signifikanz teils nur 10 %; Krisenlastige Stichprobe",
+   "data_class": "E",
+   "testable_with_our_data": "NQ/QQQ Tagesdaten seit 2000",
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": "VIX/VIX3M-Verhaeltnis am Vortagesschluss statt Futures-Basis",
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.1002/fut.21772",
+     "title": "Asymmetric Effects of Volatility Risk on Stock Returns: Evidence from VIX and VIX Futures",
+     "year": 2016,
+     "access_level": 4
+    }
+   ]
+  },
+  {
+   "id": "L4-M76",
+   "name": "Gleichzeitige, richtungskonsistente Volumenanomalien in zwei Maerkten als Spur informierten Handels vor unangekuendigten",
+   "family": "crossasset",
+   "economic_rationale": "Gleichzeitige, richtungskonsistente Volumenanomalien in zwei Maerkten als Spur informierten Handels vor unangekuendigten News",
+   "counterparty_or_limit": "Nur sechs Ereignisse eines Konflikts, ex post Richtungszuordnung, Einzelautor-Preprint; kaum handelbar als Strategie.",
+   "data_class": "B",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.2139/ssrn.6652903",
+     "title": "Detecting Informed Trading Before Unscheduled Geopolitical Announcements: Evidence from Cross-Asset Futures Volume",
+     "year": 2026,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M77",
+   "name": "Mean-Reversion der kurzfristigen Rendite-Divergenz NQ vs. ES (relative Ueberrendite kehrt um)",
+   "family": "crossasset",
+   "economic_rationale": "Mean-Reversion der kurzfristigen Rendite-Divergenz NQ vs. ES (relative Ueberrendite kehrt um)",
+   "counterparty_or_limit": "Unter t=2, Auswahl aus 27 Varianten, Jahresinstabilitaet; Einzelautor-Preprint. Trotzdem direkt MNQ und mit Minutendaten testbar.",
+   "data_class": "B",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "Kandidat",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.2139/ssrn.7075698",
+     "title": "Cross-Asset Lead-lag Dynamics Between MNQ and MES: Testing Mean-reversion Hypotheses under Realistic Execution Constraints",
+     "year": 2026,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M78",
+   "name": "Finanz-Systemzeit (FST): Uhr so definiert, dass Renditeverteilungen mit Hurst 1/2 einfach skalieren und stationaer werde",
+   "family": "vol",
+   "economic_rationale": "Finanz-Systemzeit (FST): Uhr so definiert, dass Renditeverteilungen mit Hurst 1/2 einfach skalieren und stationaer werden (KS-Zweistichprobentests); quantifiziert intraday Zeitdauer je Tagesabschnitt und Overnight-Dauer in Vola-Zeit",
+   "counterparty_or_limit": "Daten nur bis 2013 (vor 0DTE-/Algo-Ausbau); Konzept deskriptiv, keine Strategie",
+   "data_class": "C",
+   "testable_with_our_data": "NQ 1m 2022-2025 Kaggle",
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "Kandidat für Charge 3",
+   "proposed_test": "Intraday-Varianzprofil je Minute aus NQ-1m (rollierend, nur Vergangenheit) schaetzen",
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.3390/jrfm14080384",
+     "title": "How Fast Does the Clock of Finance Run?—A Time-Definition Enforcing Stationarity and Quantifying Overnight Duration",
+     "year": 2021,
+     "access_level": 4
+    }
+   ]
+  },
+  {
+   "id": "L4-M79",
+   "name": "Verzoegerte Querschnittsrenditen der Indexkonstituenten prognostizieren 5-Min-Indexrendite (ML)",
+   "family": "ml",
+   "economic_rationale": "Verzoegerte Querschnittsrenditen der Indexkonstituenten prognostizieren 5-Min-Indexrendite (ML)",
+   "counterparty_or_limit": "Konstituenten-Intraday-Daten noetig; Abnahme ueber Zeit; ML-Ensemble-Komplexitaet.",
+   "data_class": "B",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "Kandidat",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.1093/jjfinec/nbab007",
+     "title": "Intraday Market Predictability: A Machine Learning Approach",
+     "year": 2020,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M80",
+   "name": "Kurzfristiges Contrarian-Signal kombiniert mit Positionierung nach Haendlertyp (COT-Sentiment)",
+   "family": "other",
+   "economic_rationale": "Kurzfristiges Contrarian-Signal kombiniert mit Positionierung nach Haendlertyp (COT-Sentiment)",
+   "counterparty_or_limit": "Woechentliche COT-Daten mit Veroeffentlichungsverzug (Lookahead-Gefahr), Querschnitt vieler Futures, Kosten unklar.",
+   "data_class": "E",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.1108/rbf-07-2017-0063",
+     "title": "Short-term contrarian and sentiment by traders’ types on futures markets",
+     "year": 2018,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M81",
+   "name": "Options-Orderimbalance der ersten 10 Minuten sagt Indexfutures-Rendite fuer Resttag voraus",
+   "family": "options",
+   "economic_rationale": "Options-Orderimbalance der ersten 10 Minuten sagt Indexfutures-Rendite fuer Resttag voraus",
+   "counterparty_or_limit": "Braucht signierte Optionsorderdaten (fuer NQ nicht frei); KOSPI-Struktur speziell",
+   "data_class": "E",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht testbar",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.1002/fut.22301",
+     "title": "Who and what drives informed options trading after the market opens?",
+     "year": 2021,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M82",
+   "name": "Quote-Fragilitaet (Quotepfad-Instabilitaet, transiente Preisverschiebung) als Mass fuer Intermediaerbelastung prognostiz",
+   "family": "risk",
+   "economic_rationale": "Quote-Fragilitaet (Quotepfad-Instabilitaet, transiente Preisverschiebung) als Mass fuer Intermediaerbelastung prognostiziert Tail-Ereignisse",
+   "counterparty_or_limit": "Braucht Quote-Daten; Tail-Risiko statt Richtung; Arbeitspapier",
+   "data_class": "A",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht testbar",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.2139/ssrn.7332758",
+     "title": "Quote Fragility, Intermediary Constraints, and Tail Risk",
+     "year": 2026,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M83",
+   "name": "Rollierende Intraday-Schiefe, Kurtosis und Hurst-Exponent als Vorlaeufer grosser Hoch-/Tiefpunkte",
+   "family": "regime",
+   "economic_rationale": "Rollierende Intraday-Schiefe, Kurtosis und Hurst-Exponent als Vorlaeufer grosser Hoch-/Tiefpunkte",
+   "counterparty_or_limit": "Nur Krisenepisoden (COVID, GFC), kein OOS-Handelstest, Rueckschaufehler wahrscheinlich",
+   "data_class": "B",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.69554/npui8337",
+     "title": "Unveiling market turning points: Analysing skewness, kurtosis and Hurst exponent in intraday data",
+     "year": 2025,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M84",
+   "name": "Renditen risikoneutraler Semi-Momente (Varianz, drittes Moment, Tail-Variation) aus Oeloptionen prognostizieren Futures-",
+   "family": "options",
+   "economic_rationale": "Renditen risikoneutraler Semi-Momente (Varianz, drittes Moment, Tail-Variation) aus Oeloptionen prognostizieren Futures-Renditen",
+   "counterparty_or_limit": "Kurzes Abstract, keine Kosten/Handelstest; braucht Intraday-Optionsdaten",
+   "data_class": "E",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht testbar",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.2139/ssrn.4019829",
+     "title": "Predicting Intraday Crude Oil Returns with Higher Order Risk-Neutral Moments",
+     "year": 2022,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M85",
+   "name": "Gewinnmeldungen grosser Firmen als marktweites Ereignis neben Makrodaten",
+   "family": "macro",
+   "economic_rationale": "Gewinnmeldungen grosser Firmen als marktweites Ereignis neben Makrodaten",
+   "counterparty_or_limit": "Ereignisrisiko, keine Richtung; fuer NQ wegen Mega-Cap-Konzentration eher staerker",
+   "data_class": "C",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "Kandidat",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.2139/ssrn.3837800",
+     "title": "What Moves the Market? Individual Firms’ Earnings Announcements Versus Macro Releases As Drivers of Index Returns",
+     "year": 2021,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M86",
+   "name": "Implizite Schiefe/Kurtosis fuehren Spot- und Futures-Renditen",
+   "family": "options",
+   "economic_rationale": "Implizite Schiefe/Kurtosis fuehren Spot- und Futures-Renditen",
+   "counterparty_or_limit": "Granger, kein Handelstest, keine Kosten; Optionsdaten intraday",
+   "data_class": "E",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht testbar",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.1142/s0219091517500175",
+     "title": "Lead–Lag Relationship Between Returns and Implied Moments: Evidence from KOSPI 200 Intraday Options Data",
+     "year": 2017,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M87",
+   "name": "An EIA-Tagen sagt die Halbstunde mit der Veroeffentlichung die letzte Halbstunde voraus (Intraday-Momentum ereignisbedin",
+   "family": "momentum",
+   "economic_rationale": "An EIA-Tagen sagt die Halbstunde mit der Veroeffentlichung die letzte Halbstunde voraus (Intraday-Momentum ereignisbedingt)",
+   "counterparty_or_limit": "Oel-spezifisch; M01 bei uns verworfen; Kostenangabe unklar; Uebertrag auf 10:00-ET-Daten fuer NQ spekulativ",
+   "data_class": "B",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "Kandidat",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.5547/01956574.44.4.zwen",
+     "title": "Intraday Return Predictability in the Crude Oil Market: The Role of EIA Inventory Announcements",
+     "year": 2021,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M88",
+   "name": "News-Sentiment-Schock fuehrt zu Intraday-Ueberreaktion mit anschliessender Umkehr",
+   "family": "meanrev",
+   "economic_rationale": "News-Sentiment-Schock fuehrt zu Intraday-Ueberreaktion mit anschliessender Umkehr",
+   "counterparty_or_limit": "Masterarbeit; Rohstoffe; News-Sentimentdaten noetig; Kosten unklar",
+   "data_class": "E",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht testbar",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "openalex:W3114580705",
+     "title": "The impact of news sentiment on copper and crude oil futures returns",
+     "year": 2015,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M89",
+   "name": "Grosse Kauf-/Verkaufsimbalancen in der Schlussauktion treiben Preise, die sich in 3-5 Tagen weitgehend umkehren",
+   "family": "micro",
+   "economic_rationale": "Grosse Kauf-/Verkaufsimbalancen in der Schlussauktion treiben Preise, die sich in 3-5 Tagen weitgehend umkehren",
+   "counterparty_or_limit": "Querschnitt Einzelaktien; Uebertragung auf aggregierte MOC-Imbalance und NQ unbelegt; Imbalance-Daten nicht frei verfuegbar.",
+   "data_class": "E",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht testbar",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.2139/ssrn.3732955",
+     "title": "Closing Auctions: Information Content and Timeliness of Price Reaction",
+     "year": 2020,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M90",
+   "name": "Arcsinus-Gesetz: Verteilung der Tageszeitpunkte von Hoch/Tief vs. Random Walk als Effizienztest (Pit vs. Screen)",
+   "family": "calendar",
+   "economic_rationale": "Arcsinus-Gesetz: Verteilung der Tageszeitpunkte von Hoch/Tief vs. Random Walk als Effizienztest (Pit vs. Screen)",
+   "counterparty_or_limit": "Ergebnis nicht lesbar; Arcsinus-Verteilung erzeugt Randhaeufung auch ohne Ineffizienz; Uebertragung als Handelsfilter unbelegt.",
+   "data_class": "B",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "Kandidat",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.1002/fut.10119",
+     "title": "The index futures markets: Is screen trading more efficient?",
+     "year": 2001,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M91",
+   "name": "Dispositionseffekt / Capital-Gains-Overhang: Long, wenn umsatzgewichteter unrealisierter Gewinn positiv",
+   "family": "momentum",
+   "economic_rationale": "Dispositionseffekt / Capital-Gains-Overhang: Long, wenn umsatzgewichteter unrealisierter Gewinn positiv",
+   "counterparty_or_limit": "Saisonale Abhaengigkeit deutet auf Fragilitaet; Kosten im Abstract nicht genannt; ein Markt 1995-2013.",
+   "data_class": "C",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "Kandidat",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.1108/jdqs-01-2014-b0002",
+     "title": "Trading Strategy for Stock Index Futures Based on Disposition Effect",
+     "year": 2014,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M92",
+   "name": "Abstand der VIX-Terminstruktur von ihrem modellbasierten Fair Value prognostiziert Vola- und Index-Futures",
+   "family": "options",
+   "economic_rationale": "Abstand der VIX-Terminstruktur von ihrem modellbasierten Fair Value prognostiziert Vola- und Index-Futures",
+   "counterparty_or_limit": "Fair-Value-Modell in-sample kalibriert; Tagesfrequenz; Kosten nicht genannt.",
+   "data_class": "E",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "Kandidat",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.2139/ssrn.2501747",
+     "title": "Does Historical Volatility Term Structure Contain Valuable Information for Predicting Volatility and Index Futures?",
+     "year": 2014,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M93",
+   "name": "Optionsbasiertes Call-Put-Sentiment wirkt positiv auf Futuresrendite, am staerksten in der ersten halben Stunde",
+   "family": "options",
+   "economic_rationale": "Optionsbasiertes Call-Put-Sentiment wirkt positiv auf Futuresrendite, am staerksten in der ersten halben Stunde",
+   "counterparty_or_limit": "Kontemporaere Wirkung, Praediktivitaet unklar; China 2010er; intraday P/C-Daten fuer QQQ kostenpflichtig.",
+   "data_class": "E",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht testbar",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "openalex:W2393148868",
+     "title": "The Impact of Investor Sentiment on Stock Index Futures Market under High-frequency Environment",
+     "year": 2012,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M94",
+   "name": "Zeitreihen-Umkehr: Monatsend-Rendite sagt Folgemonat negativ voraus (Pensionszahlungs-Liquiditaetszyklus)",
+   "family": "calendar",
+   "economic_rationale": "Zeitreihen-Umkehr: Monatsend-Rendite sagt Folgemonat negativ voraus (Pensionszahlungs-Liquiditaetszyklus)",
+   "counterparty_or_limit": "Wenige unabhaengige Beobachtungen (monatlich); Dissertation; fuer Intraday-Prop nur als grober Bias.",
+   "data_class": "C",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "Kandidat",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "openalex:W7217640943",
+     "title": "Essays on Liquidity & Market Rules",
+     "year": null,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M95",
+   "name": "Orderbuch-Kruemmung (Potenzgesetz kumulierte Tiefe vs. Preisabstand) als Liquiditaetsmass zur Vola-Prognose",
+   "family": "micro",
+   "economic_rationale": "Orderbuch-Kruemmung (Potenzgesetz kumulierte Tiefe vs. Preisabstand) als Liquiditaetsmass zur Vola-Prognose",
+   "counterparty_or_limit": "Masterarbeit, ein Markt; nur Vola-Prognose, keine Richtung; braucht MBP-Tiefe, die wir nicht haben.",
+   "data_class": "A",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht testbar",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "openalex:W7240133633",
+     "title": "Order book curvature as a liquidity measure: evidence on high- frequency volatility in crude oil futures",
+     "year": 2025,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M96",
+   "name": "Volatilitaets-Spillover Aktien<->Anleihen als Handelsregel (Allokation)",
+   "family": "crossasset",
+   "economic_rationale": "Volatilitaets-Spillover Aktien<->Anleihen als Handelsregel (Allokation)",
+   "counterparty_or_limit": "Alt (2008), Europa, in-sample-GARCH-Regel vermutlich; Tagesallokation statt Intraday.",
+   "data_class": "C",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.1002/fut.20342",
+     "title": "The economic value of volatility transmission between the stock and bond markets",
+     "year": 2008,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M97",
+   "name": "Erholung der Buchtiefe nach Trades (Resilienz) ueber bis zu 10 Pakete fortschreiben verbessert Richtungswahrscheinlichke",
+   "family": "micro",
+   "economic_rationale": "Erholung der Buchtiefe nach Trades (Resilienz) ueber bis zu 10 Pakete fortschreiben verbessert Richtungswahrscheinlichkeit",
+   "counterparty_or_limit": "Effekt oekonomisch winzig, Einzelautor-Serie; braucht MBP-10.",
+   "data_class": "A",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht testbar",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.5281/zenodo.24810026",
+     "title": "Ultra-Short Post-Trade Depth-Recovery Memory Improves Directional Probability Forecasts in E-Mini Nasdaq-100 Futures: A Pre-Registered Confirmatory Study",
+     "year": 2026,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M98",
+   "name": "Publizierte einfache Intraday-Strategien unter realistischen Annahmen; Regimefilter ueber Implied-Vol-Termstruktur (IVTS",
+   "family": "regime",
+   "economic_rationale": "Publizierte einfache Intraday-Strategien unter realistischen Annahmen; Regimefilter ueber Implied-Vol-Termstruktur (IVTS)",
+   "counterparty_or_limit": "Working Paper eines Praktikers, Regimefilter evtl. nachtraeglich gewaehlt; aber ehrlicher Negativbefund.",
+   "data_class": "E",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "Kandidat",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.2139/ssrn.2488539",
+     "title": "An Investigation of Simple Intraday Trading Strategies",
+     "year": 2014,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M99",
+   "name": "Ausfuehrungstaktik Limit-dann-Market (Limit am letzten Preis, nach Sekunden in Market umwandeln) senkt Slippage",
+   "family": "risk",
+   "economic_rationale": "Ausfuehrungstaktik Limit-dann-Market (Limit am letzten Preis, nach Sekunden in Market umwandeln) senkt Slippage",
+   "counterparty_or_limit": "Simulation ohne echte Queue-Position, Fill-Annahmen optimistisch; Adverse Selection bei Limitfills.",
+   "data_class": "A",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "Kandidat",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.3905/jot.2016.11.1.038",
+     "title": "Analysis of Execution Methods in U.S. and European Futures",
+     "year": 2015,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M100",
+   "name": "Steepening-Spread-Positionen von Spekulanten sagen Payroll-Ueberraschungen und Staerke des Pre-FOMC-Drifts voraus",
+   "family": "macro",
+   "economic_rationale": "Steepening-Spread-Positionen von Spekulanten sagen Payroll-Ueberraschungen und Staerke des Pre-FOMC-Drifts voraus",
+   "counterparty_or_limit": "Wenige Events pro Jahr; Positionsdaten-Verfuegbarkeit/Aktualitaet; Fed-Arbeitspapier ohne Handelskosten.",
+   "data_class": "E",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.17016/feds.2019.025",
+     "title": "Information in Yield Spread Trades",
+     "year": 2019,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M101",
+   "name": "Aus Prognosemarkt-Binaeroptionen auf den Tagesschluss abgeleitete Kurzfrist-Vola-Erwartung",
+   "family": "vol",
+   "economic_rationale": "Aus Prognosemarkt-Binaeroptionen auf den Tagesschluss abgeleitete Kurzfrist-Vola-Erwartung",
+   "counterparty_or_limit": "Alte Daten (Wettboersen 2000er); heutige Verfuegbarkeit fraglich (z. B. regulierte Event-Kontrakte); kein Handelstest.",
+   "data_class": "E",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.2139/ssrn.925742",
+     "title": "Price Discovery Among the Punters: Using New Financial Betting Markets to Predict Intraday Volatility",
+     "year": 2006,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M102",
+   "name": "Antizyklische LETF-Anteilsschaffung in Stressphasen als Signal (Emittenten-Verhalten nachbilden)",
+   "family": "crossasset",
+   "economic_rationale": "Antizyklische LETF-Anteilsschaffung in Stressphasen als Signal (Emittenten-Verhalten nachbilden)",
+   "counterparty_or_limit": "Einzelautor, wenige Stressepisoden (9 Zyklen); Ursache/Wirkung unklar; Tageshorizont.",
+   "data_class": "D",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.2139/ssrn.5400451",
+     "title": "Who’s the Dog and Who’s the Tail? Leveraged ETF Issuance, Profit Mechanics, and Systematic Wealth Transfer in Market Stress",
+     "year": 2025,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M103",
+   "name": "Pairs-Trading ueber Kointegration, Kalman-Filter-Hedge-Ratio und Hurst-Filter auf Spread-Mean-Reversion.",
+   "family": "meanrev",
+   "economic_rationale": "Pairs-Trading ueber Kointegration, Kalman-Filter-Hedge-Ratio und Hurst-Filter auf Spread-Mean-Reversion.",
+   "counterparty_or_limit": "Paar-Auswahl ueber viele Kombinationen = Data-Mining; OOS-Drawdown <1 % unplausibel gut; Uebertragung auf MNQ nur als NQ/ES-Spread, der stark trendet (Tech-Beta).",
+   "data_class": "B",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.1016/j.jik.2023.100429",
+     "title": "An innovative high-frequency statistical arbitrage in Chinese futures market",
+     "year": 2023,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M104",
+   "name": "Post-FOMC-Drift in Richtung der geldpolitischen Ueberraschung, bis 15 Tage.",
+   "family": "macro",
+   "economic_rationale": "Post-FOMC-Drift in Richtung der geldpolitischen Ueberraschung, bis 15 Tage.",
+   "counterparty_or_limit": "Anleihen statt Aktienindex; Ueberraschungsmass braucht Zins-Futures; nur ca. 8 Events/Jahr, kleine Stichprobe.",
+   "data_class": "E",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.1016/j.jbankfin.2020.106027",
+     "title": "The FOMC announcement returns on long-term US and German bond futures",
+     "year": 2020,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M105",
+   "name": "Varianzrisikopraemie (implizit minus realisiert) sagt Futuresrenditen negativ voraus.",
+   "family": "options",
+   "economic_rationale": "Varianzrisikopraemie (implizit minus realisiert) sagt Futuresrenditen negativ voraus.",
+   "counterparty_or_limit": "Oel statt Aktienindex, Horizont eher Wochen/Monate; fuer NQ waere VXN minus RV noetig.",
+   "data_class": "E",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.2139/ssrn.2296932",
+     "title": "Commodity Variance Risk Premia and Expected Futures Returns: Evidence from the Crude Oil Market",
+     "year": 2013,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M106",
+   "name": "Oelpreisaenderungen sagen kurzfristige Aktien-Ueberrenditen voraus.",
+   "family": "crossasset",
+   "economic_rationale": "Oelpreisaenderungen sagen kurzfristige Aktien-Ueberrenditen voraus.",
+   "counterparty_or_limit": "'Kurzfristig' vermutlich Monatshorizont; Intraday-Uebertragung unklar; Stichprobe bis Finanzkrise.",
+   "data_class": "C",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.1201/b19020-22",
+     "title": "- Short-Horizon Return Predictability and Oil Prices",
+     "year": 2015,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M107",
+   "name": "FX-Momentum, Positionierungsaenderung der Spekulanten im COT-Bericht geht Kursbewegungen voraus.",
+   "family": "macro",
+   "economic_rationale": "FX-Momentum, Positionierungsaenderung der Spekulanten im COT-Bericht geht Kursbewegungen voraus.",
+   "counterparty_or_limit": "Masterarbeit, FX; COT nur woechentlich mit Verzoegerung veroeffentlicht.",
+   "data_class": "E",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.26021/5441",
+     "title": "Momentum in the foreign exchange market.",
+     "year": 2015,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M108",
+   "name": "Entscheidungsbaeume auf Interaktionen verzoegerter Tagesrichtungen (Auf/Ab-Sequenzen).",
+   "family": "ml",
+   "economic_rationale": "Entscheidungsbaeume auf Interaktionen verzoegerter Tagesrichtungen (Auf/Ab-Sequenzen).",
+   "counterparty_or_limit": "Effekt in Krisenphasen konzentriert; Index statt handelbarem Future; Baumsuche anfaellig fuer Mining.",
+   "data_class": "C",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "Kandidat",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.1080/14697688.2018.1441535",
+     "title": "Decision trees unearth return sign predictability in the S&P 500",
+     "year": 2018,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M109",
+   "name": "Episoden extremer Renditepersistenz (graduelle Spruenge, Drift-Bursts); DV-Vola-Schaetzer robust dagegen.",
+   "family": "momentum",
+   "economic_rationale": "Episoden extremer Renditepersistenz (graduelle Spruenge, Drift-Bursts); DV-Vola-Schaetzer robust dagegen.",
+   "counterparty_or_limit": "Vola-Messung, kein Handelstest; Drift-Burst-Erkennung in Echtzeit ungeklaert.",
+   "data_class": "B",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.1016/j.jeconom.2020.11.005",
+     "title": "Volatility measurement with pockets of extreme return persistence",
+     "year": 2021,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M110",
+   "name": "Positive-Feedback-Handel in Indexfutures, staerker bei hohem Anlegersentiment; Orderflow dann weniger informativ.",
+   "family": "regime",
+   "economic_rationale": "Positive-Feedback-Handel in Indexfutures, staerker bei hohem Anlegersentiment; Orderflow dann weniger informativ.",
+   "counterparty_or_limit": "Erklaerend, kein Handelstest; Sentimentmasse niedrigfrequent.",
+   "data_class": "E",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.1111/j.1540-6288.2007.00188.x",
+     "title": "Investor Sentiment, Trading Behavior and Informational Efficiency in Index Futures Markets",
+     "year": 2008,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M111",
+   "name": "Contrarian-Position bei extremem AAII-Bull-Bear-Spread (Schwellen).",
+   "family": "macro",
+   "economic_rationale": "Contrarian-Position bei extremem AAII-Bull-Bear-Spread (Schwellen).",
+   "counterparty_or_limit": "Wenige Signale bei Extremschwellen, Schwellenwahl = Mehrfachtest; Wochenhorizont.",
+   "data_class": "E",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "Kandidat",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.1016/j.iref.2026.105688",
+     "title": "Can AAII beat the market? A long-horizon backtest of sentiment-driven strategies in E-mini S&P 500",
+     "year": 2026,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M112",
+   "name": "Rendite zerlegt in Spekulanten-Flow-Komponente (kehrt um) und Residuum (setzt sich fort)",
+   "family": "momentum",
+   "economic_rationale": "Rendite zerlegt in Spekulanten-Flow-Komponente (kehrt um) und Residuum (setzt sich fort)",
+   "counterparty_or_limit": "Querschnitt ueber Rohstoffe, woechentlich; Uebertragung auf ein einzelnes NQ-Zeitreihensignal unklar; keine Kosten im Abstract",
+   "data_class": "E",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.2139/ssrn.6425598",
+     "title": "Momentum and Reversal on the Short-Term Horizon: Evidence from Commodity Markets",
+     "year": 2026,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M113",
+   "name": "1-min-Bars als Woerter kodiert (Form, Intensitaet, Range/Volumen, Bezug zum Vorbar) als Zusatzpraediktor fuer 15-min-Vol",
+   "family": "vol",
+   "economic_rationale": "1-min-Bars als Woerter kodiert (Form, Intensitaet, Range/Volumen, Bezug zum Vorbar) als Zusatzpraediktor fuer 15-min-Vola ueber HAR/GARCH hinaus",
+   "counterparty_or_limit": "Einzelautor-Preprint; Vola- nicht Richtungsprognose; Gewinne klein ausser nach Spikes",
+   "data_class": "B",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "Kandidat",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.2139/ssrn.7621579",
+     "title": "Candlestick Words Improve Intraday Volatility Forecasts Beyond HAR and GARCH",
+     "year": 2026,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M114",
+   "name": "Methodik: Teststaerke einer Validierungspipeline per eingepflanztem Signal bekannter Staerke (Schutz vor falsch negative",
+   "family": "risk",
+   "economic_rationale": "Methodik: Teststaerke einer Validierungspipeline per eingepflanztem Signal bekannter Staerke (Schutz vor falsch negativen Verwerfungen)",
+   "counterparty_or_limit": "Einzelautor-Preprint; aber direkt auf Prop-Evaluation und NASDAQ zugeschnitten",
+   "data_class": "F",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "Kandidat",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.2139/ssrn.7687365",
+     "title": "Statistical Power of Backtest Validation Pipelines: Planted-Signal Controls Against False Negatives",
+     "year": 2026,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M115",
+   "name": "Asymmetrische Hurst-Exponenten (A-MFDFA, getrennt fuer Auf-/Abwaertstrends, 252-Tage-Fenster) als Merkmal fuer RNN-Progn",
+   "family": "alternative indicators/Hurst",
+   "economic_rationale": "Asymmetrische Hurst-Exponenten (A-MFDFA, getrennt fuer Auf-/Abwaertstrends, 252-Tage-Fenster) als Merkmal fuer RNN-Prognose der naechsten Absolutrendite; Zwei-Stufen-Modell nach Vola-Hoehe",
+   "counterparty_or_limit": "kein HAR- oder GARCH-Benchmark im gelesenen Text; Absolutrendite als verrauschter Vola-Proxy; ein Index",
+   "data_class": "C",
+   "testable_with_our_data": "NQ/QQQ Tagesdaten seit 2000",
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": "Benchmark HAR/RFSV statt naive Prognose",
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.3390/fractalfract6070394",
+     "title": "Forecasting the Volatility of the Stock Index with Deep Learning Using Asymmetric Hurst Exponents",
+     "year": 2022,
+     "access_level": 4
+    }
+   ]
+  },
+  {
+   "id": "L4-M116",
+   "name": "Delta-Hedging der Options-Market-Maker: Gamma-Effekt (transitorisch) plus Inventar-Effekt (persistent) bewegen Futures",
+   "family": "options",
+   "economic_rationale": "Delta-Hedging der Options-Market-Maker: Gamma-Effekt (transitorisch) plus Inventar-Effekt (persistent) bewegen Futures",
+   "counterparty_or_limit": "Braucht Positionsdaten der Market Maker (nicht frei); keine Kosten",
+   "data_class": "E",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht testbar",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.1002/fut.70151",
+     "title": "A Model for the Hedging Impact of Option Market Makers",
+     "year": 2024,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M117",
+   "name": "Futures-Kassa-Basis misst Liquiditaetsnachfrage nach Aktienexposure und sagt Renditen negativ voraus",
+   "family": "crossasset",
+   "economic_rationale": "Futures-Kassa-Basis misst Liquiditaetsnachfrage nach Aktienexposure und sagt Renditen negativ voraus",
+   "counterparty_or_limit": "Horizont im Abstract nicht genannt (vermutlich Wochen/Monate); Basisberechnung braucht Dividendenschaetzung",
+   "data_class": "C",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.1111/jofi.13198",
+     "title": "Beyond Basis Basics: Liquidity Demand and Deviations from the Law of One Price",
+     "year": 2022,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M118",
+   "name": "Spot-Futures-Basis als universeller Renditepraediktor ueber Anlageklassen",
+   "family": "crossasset",
+   "economic_rationale": "Spot-Futures-Basis als universeller Renditepraediktor ueber Anlageklassen",
+   "counterparty_or_limit": "Querschnitt, monatlich; fuer NQ allein nur langsamer Bias; gleicher Mechanismus wie Hazelkorn et al.",
+   "data_class": "C",
+   "testable_with_our_data": null,
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": null,
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.2139/ssrn.3690628",
+     "title": "Back to Basis: A Universal Return Predictor Across Asset Classes",
+     "year": 2017,
+     "access_level": 3
+    }
+   ]
+  },
+  {
+   "id": "L4-M119",
+   "name": "Periodische Algo-Aktivitaet an Uhrzeit-Grenzen (jede Minute, 5 Minuten, Viertelstunde, volle Stunde): Volumen-/Vola-Burs",
+   "family": "micro",
+   "economic_rationale": "Periodische Algo-Aktivitaet an Uhrzeit-Grenzen (jede Minute, 5 Minuten, Viertelstunde, volle Stunde): Volumen-/Vola-Bursts, Seriendependenz von Orderflow und Rendite in den ersten ~10 s nach der Viertelstunde; Boundary-Imbalance prognostiziert Renditen ueber 4-12 h",
+   "counterparty_or_limit": "Krypto-spezifisch (24/7, Binance-Gebuehren); Eroeffnungsreferenzpreis nicht handelbar; Effekt deutlich unter Kosten",
+   "data_class": "A",
+   "testable_with_our_data": "nur Ticks",
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht testbar ohne Ticks",
+   "proposed_test": "Fuer NQ: Tick-/Sekundendaten; mit 1m nur deskriptive Vola-/Volumenspitzen je Minute-im-Quartal",
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "arxiv:2607.09426",
+     "title": "The Quarter-Hour Effect: Periodic Algorithmic Trading and Return Predictability in Cryptocurrency Futures",
+     "year": 2026,
+     "access_level": 4
+    }
+   ]
+  },
+  {
+   "id": "L4-M120",
+   "name": "Volatilitaetsnormierte Tickgroesse Psi/sigma trennt Maerkte, auf denen kurzfristiger Trend seit ca. 2009 kollabiert ist ",
+   "family": "regime",
+   "economic_rationale": "Volatilitaetsnormierte Tickgroesse Psi/sigma trennt Maerkte, auf denen kurzfristiger Trend seit ca. 2009 kollabiert ist (kleine Ticks, z. B. Aktienindex-Futures mit hohem Preis), von solchen, auf denen er intakt ist (grosse Ticks); Ursache: HFT-Market-Maker ziehen Liquiditaet vor vorhersehbarem Richtungsflow zurueck und brechen die selbsterfuellende Impact-Schleife der Trendfolger",
+   "counterparty_or_limit": "Mechanismus interpretativ (Fallbeispiele/Skizzen), nicht kausal identifiziert; Grenze klein/gross-Tick binaer gewaehlt",
+   "data_class": "C",
+   "testable_with_our_data": "NQ/QQQ Tagesdaten seit 2000",
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "Kandidat für Charge 3",
+   "proposed_test": "Regime-Variable sigma_t (HAR oder ATR-Perzentil) als vorregistrierter P0-Filter; keine Grossbewegungs-Fortsetzung",
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "arxiv:2607.01550",
+     "title": "Is Trend Still Your Friend?: A Microstructural Account of the Demise of Short-Term Trend-Following",
+     "year": 2026,
+     "access_level": 4
+    }
+   ]
+  },
+  {
+   "id": "L4-M121",
+   "name": "Leichte Mean-Reversion in Transaktionszeit (Hurst 0,465, Power-Law-Shot-Noise) von Minuten bis Tagen; Abweichung einer A",
+   "family": "meanrev",
+   "economic_rationale": "Leichte Mean-Reversion in Transaktionszeit (Hurst 0,465, Power-Law-Shot-Noise) von Minuten bis Tagen; Abweichung einer Aktie von der durch alle anderen Aktien erklaerten Rendite kehrt um",
+   "counterparty_or_limit": "Profit verschwindet bei realistischen Kosten; Ausfuehrung zum Stunden-Durchschnittspreis angenommen; Einzelaktien-Effekt, Indexebene diversifiziert die idiosynkratische Reversion weg",
+   "data_class": "D",
+   "testable_with_our_data": "NQ 1m 2022-2025 Kaggle",
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": "fuer NQ: rollierender Hurst/Varianzverhaeltnis auf 1m-Renditen in Volumenzeit",
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "arxiv:2305.08241",
+     "title": "NYSE Price Correlations Are Abitrageable Over Hours and Predictable Over Years",
+     "year": 2023,
+     "access_level": 4
+    }
+   ]
+  },
+  {
+   "id": "L4-M122",
+   "name": "Normierte Option-Volume-Imbalance (OVI) zwischen bullischen (Call-Kauf/Put-Verkauf) und baerischen Volumina je Teilnehme",
+   "family": "options",
+   "economic_rationale": "Normierte Option-Volume-Imbalance (OVI) zwischen bullischen (Call-Kauf/Put-Verkauf) und baerischen Volumina je Teilnehmerklasse prognostiziert die marktbereinigte Overnight-Rendite der Aktie",
+   "counterparty_or_limit": "Keine Kosten, Einzelaktien-Overnight (Earnings-Effekte), proprietaere Daten; Indexebene nicht untersucht",
+   "data_class": "E",
+   "testable_with_our_data": "nicht mit unseren Daten (proprietaere Nasdaq-Optionsflussdaten)",
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht testbar ohne Ticks",
+   "proposed_test": "Kostenpflichtige Optionsflussdaten noetig",
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "10.2139/ssrn.4019647",
+     "title": "Option Volume Imbalance as a predictor for equity market returns",
+     "year": 2022,
+     "access_level": 4
+    }
+   ]
+  },
+  {
+   "id": "L4-M123",
+   "name": "Trendstaerke als Volatilitaetsprediktor: naechste Tagesvarianz = EWMA-Varianz + lineares (Leverage) + quadratisches Glie",
+   "family": "vol",
+   "economic_rationale": "Trendstaerke als Volatilitaetsprediktor: naechste Tagesvarianz = EWMA-Varianz + lineares (Leverage) + quadratisches Glied der Trendstaerke phi (t-Statistik des Trends); starke Trends - v.a. Abwaertstrends - erhoehen die Folgevola",
+   "counterparty_or_limit": "Tagesdaten, keine Intraday-Vola; Zugewinn fuer Folgetag klein (wenn auch hochsignifikant); Nasdaq nicht im Universum",
+   "data_class": "C",
+   "testable_with_our_data": "NQ/QQQ Tagesdaten seit 2000; NQ 1m 2022-2025 Kaggle",
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "Kandidat für Charge 3",
+   "proposed_test": "Auf HAR statt EWMA aufsetzen; Zielgroesse = naechste RTH-Range oder Varianz; Kalibrierung nur auf Vorperiode",
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "arxiv:2606.20145",
+     "title": "Volatility Forecasts with Market Trends",
+     "year": 2026,
+     "access_level": 5
+    }
+   ]
+  },
+  {
+   "id": "L4-M124",
+   "name": "Geometrie des Prop-Vertrags: Evaluation belohnt schnelle, klumpige Kadenz, Funded-Stufe bestraft sie; Pass ohne Skill du",
+   "family": "risk/prop-evaluation",
+   "economic_rationale": "Geometrie des Prop-Vertrags: Evaluation belohnt schnelle, klumpige Kadenz, Funded-Stufe bestraft sie; Pass ohne Skill durch Sizing",
+   "counterparty_or_limit": "Einzelautor, nicht begutachtet; Strategieuniversum des Autors begrenzt; Firmenregeln aendern sich",
+   "data_class": "F",
+   "testable_with_our_data": "MNQ 1m 2026; NQ 1m 2022-2025 Kaggle (P0-Trades in Prop-Simulation)",
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "Kandidat für Charge 3",
+   "proposed_test": "Prop-Simulator: Null-Edge-Referenz, EOD- vs. Intraday-Trailing, Konsistenzregel, Payout-Gate",
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "arxiv:2609.14859",
+     "title": "Gate Design and Stage-Dependent Incentives in Retail Proprietary-Trading Evaluations",
+     "year": 2026,
+     "access_level": 4
+    }
+   ]
+  },
+  {
+   "id": "L4-M125",
+   "name": "Shannon-Entropie binaer/ternaer symbolisierter Renditen als Effizienzmass nach Herausfiltern von Intraday-Muster, Vola-C",
+   "family": "alternative indicators/entropy",
+   "economic_rationale": "Shannon-Entropie binaer/ternaer symbolisierter Renditen als Effizienzmass nach Herausfiltern von Intraday-Muster, Vola-Clustering und ARMA-Mikrostruktur",
+   "counterparty_or_limit": "Ineffizienz im Entropiesinn ist nicht gleich handelbarer Edge (Richtung, Kosten nicht geprueft); Krisenzeitraum 2006-2009",
+   "data_class": "B",
+   "testable_with_our_data": "NQ 1m 2022-2025 Kaggle; MNQ 1m 2026",
+   "new_vs_alpha2_3": "ja (Phase-2-Literatur, als neu markiert)",
+   "implementable_direction": null,
+   "status": "nicht priorisiert",
+   "proposed_test": "Renditen durch Tageszeit-Vola und HAR-Vola teilen, dann Entropie rollierend",
+   "priority": null,
+   "added": "2026-12-20 (Phase 2)",
+   "supporting_papers": [
+    {
+     "paper_id": "arxiv:1609.04199",
+     "title": "Entropy and efficiency of the ETF market",
+     "year": 2016,
+     "access_level": 4
+    }
+   ]
   }
  ],
  "status_counts": {
@@ -2626,5 +3967,17 @@
   "WAITING_FOR_TICKS": 11,
   "NOT_TESTABLE": 1
  },
- "n_implementable_still_open": 11
+ "n_implementable_still_open": 11,
+ "n_added_phase2": 57,
+ "status_counts_phase2": {
+  "REJECTED": 20,
+  "getestet": 4,
+  "offen": 27,
+  "NICHT": 1,
+  "tested": 7,
+  "WAITING_FOR_TICKS": 12,
+  "NOT_TESTABLE": 1,
+  "nicht": 34,
+  "Kandidat": 19
+ }
 }

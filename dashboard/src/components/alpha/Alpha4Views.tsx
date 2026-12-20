@@ -185,7 +185,7 @@ export function Alpha4Money({ q, patch }: ViewProps) {
               <div className="panel flex flex-wrap items-end gap-3 px-4 py-3">
                 <Field label="Produkt / Regelvariante" className="w-full min-w-0 sm:w-auto"><Select ariaLabel="Produkt" value={product} onChange={(v) => patch({ prod: v })} options={PRODUCTS} className="w-full sm:w-auto sm:min-w-[260px]" /></Field>
                 <Field label="Kombination" className="w-full min-w-0 sm:w-auto"><Select ariaLabel="Kombination" value={combo} onChange={(v) => patch({ combo: v })} options={all.map((c) => ({ value: c, label: c.replace("->", " → ") }))} className="w-full sm:w-auto" /></Field>
-                <Field label="Slippage je Seite"><Seg value={String(slip)} onChange={(v) => patch({ slip: v })} options={[{ value: "1", label: "1 Tick" }, { value: "2", label: "2 Ticks" }]} /></Field>
+                <Field label="Slippage je Seite"><Seg value={String(slip)} onChange={(v) => patch({ slip: v })} options={[{ value: "1", label: "1 Tick" }, { value: "2", label: "2 Ticks" }, { value: "3", label: "3 Ticks" }]} /></Field>
                 <Field label="Horizont ab Kauf"><Seg value={String(horizon)} onChange={(v) => patch({ h: v })} options={HORIZONS.map((h) => ({ value: String(h), label: `${h} T` }))} /></Field>
                 <Field label="Hypoth. Eval-Gebühr" className="max-w-full"><div className="max-w-full overflow-x-auto"><Seg value={fee} onChange={(v) => patch({ fee: v })} options={FEES.map((f) => ({ value: f, label: `$${f}` }))} /></div></Field>
               </div>
