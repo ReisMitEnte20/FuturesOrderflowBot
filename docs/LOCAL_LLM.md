@@ -20,6 +20,17 @@ Modellname muss dem Server entsprechen (`ollama list` bzw. `GET /api/llm/status`
 `TimeoutSeconds` (300) · `MaxTokens` (2048) · `Temperature` (0.6) · `EnableThinking` (null = Serverstandard) · `SystemPrompt`.
 Beispiel: `set LocalLlm__Model=qwen3.5:27b`. Ein API-Schlüssel nur per `LocalLlm__ApiKey`, nie ins Repo.
 
+**Feste lokale Einstellungen:** `config/llm/local-llm.local.json` (gitignored über `config/**/*.local.json`, wird vom API-Host
+optional geladen und überschreibt `appsettings.json`). Beispiel für einen Qwen-Server im eigenen Netz:
+
+```json
+{ "LocalLlm": { "BaseUrl": "http://192.168.1.50:11434/v1", "Model": "qwen3.5", "AllowRemoteHost": true, "ApiKey": null } }
+```
+
+Gehostete OpenAI-kompatible Server (z. B. NVIDIA `https://integrate.api.nvidia.com/v1`) lehnen das Ollama-Feld `think` ab
+(422 „input rejected by content safety screening“): dort `"SendOllamaThinkField": false` setzen; der Denkmodus geht dann über
+`chat_template_kwargs`. Achtung: Bei einem gehosteten Server verlassen Chat und angehängter Research-Kontext den Rechner.
+
 ## Endpunkte
 
 - `GET /api/llm/status` – erreichbar?, verfügbare Modelle, ob das konfigurierte Modell vorhanden ist.
