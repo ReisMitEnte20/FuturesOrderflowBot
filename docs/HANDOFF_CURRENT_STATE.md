@@ -15,7 +15,7 @@
 - **Tests:** dotnet 1270/1270, npm 258/258, tsc ok, pytest 58/58.
 - **Offen:**
   - Forward-Prüfung erst nach Freeze-Ende.
-  - Ein Teil der 172 Hindsight-Kernsätze aus Phase 2 ist noch nicht übertragen.
+  - Hindsight: Die Warteschlange (291 Einträge) ist vollständig übertragen und per Recall-Stichprobe bestätigt.
   - V1 ist nur mit kostenpflichtigen historischen Footprint-Daten unabhängig prüfbar.
 
 ## PROJECT ALPHA IV – Autonomes Quant-Research (2026-12-16)

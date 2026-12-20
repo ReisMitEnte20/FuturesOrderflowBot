@@ -177,7 +177,7 @@ Perspektive C startet am ersten Funded-Tag nach einem tatsächlichen Pass (60-Ta
 - Die Speicherung ist nur teilweise geprüft:
   - Mehrere Retains meldeten HTTP 504. Stichproben per Recall bestätigen in allen geprüften Fällen eine Speicherung trotz 504; nicht jeder Teil ist einzeln geprüft.
   - Am 19.12. gab es serverseitige HTTP-500-Fehler bei Batch-Retains. Inhalte daraus sind teils trotzdem vorhanden, z. B. M06–M11.
-- Warteschlange: 291 Einträge (`F:/FOB-Alpha/alpha4/lit/hindsight_queue.jsonl`). Davon sind 119 Basis-Einträge abgearbeitet. Die 172 Kernsätze aus den Phase-2-Reviews sind nur teilweise übertragen (siehe Abschlussbericht).
+- Warteschlange: 291 Einträge (`F:/FOB-Alpha/alpha4/lit/hindsight_queue.jsonl`), **vollständig übertragen**: 119 Basis-Einträge und 172 Kernsätze aus den Phase-2-Reviews (14 Pakete). Pakete mit Fehlern (500/502) wurden nach einer Server-Reparatur einzeln neu gesendet. Alle 14 Pakete und die Phase-2-Zusammenfassung sind per Recall bestätigt (Stichprobe je Paket).
 
 ## 9. Fazit
 
