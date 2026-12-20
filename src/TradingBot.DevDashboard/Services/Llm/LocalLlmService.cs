@@ -215,7 +215,8 @@ public sealed class LocalLlmService
         {
             // vLLM/llama.cpp/LM Studio: chat_template_kwargs; Ollama: think. Unbekannte Felder ignorieren die Server.
             body["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = t };
-            body["think"] = t;
+            // Nur Ollama kennt "think"; manche gehostete Server (z. B. NVIDIA) lehnen unbekannte Felder mit 422 ab.
+            if (_options.SendOllamaThinkField) body["think"] = t;
         }
         return body;
     }

@@ -32,6 +32,10 @@ public sealed class LocalLlmOptions
     /// <summary>null = Serverstandard; true/false schaltet den Denkmodus von Qwen ein/aus (sofern der Server das unterstützt).</summary>
     public bool? EnableThinking { get; set; }
 
+    /// <summary>Zusätzlich das Ollama-Feld "think" senden. Für Server, die unbekannte Felder ablehnen (z. B. NVIDIA), auf false setzen;
+    /// der Denkmodus geht dann nur über chat_template_kwargs.</summary>
+    public bool SendOllamaThinkField { get; set; } = true;
+
     public string SystemPrompt { get; set; } =
         "Du bist ein Research-Assistent für einen Futures-Orderflow-Research-Bot. Du gibst nur Analysen und Erklärungen, " +
         "keine Handelsanweisungen und keine Orders. Antworte knapp auf Deutsch. Wenn Daten fehlen, sag das, statt etwas zu erfinden.";

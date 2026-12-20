@@ -13,7 +13,11 @@ var builder = WebApplication.CreateBuilder(args);
 var repoRoot = RepoLocator.FindRoot(builder.Environment.ContentRootPath);
 // Lokale Rithmic-Einstellungen (AppName, weitere Gateways) – gitignored, keine Passwörter hier ablegen.
 if (repoRoot is not null)
+{
     builder.Configuration.AddJsonFile(Path.Combine(repoRoot, "config", "marketdata", "rithmic.local.json"), optional: true, reloadOnChange: false);
+    // Lokale KI (Abschnitt "LocalLlm": BaseUrl, Model, ApiKey, AllowRemoteHost) – gitignored, siehe docs/LOCAL_LLM.md.
+    builder.Configuration.AddJsonFile(Path.Combine(repoRoot, "config", "llm", "local-llm.local.json"), optional: true, reloadOnChange: false);
+}
 builder.Services.AddSingleton<RithmicDashboardService>(); // Marktdaten-API /api/rithmic (standardmaessig deaktiviert)
 // Die frueheren Blazor-UI-Demo-Services (ProjectStatus/GitInfo/ConfigOverview/PaperDemo/ResearchDemo/ReplayDemo/
 // SierraBacktestReplay) werden nicht mehr registriert: sie dienten ausschliesslich den entfernten Razor-Seiten.
