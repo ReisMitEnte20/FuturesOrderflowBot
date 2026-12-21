@@ -11,6 +11,7 @@ const MarketData = lazy(() => import("@/pages/MarketData").then((m) => ({ defaul
 // Hauptweg „Marktdaten → Live | Aufzeichnung“ (Startansicht, ohne Orders/Strategie/Training).
 const Marktdaten = lazy(() => import("@/pages/Marktdaten").then((m) => ({ default: m.Marktdaten })));
 const Pipeline = lazy(() => import("@/pages/Pipeline").then((m) => ({ default: m.Pipeline })));
+const PulseLab = lazy(() => import("@/pages/PulseLab"));
 const DemoBot = lazy(() => import("@/pages/DemoBot").then((m) => ({ default: m.DemoBot })));
 // Research Lab (PROJECT ALPHA): nur lesen, Unteransichten über ?view=.
 const AlphaLab = lazy(() => import("@/pages/AlphaLab").then((m) => ({ default: m.AlphaLab })));
@@ -50,6 +51,7 @@ export const router = createBrowserRouter([
       { path: "/pipeline", element: wrap(Pipeline) },
       // Demo-Bot (B/R0 in ATAS): Jetzt | Trades | Ergebnisse – nur Anzeige, Bedienung in ATAS.
       { path: "/demo", element: wrap(DemoBot) },
+      { path: "/pulse", element: wrap(PulseLab) },
       { path: "/alpha", element: wrap(AlphaLab) },
       // Data Center: lokale MNQ-Tickdatenbank (Kalender, Tagesdetail, Download-Fortschritt) – nur lesend.
       { path: "/datacenter", element: wrap(DataCenter) },

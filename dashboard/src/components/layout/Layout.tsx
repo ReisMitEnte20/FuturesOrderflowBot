@@ -14,6 +14,8 @@ export function Layout() {
     ? "backtest"
     : pathname.startsWith("/research")
     ? "research"
+    : pathname.startsWith("/pulse")
+    ? "pulse"
     : pathname.startsWith("/alpha")
     ? "alpha"
     : "default";
