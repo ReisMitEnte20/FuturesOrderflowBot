@@ -205,6 +205,22 @@ if (liveSchedule is not null)
         sp.GetService<ILogger<TradingBot.DevDashboard.Services.Research.ForwardAutoIngestService>>()));
     builder.Services.AddHostedService(sp => sp.GetRequiredService<TradingBot.DevDashboard.Services.Research.ForwardAutoIngestService>());
 }
+// COMMAND CENTER (docs/COMMAND_CENTER.md): gemeinsame Marktdaten (ein Leser für die Recorder-Ticks, M1 + Footprint, SSE),
+// PULSE-Guard-Shadow (verlinkter ATAS-Kern, nie Orders) und die read-only Sicht /api/cc/*. Abschaltbar über CommandCenter:Enabled=false.
+var ccEnabled = !string.Equals(builder.Configuration["CommandCenter:Enabled"], "false", StringComparison.OrdinalIgnoreCase);
+if (ccEnabled)
+{
+    builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.CommandCenter.MarketHub(
+        sp.GetRequiredService<TradingBot.DevDashboard.Services.Demo.TickDbService>(), repoRoot ?? AppContext.BaseDirectory));
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<TradingBot.DevDashboard.Services.CommandCenter.MarketHub>());
+    builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.CommandCenter.PulseGuardShadow(
+        sp.GetRequiredService<TradingBot.DevDashboard.Services.CommandCenter.MarketHub>(), () => sp.GetRequiredService<TradingBot.DevDashboard.Services.Demo.TickDbService>().Root));
+    builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.CommandCenter.CommandCenterService(repoRoot ?? AppContext.BaseDirectory,
+        sp.GetRequiredService<TradingBot.DevDashboard.Services.Demo.DemoJournalService>(), sp.GetService<TradingBot.DevDashboard.Services.Demo.DemoDayTraceService>(),
+        sp.GetRequiredService<TradingBot.DevDashboard.Services.Demo.TickDbService>(), sp.GetRequiredService<TradingBot.DevDashboard.Services.CommandCenter.MarketHub>(),
+        sp.GetRequiredService<TradingBot.DevDashboard.Services.CommandCenter.PulseGuardShadow>(),
+        () => sp.GetService<TradingBot.DevDashboard.Services.Research.OrderflowV2Service>(), liveSchedule));
+}
 // ROBUSTHEIT für Tick-/Session-Läufe und Strategiesuche: Monte Carlo auf GESPEICHERTEN Trades (dieselbe Berechnung wie im Bericht),
 // Ergebnisse unter artifacts/robustness (gitignored). Keine neuen Backtests, keine Orders.
 builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Research.RobustnessService(
@@ -1326,6 +1342,27 @@ quant.MapPost("/papers", async (PaperResearchEntry entry, QuantApiService s, Can
     try { return Results.Ok(await s.SavePaperAsync(entry, ct)); }
     catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
 });
+
+// ---------------- COMMAND CENTER (read-only, keine Order-Endpunkte) ----------------
+if (ccEnabled)
+{
+    // Shadow vor dem ersten Kerzenschluss abonnieren (sonst verpasst er den Tagesbeginn)
+    app.Services.GetRequiredService<TradingBot.DevDashboard.Services.CommandCenter.PulseGuardShadow>();
+    var cc = app.MapGroup("/api/cc");
+    cc.MapGet("/overview", (TradingBot.DevDashboard.Services.CommandCenter.CommandCenterService s) => Results.Ok(s.Overview(DateTimeOffset.UtcNow)));
+    cc.MapGet("/strategies", (TradingBot.DevDashboard.Services.CommandCenter.CommandCenterService s) => Results.Ok(s.Strategies(DateTimeOffset.UtcNow)));
+    cc.MapGet("/strategies/{id}", (string id, TradingBot.DevDashboard.Services.CommandCenter.CommandCenterService s) =>
+        s.Detail(id, DateTimeOffset.UtcNow) is { } d ? Results.Ok(d) : Results.NotFound(new { error = $"Strategie {id} unbekannt" }));
+    cc.MapGet("/feed", (string? since, string? strategy, TradingBot.DevDashboard.Services.CommandCenter.CommandCenterService s) => Results.Ok(s.Feed(DateTimeOffset.UtcNow, since, strategy)));
+    cc.MapGet("/market", (int? ticks, TradingBot.DevDashboard.Services.CommandCenter.MarketHub h) => Results.Ok(h.Snapshot(Math.Clamp(ticks ?? 20000, 0, TradingBot.DevDashboard.Services.CommandCenter.MarketHub.RingCapacity))));
+    cc.MapGet("/market/stats", (TradingBot.DevDashboard.Services.CommandCenter.MarketHub h) =>
+    {
+        var st = h.Get(DateTimeOffset.UtcNow);
+        return Results.Ok(new { st.Contract, st.Day, st.Seq, st.Bars, st.Duplicates, st.Late, st.BadLines, st.Files, st.LastTickUtc, st.TicksPerSecond, st.Last, st.Error, st.Backfilling,
+            gaps = st.Gaps.Select(g => new { fromUtc = g.From, toUtc = g.To, seconds = (g.To - g.From).TotalSeconds }) });
+    });
+    cc.MapGet("/stream", (HttpContext ctx, int? ticks, TradingBot.DevDashboard.Services.CommandCenter.MarketHub h) => h.Stream(ctx, Math.Clamp(ticks ?? 5000, 0, 50000)));
+}
 
 app.Run();
 
