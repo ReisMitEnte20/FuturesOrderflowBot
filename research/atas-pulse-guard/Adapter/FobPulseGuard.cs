@@ -23,10 +23,10 @@ namespace PulseSim;
 ///  • Ist-Risiko nach dem Fill im Journal (geplant vs. tatsächlich).
 /// </summary>
 [DisplayName("FOB · PULSE R5 Guard 125 · SIM")]
-[Description("NY-Vortags-POC | M1 | London + NY | nur ATAS Sim. Standard: AUS. Version 1.1.0")]
+[Description("NY-Vortags-POC | M1 | London + NY | nur ATAS Sim. Standard: AUS. Version 1.1.1")]
 public sealed class FobPulseGuard : ChartStrategy
 {
-    public const string AdapterVersion = "1.1.0";
+    public const string AdapterVersion = "1.1.1";
     readonly object _lk = new();
     readonly DateTime _createdUtc = DateTime.UtcNow;
     readonly Dictionary<string, PulseSim.ModifyOrder> changes = new();
@@ -67,12 +67,26 @@ public sealed class FobPulseGuard : ChartStrategy
     void Off(string why) { if (armed) Observe("disarm", why); armed = false; pending = null; reason = why; }
     void Fail(Exception e) { fault = e.GetType().Name + ": " + e.Message; Off(fault); }
 
+    // 1.1.1: Connector = Besitzer des Portfolios (ATAS 8.0.16 setzt ChartStrategy.Connector nie). Bedingungen sonst unverändert und zusätzlich
+    // ohne Broker-Angaben (FCM/IB) – strenger, nie lockerer als 1.1.0. Suche höchstens alle 5 s (Reflexion), Portfoliowechsel → sofort neu.
+    (Portfolio? P, IDataFeedConnector? C, DateTime At) _owner;
+    IDataFeedConnector? Owner(Portfolio? p)
+    {
+        var o = _owner;
+        if (p != null && ReferenceEquals(o.P, p) && (DateTime.UtcNow - o.At).TotalSeconds < 5) return o.C;
+        IDataFeedConnector? c;
+        try { c = PulseAccountProbe.Resolve(TradingManager, Connector, p).Owner; } catch { c = null; }
+        _owner = (p, c, DateTime.UtcNow);
+        return c;
+    }
     bool Sim()
     {
         var p = Portfolio;
-        return p != null && !string.IsNullOrWhiteSpace(p.AccountID) && !p.IsRealAccount && !ATAS.DataFeedsCore.Extensions.IsReplay(p)
-            && (p.AccountKind == null || p.AccountKind.ToString() == "Simulator") && Connector?.GetType().FullName == "OFT.Sbe.SbeConnector"
-            && Connector.IsConnected && Connector.IsSupportedStopOrders;
+        if (p == null || string.IsNullOrWhiteSpace(p.AccountID) || p.IsRealAccount || ATAS.DataFeedsCore.Extensions.IsReplay(p)) return false;
+        if (!(p.AccountKind == null || p.AccountKind.ToString() == "Simulator")) return false;
+        bool broker; try { broker = PulseAccountProbe.HasBrokerInfo(p); } catch { broker = true; }
+        var c = Owner(p);
+        try { return !broker && c?.GetType().FullName == "OFT.Sbe.SbeConnector" && c.IsConnected && c.IsSupportedStopOrders; } catch { return false; }
     }
     bool Identity() => _lock != null && Sim() && Portfolio?.AccountID == pinned && Security?.Code == contract;
 
