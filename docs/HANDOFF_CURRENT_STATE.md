@@ -1,6 +1,47 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-21** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-22** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## Command Center + PULSE R5 Guard 125 (2026-12-22, ~19:15Z) – Branch `feature/pulse-command-center`
+
+- **Worktree und Sicherung:** Worktree `A:\Projects\FOB-command-center`, Basis `feature/prop-readiness` 6abbe937. Sicherungsbranch
+  `backup/vor-command-center-20261222`.
+- **Merges:** main (LLM, PR #28/#29), PR #30 (Codex PulseLab) und PULSE 24 (Claude, Research ohne Edge).
+- **PULSE R5 Guard 125 (Codex):**
+  - Original unverändert archiviert, technisch korrigiert zu **1.1.0** (Handelslogik unverändert).
+  - Parität zur Studie 107/107 (Slippage 2 Ticks) bzw. 106 und 107 (1 und 3 Ticks).
+  - DLL gebaut (`Install.ps1 -BuildOnly`), **nicht installiert**.
+  - Doku: `docs/PULSE_GUARD_ATAS.md`, `PULSE_INSTALLATION.md`, `PULSE_TEST_RESULTS.md`.
+- **Command Center (Backend):**
+  - Gemeinsame Marktdaten `MarketHub` (Recorder-Tagesdatei + Live-Teile, SSE).
+  - `PulseGuardShadow` (ATAS-Kern verlinkt, nur Modell).
+  - `/api/cc/*` read-only.
+  - Doku: `docs/COMMAND_CENTER.md`, `docs/STRATEGY_TELEMETRY.md`.
+- **Forward-Import v2 (Zusatzbewertung):**
+  - Register unverändert; v1 bleibt maßgeblich.
+  - 21.12. London und NY wären mit v2 vollständig (Übergänge 15,7 s und 38,4 s).
+  - Doku: `docs/FORWARD_INGEST_V2.md`.
+- **Kritisch – Recorder 1.3.0 verliert Live-Ticks nach jedem ATAS-Start:**
+  - Ursache: Nach dem Nachladen führt der Recorder auch den laufenden Tag zusammen. `TickDayMerger` löscht dabei die offene
+    Live-Datei, denn der Schreiber öffnet mit `FileShare.Delete`, und unter Windows verschwindet der Name sofort.
+  - Folge: Seit 22.12. ~18:15Z schreibt der Recorder in eine gelöschte Datei; der Teilordner ist leer, `live.written` steigt trotzdem.
+  - Fix: Recorder **1.3.1** (`InUse`-Prüfung, Regressionstest), gebaut, **nicht installiert**.
+  - Installation: ATAS schließen, `research\atas-tick-recorder\out\FobTickRecorder.dll` nach `%APPDATA%\ATAS\Indicators` kopieren.
+    Das Nachladen beim nächsten Start holt die Lücke über die ATAS-Historie nach (168 h).
+  - Ohne Installation gilt: ATAS vor London **nicht neu starten**. Sonst trifft der Fehler den ganzen Handelstag.
+- **B/R0-Adapter 1.3.6** (gebaut, nicht installiert):
+  - Eine abgelehnte oder extern entfernte Schutzorder lässt den Bot jetzt gesperrt (Halt-Latch).
+  - Vorher war nach dem Glattstellen ein neuer Einstieg möglich.
+  - Konfiguration byte-gleich zur installierten 1.3.5.
+- **Startskript:** warnt vor Recorder 1.3.0, prüft den PULSE-Build und zeigt den Zustand der Kommandozentrale. Es schaltet weiterhin
+  **nie** scharf.
+- **Tests:** C# 1402/1402.
+- **Offen:**
+  - Frontend-Redesign (Agent, Worktree `A:\Projects\FOB-cc-frontend`) prüfen und mergen.
+  - npm test/build und Browser-Screenshots.
+  - PR öffnen.
+  - Installationen (Recorder 1.3.1, B/R0 1.3.6, PULSE 1.1.0) nur nach Freigabe und bei geschlossenem bzw. flachem ATAS.
+  - P1-Shadow im Worktree ohne Referenzlauf (`artifacts` fehlen dort) – im Hauptbetrieb (prop-ready) vorhanden.
 
 ## Abnahme Tag 2 – Wartungsfenster (2026-12-22, ~18:30Z)
 
