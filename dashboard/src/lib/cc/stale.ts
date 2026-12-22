@@ -31,6 +31,7 @@ export function isStaleAge(ageSec: number | null | undefined, staleSec = STALE_S
 /** Kompakte Altersangabe: „850 ms“, „12 s“, „3 min“, „2 h“, „3 T“. */
 export function fmtAge(sec: number | null | undefined): string {
   if (sec == null || !Number.isFinite(sec)) return "unbekannt";
+  if (sec < 0) sec = 0; // Uhrversatz zwischen Quellen – nie negative Alter anzeigen
   if (sec < 1) return `${Math.round(sec * 1000)} ms`;
   if (sec < 60) return `${Math.floor(sec)} s`;
   if (sec < 3600) return `${Math.floor(sec / 60)} min`;

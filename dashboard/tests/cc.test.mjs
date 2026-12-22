@@ -181,6 +181,7 @@ test("Stale: unbekannt = veraltet, Schwellen live/verzögert/veraltet", () => {
   assert.equal(isStaleAge(10), false);
   assert.equal(isStaleAge(10.5), true);
   assert.equal(fmtAge(0.85), "850 ms");
+  assert.equal(fmtAge(-0.4), "0 ms", "negatives Alter (Uhrversatz) wird 0");
   assert.equal(fmtAge(42), "42 s");
   assert.equal(fmtAge(185), "3 min");
   assert.equal(staleText(null), "Alter unbekannt");
@@ -390,4 +391,13 @@ test("Stream-Sequenz: Lücke ⇒ gap (Snapshot neu holen), alte ⇒ duplicate", 
   assert.equal(checkSeq(5, 6), "ok");
   assert.equal(checkSeq(5, 5), "duplicate");
   assert.equal(checkSeq(5, 8), "gap");
+});
+
+test("Replay-Link: Daten-API wird auf Dashboard-Ansicht abgebildet, nie direkt auf /api", async () => {
+  const { replayTarget } = await import("../src/lib/cc/replay.ts");
+  const t = { id: "1", strategyId: "br0", source: "atas-sim", day: "2026-12-22", side: "Long", qty: 1 };
+  assert.equal(replayTarget({ ...t, replayUrl: "/api/demo/replay?run=r1&sig=s2" }), "/demo?a=trades&run=r1&sig=s2");
+  assert.equal(replayTarget({ ...t, replayUrl: "/backtesting?view=replay&day=2026-12-01" }), "/backtesting?view=replay&day=2026-12-01");
+  assert.equal(replayTarget({ ...t, replayUrl: "/api/other" }), "/backtesting?view=replay&day=2026-12-22");
+  assert.equal(replayTarget(t), "/backtesting?view=replay&day=2026-12-22");
 });

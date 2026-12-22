@@ -223,3 +223,117 @@ input, select, textarea { accent-color: var(--key) }
 .nyp-cell { transition: transform 120ms ease-out; }
 .nyp-cell:hover { transform: translateY(-1px); }
 @media (prefers-reduced-motion: reduce) { .nyp-bar, .nyp-tile, .nyp-cell { animation: none; transition: none; } }
+
+/* ======================================================================================
+   Kommandozentrale (Command Center) – ruhiges Terminal-Design auf den Marken-Tokens.
+   Flache, fast deckende Flächen (Raster bleibt nur zwischen den Panels sichtbar), Radius ≤ 6 px,
+   Zahlen in JetBrains Mono mit tabular-nums. Grün/Rot = Marktbewegung, Orange = Warnung,
+   Türkis/Blau = Akzent. „Scharf“ hat eine eigene, unverwechselbare Farbe.
+   ====================================================================================== */
+:root {
+  --cc-bg: #07111f;
+  --cc-surface: #0b1524;
+  --cc-surface-2: #0f1b2d;
+  --cc-surface-3: #14233a;
+  --cc-line: #18273d;
+  --cc-line-2: #22354f;
+  --cc-up: #26c79a;
+  --cc-down: #f0566a;
+  --cc-warn: #f59e3b;
+  --cc-info: #38b6f0;
+  --cc-armed: #ff6b3d;
+  --cc-accent: #2fd3c6;
+  --cc-muted: #6b8399;
+  /* Strategie-Identität (feste Reihenfolge, validiert gegen --cc-surface, dunkel) */
+  --cc-s1: #338ced;
+  --cc-s2: #e76624;
+  --cc-s3: #00a888;
+  --cc-s4: #9887ef;
+}
+
+@layer components {
+  .cc-panel {
+    position: relative;
+    background: linear-gradient(180deg, rgba(15, 27, 45, 0.96) 0%, rgba(11, 21, 36, 0.97) 100%);
+    border: 1px solid var(--cc-line);
+    border-radius: 6px;
+    min-width: 0;
+  }
+  .cc-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--cc-line);
+  }
+  .cc-title {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: var(--fg-dim);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .cc-num { font-family: var(--mono); font-variant-numeric: tabular-nums; font-feature-settings: "tnum", "zero"; }
+  .cc-label { font-size: 11px; color: var(--cc-muted); }
+  .cc-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    height: 20px; padding: 0 7px; border-radius: 4px;
+    font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.04em; line-height: 1;
+    border: 1px solid var(--cc-line-2); color: var(--fg-dim); background: rgba(20, 35, 58, 0.6);
+    white-space: nowrap;
+  }
+  .cc-tone-ok { color: var(--cc-up); border-color: rgba(38, 199, 154, 0.35); background: rgba(38, 199, 154, 0.08); }
+  .cc-tone-warn { color: var(--cc-warn); border-color: rgba(245, 158, 59, 0.4); background: rgba(245, 158, 59, 0.09); }
+  .cc-tone-error { color: var(--cc-down); border-color: rgba(240, 86, 106, 0.4); background: rgba(240, 86, 106, 0.09); }
+  .cc-tone-info { color: var(--cc-info); border-color: rgba(56, 182, 240, 0.35); background: rgba(56, 182, 240, 0.08); }
+  .cc-tone-armed { color: #1a0b05; border-color: var(--cc-armed); background: var(--cc-armed); font-weight: 700; }
+  .cc-tone-neutral { color: var(--fg); border-color: var(--cc-line-2); background: rgba(20, 35, 58, 0.7); }
+  .cc-tone-muted { color: var(--cc-muted); border-color: var(--cc-line); background: transparent; }
+  .cc-seg { display: inline-flex; border: 1px solid var(--cc-line-2); border-radius: 5px; overflow: hidden; }
+  .cc-seg > button {
+    height: 24px; padding: 0 9px; font-family: var(--mono); font-size: 11px; color: var(--fg-dim);
+    background: transparent; border-right: 1px solid var(--cc-line); white-space: nowrap;
+  }
+  .cc-seg > button:last-child { border-right: 0; }
+  .cc-seg > button:hover { color: var(--fg); background: rgba(34, 53, 79, 0.5); }
+  .cc-seg > button[aria-pressed="true"] { color: var(--cc-accent); background: rgba(47, 211, 198, 0.1); }
+  .cc-btn {
+    display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px;
+    border-radius: 5px; border: 1px solid var(--cc-line-2); background: rgba(20, 35, 58, 0.7);
+    font-size: 12px; color: var(--fg-dim); white-space: nowrap;
+  }
+  .cc-btn:hover { color: var(--fg); border-color: rgba(47, 211, 198, 0.5); }
+  .cc-row { transition: background-color 140ms ease; }
+  .cc-row:hover { background: rgba(34, 53, 79, 0.35); }
+  .cc-row-active { background: rgba(47, 211, 198, 0.07); box-shadow: inset 2px 0 0 var(--cc-accent); }
+  .cc-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .cc-table th {
+    position: sticky; top: 0; z-index: 1; background: var(--cc-surface-2);
+    text-align: left; font-weight: 500; font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--cc-muted); padding: 6px 10px; border-bottom: 1px solid var(--cc-line); white-space: nowrap;
+  }
+  .cc-table td { padding: 6px 10px; border-bottom: 1px solid rgba(24, 39, 61, 0.7); vertical-align: middle; }
+  .cc-table td.num, .cc-table th.num { text-align: right; }
+}
+
+.cc-up { color: var(--cc-up) }
+.cc-down { color: var(--cc-down) }
+.cc-warn { color: var(--cc-warn) }
+
+/* Live-Indikator: ruhiges Pulsieren nur, solange tatsächlich frische Ticks ankommen. */
+@keyframes cc-live { 0% { box-shadow: 0 0 0 0 rgba(38, 199, 154, 0.55) } 70% { box-shadow: 0 0 0 6px rgba(38, 199, 154, 0) } 100% { box-shadow: 0 0 0 0 rgba(38, 199, 154, 0) } }
+.cc-live-dot { width: 7px; height: 7px; border-radius: 9999px; background: var(--cc-up); animation: cc-live 1.6s ease-out infinite; flex-shrink: 0; }
+/* Aufleuchten bei Zustandswechsel (Bedingung neu erfüllt / Status geändert) – einmalig, kurz. */
+@keyframes cc-flash { 0% { background-color: rgba(47, 211, 198, 0.22) } 100% { background-color: transparent } }
+.cc-flash { animation: cc-flash 1.4s ease-out 1; }
+@keyframes cc-flash-up { 0% { color: #8ff5d4 } 100% { } }
+@keyframes cc-flash-down { 0% { color: #ffb0ba } 100% { } }
+.cc-tick-up { animation: cc-flash-up 600ms ease-out 1; }
+.cc-tick-down { animation: cc-flash-down 600ms ease-out 1; }
+@media (prefers-reduced-motion: reduce) {
+  .cc-live-dot, .cc-flash, .cc-tick-up, .cc-tick-down { animation: none; }
+  .cc-row { transition: none; }
+}
