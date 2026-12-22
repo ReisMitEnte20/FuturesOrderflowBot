@@ -87,4 +87,60 @@ public class DemoJournalServiceTests
         }
         finally { Directory.Delete(root, true); }
     }
+
+    [Fact]
+    public void Mode_reads_the_account_kind_reported_by_adapter_1_3_3_and_later()
+    {
+        // Ab Adapter 1.3.3 steht die Kontoart unter account.kind (nicht mehr accountKind oben) – sonst zeigte die Kopfzeile „Kontoart unbekannt“.
+        var root = Path.Combine(Path.GetTempPath(), "fob-demo-kind-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            File.WriteAllText(Path.Combine(root, "status.json"), $$$"""
+            {"updatedUtc":"{{{DemoJson.Iso(now)}}}","state":"nicht scharf","ordersAllowed":false,"blockers":["Nicht scharf geschaltet"],
+             "account":{"ok":true,"blockers":[],"kind":"Simulator","kindSource":"ATAS Sim: Portfolio gehört dem ATAS-Emulations-Connector (OFT.Sbe.SbeConnector), keine Broker-FCM/IB"},
+             "feed":{"lastTradeWallUtc":"{{{DemoJson.Iso(now)}}}","connected":true}}
+            """);
+            new DemoJournalService(root, root).Now(now).Mode.Should().Be("ATAS-Simulator · keine Orders");
+            File.WriteAllText(Path.Combine(root, "status.json"), $$$"""{"updatedUtc":"{{{DemoJson.Iso(now)}}}","state":"nicht scharf","account":{"ok":false,"blockers":["x"]},"feed":{"connected":true}}""");
+            new DemoJournalService(root, root).Now(now).Mode.Should().Be("Kontoart unbekannt · keine Orders");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Quote_age_and_expected_fill_are_reported_separately_from_signal_price_and_fills()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "fob-demo-quote-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            File.WriteAllText(Path.Combine(root, "status.json"), $$$"""
+            {"updatedUtc":"{{{DemoJson.Iso(now)}}}","state":"wartet","feed":{"connected":true},
+             "quote":{"bid":28000.25,"ask":28000.5,"bidSource":"BBO-Ereignis","askSource":"BBO-Ereignis","bidAgeMs":120,"askAgeMs":340,"maxAgeSeconds":30}}
+            """);
+            var q = new DemoJournalService(root, root).Now(now).Quote!;
+            q.Ask.Should().Be(28000.5m); q.AskAgeMs.Should().Be(340); q.AskSource.Should().Be("BBO-Ereignis");
+            q.StatusAgeSeconds.Should().BeLessThan(5);
+
+            var t0 = new DateTimeOffset(2026, 12, 22, 15, 0, 0, TimeSpan.Zero);
+            using (var j = new DemoJournal(root, new DemoRunInfo { RunId = "run-q", Contract = "MNQH7" }))
+            {
+                var sig = "br0-oip-p-newyork-20261222T1500";
+                j.Write(new DemoEvent { T = DemoJson.Iso(t0), Type = "quote", Sig = sig, Kind = "OIP-P", Session = "NewYork", Day = "2026-12-22", Side = "Long", Ref = 28000m, Px = 28000.5m, Stop = 27990m,
+                    Text = "Erwarteter Fill 28000.5 = Briefkurs (BBO-Ereignis)", Info = new Dictionary<string, string> { ["expectedSource"] = "Brief · BBO-Ereignis" } });
+                j.Write(new DemoEvent { T = DemoJson.Iso(t0), Type = "signal", Sig = sig, Kind = "OIP-P", Session = "NewYork", Day = "2026-12-22", Side = "Long", Mt = DemoJson.Iso(t0), Ref = 28000m, Stop = 27990m });
+                j.Write(new DemoEvent { T = DemoJson.Iso(t0.AddSeconds(1)), Type = "entry-send", Sig = sig, Kind = "OIP-P", Session = "NewYork", Day = "2026-12-22", Side = "Long", Qty = 3, Ref = 28000m, Stop = 27990m });
+                j.Write(new DemoEvent { T = DemoJson.Iso(t0.AddSeconds(2)), Type = "fill", Sig = sig, Kind = "OIP-P", Session = "NewYork", Day = "2026-12-22", Side = "Long", Tag = "FOB:br0:E", FillKind = FillKinds.AtasDemo, Qty = 3, Px = 28000.75m, Mt = DemoJson.Iso(t0.AddSeconds(2)) });
+            }
+            var row = new DemoJournalService(root, root).Trades(false).Single();
+            row.Ref.Should().Be(28000m);                 // Signalpreis
+            row.ExpectedFill.Should().Be(28000.5m);      // erwarteter Fill (Brief)
+            row.ExpectedSource.Should().Be("Brief · BBO-Ereignis");
+            row.DemoEntry.Should().Be(28000.75m);        // bestätigter Simulator-Fill
+        }
+        finally { Directory.Delete(root, true); }
+    }
 }

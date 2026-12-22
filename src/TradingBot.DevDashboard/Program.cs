@@ -13,7 +13,11 @@ var builder = WebApplication.CreateBuilder(args);
 var repoRoot = RepoLocator.FindRoot(builder.Environment.ContentRootPath);
 // Lokale Rithmic-Einstellungen (AppName, weitere Gateways) – gitignored, keine Passwörter hier ablegen.
 if (repoRoot is not null)
+{
     builder.Configuration.AddJsonFile(Path.Combine(repoRoot, "config", "marketdata", "rithmic.local.json"), optional: true, reloadOnChange: false);
+    // Lokale KI (Abschnitt "LocalLlm": BaseUrl, Model, ApiKey, AllowRemoteHost) – gitignored, siehe docs/LOCAL_LLM.md.
+    builder.Configuration.AddJsonFile(Path.Combine(repoRoot, "config", "llm", "local-llm.local.json"), optional: true, reloadOnChange: false);
+}
 builder.Services.AddSingleton<RithmicDashboardService>(); // Marktdaten-API /api/rithmic (standardmaessig deaktiviert)
 // Die frueheren Blazor-UI-Demo-Services (ProjectStatus/GitInfo/ConfigOverview/PaperDemo/ResearchDemo/ReplayDemo/
 // SierraBacktestReplay) werden nicht mehr registriert: sie dienten ausschliesslich den entfernten Razor-Seiten.
@@ -45,6 +49,8 @@ builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Demo.DemoJour
 builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Demo.TickDbService());
 builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.DataCenter.DataCenterService());
 builder.Services.AddSingleton<TradingBot.DevDashboard.Services.Demo.DemoControlService>();
+// Prop-Readiness Gate T (nur lesen, vorregistrierte Schwellen aus docs/PROP_READINESS_GATES.md). Schaltet nichts frei.
+builder.Services.AddSingleton<TradingBot.DevDashboard.Services.Demo.PropGateService>();
 // LONDON + NEW YORK (gemeinsamer Lauf, eine Strategie, ein Konto) – Plan und Lauf ueber die bestehende Tick-Engine; Laeufe
 // liegen lokal unter artifacts/sessions-runs (gitignored).
 builder.Services.AddSingleton(new SessionPlanService(tickReplay, repoRoot ?? AppContext.BaseDirectory));
@@ -85,6 +91,8 @@ builder.Services.AddCors(o => o.AddPolicy(ReactCors, p => p
 
 // MARKTDATEN (nur lesend): ATAS → lokale Bridge (TCP 127.0.0.1) → AtasLiveFeed → /api/marketdata. Keine Orders, keine Broker-API.
 var liveSchedule = sessionSchedule?.Schedule();
+// Tagesprotokoll des Demo-Bots (nur lesend): nachgerechnet aus den Journal-Kerzen mit demselben Kern, auch an Tagen ohne Trade.
+builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Demo.DemoDayTraceService(sp.GetRequiredService<TradingBot.DevDashboard.Services.Demo.DemoJournalService>(), liveSchedule));
 var atasLiveFeed = new TradingBot.DevDashboard.Services.Live.AtasLiveFeed(sessionOf: t =>
 {
     if (liveSchedule is null) return "unbekannt (kein Sessionplan)";
@@ -93,7 +101,12 @@ var atasLiveFeed = new TradingBot.DevDashboard.Services.Live.AtasLiveFeed(sessio
 });
 var atasLivePort = int.TryParse(builder.Configuration["AtasLive:Port"], out var alp) ? alp : 5036;
 // Mehrere Charts gleichzeitig: jede Bridge-Verbindung ist eine Quelle; Marktdaten je Instrument nur aus einer Quelle verbucht.
-var atasCaptureRoot = Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "atas-capture");
+// Ort der Mitschnitte: AtasLive:CaptureRoot > maschinenlokale Festlegung (%APPDATA%\FOB\forward-register.json, captureRoot) > artifacts/atas-capture des Repos.
+// Gleicher Rohstrom, nur ein anderes Verzeichnis (Datenlaufwerk statt Repo-Laufwerk); Einlesen und Shadow-Diagnose lesen denselben Ort.
+var forwardMarkerPath = builder.Configuration["ForwardAutoIngest:Marker"] is { Length: > 0 } fmp ? fmp : TradingBot.DevDashboard.Services.Research.ForwardAuto.DefaultMarkerPath();
+var forwardSetup = TradingBot.DevDashboard.Services.Research.ForwardAuto.LoadSetup(forwardMarkerPath);
+var atasCaptureRootDefault = Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "atas-capture");
+var atasCaptureRoot = TradingBot.DevDashboard.Services.Research.ForwardAuto.CaptureRoot(builder.Configuration["AtasLive:CaptureRoot"], forwardSetup, atasCaptureRootDefault);
 var chartSources = new TradingBot.DevDashboard.Services.Live.ChartSourceRegistry(atasLiveFeed)
     { Capture = new TradingBot.DevDashboard.Services.Live.AtasCaptureWriter(atasCaptureRoot) };
 var atasLiveListener = new TradingBot.DevDashboard.Services.Live.AtasLiveListener(atasLiveFeed, chartSources, atasLivePort);
@@ -177,7 +190,19 @@ if (liveSchedule is not null)
         Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles"),
         Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "footprint1m"),
         Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "ofv2-runs"),
-        sessionSchedule?.ContextChartScales.GetValueOrDefault("1m") ?? 4));
+        sessionSchedule?.ContextChartScales.GetValueOrDefault("1m") ?? 4)
+        { CaptureRootOverride = TradingBot.DevDashboard.Services.Research.ForwardAuto.SamePath(atasCaptureRoot, atasCaptureRootDefault) ? null : atasCaptureRoot });
+// VORWÄRTSREGISTER-BETRIEB (docs/FORWARD_OPERATIONS.md): nach jedem Sessionende beendete Sessions einlesen (unveränderter ForwardIngest), P1 nachrechnen, sichern.
+// Nur im zentralen Register laut Festlegung aktiv; sonst aus (Status unter /api/backtest/ofv2/forward/auto). Keine Orders.
+if (liveSchedule is not null)
+{
+    builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Research.ForwardAutoIngestService(
+        sp.GetRequiredService<TradingBot.DevDashboard.Services.Research.OrderflowV2Service>(), liveSchedule, forwardMarkerPath,
+        !string.Equals(builder.Configuration["ForwardAutoIngest:Enabled"], "false", StringComparison.OrdinalIgnoreCase),
+        TimeSpan.FromSeconds(int.TryParse(builder.Configuration["ForwardAutoIngest:StartupDelaySeconds"], out var fsd) ? fsd : 90),
+        sp.GetService<ILogger<TradingBot.DevDashboard.Services.Research.ForwardAutoIngestService>>()));
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<TradingBot.DevDashboard.Services.Research.ForwardAutoIngestService>());
+}
 // ROBUSTHEIT für Tick-/Session-Läufe und Strategiesuche: Monte Carlo auf GESPEICHERTEN Trades (dieselbe Berechnung wie im Bericht),
 // Ergebnisse unter artifacts/robustness (gitignored). Keine neuen Backtests, keine Orders.
 builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Research.RobustnessService(
@@ -218,6 +243,32 @@ builder.Services.AddSingleton(sp =>
         new TradingBot.DevDashboard.Services.Llm.LlmContextSource("handoff", "Aktueller Projektstand",
             "oberster Abschnitt von docs/HANDOFF_CURRENT_STATE.md",
             TradingBot.DevDashboard.Services.Llm.LlmContextService.RepoFileTopSection(root, "docs/HANDOFF_CURRENT_STATE.md", 2)),
+        // ATAS-Demo / Forward (nur lesen): Gate-T-Stand, Kontrollzentrale, B/R0-Trades ab Forward-Start. Keine Kontokennung, keine Steuerung.
+        new TradingBot.DevDashboard.Services.Llm.LlmContextSource("prop-gate-t", "Prop-Readiness Gate T (live)",
+            "Technisches Gate Simulator → erste Lucid-Evaluation: Kriterien T1–T8 mit aktuellem Stand aus dem ATAS-Demo-Journal",
+            TradingBot.DevDashboard.Services.Llm.LlmContextService.JsonLines(
+                () => { var g = sp.GetRequiredService<TradingBot.DevDashboard.Services.Demo.PropGateService>().GateT(DateTimeOffset.UtcNow);
+                        return new object[] { new { g.Gate, g.Overall, g.Headline, g.ForwardStart, g.Note } }
+                            .Concat(g.Checks.Select(c => (object)new { c.Key, c.Label, c.State, c.Value, c.Rule, Details = c.Details.Take(5) })); },
+                12, "Erste Zeile: Gesamtstatus; danach je Zeile ein Kriterium (JSON).")),
+        new TradingBot.DevDashboard.Services.Llm.LlmContextSource("demo-control", "ATAS-Demo – Kontrollzentrale (live)",
+            "Checkliste der ATAS-Simulator-Demo: Adapter, Feed, Simulator-Erkennung, Kontrakt, Recorder, Position (nur lesen)",
+            TradingBot.DevDashboard.Services.Llm.LlmContextService.JsonLines(
+                () => { var c = sp.GetRequiredService<TradingBot.DevDashboard.Services.Demo.DemoControlService>().Get(DateTimeOffset.UtcNow);
+                        return new object[] { new { c.Overall, c.Headline, c.NoEntryReason, c.UpdatedUtc } }
+                            .Concat(c.Checks.Select(k => (object)new { k.Key, k.Label, k.State, k.Value, k.Hint })); },
+                30, "Erste Zeile: Gesamtstatus; danach je Zeile eine Prüfung (JSON).")),
+        new TradingBot.DevDashboard.Services.Llm.LlmContextSource("demo-trades", "ATAS-Demo – B/R0-Trades (Forward)",
+            "die 40 neuesten B/R0-Signale der ATAS-Simulator-Demo: Entscheidung, ATAS-Fill vs. Modell-Fill, NetPnL (ohne technische Tests)",
+            TradingBot.DevDashboard.Services.Llm.LlmContextService.JsonLines(
+                () => sp.GetRequiredService<TradingBot.DevDashboard.Services.Demo.DemoJournalService>().Trades(false)
+                    .Where(r => !r.TechnicalTest)
+                    .Select(r => new { r.Day, r.Session, r.Kind, r.Side, r.DecidedAt, r.Decision, r.Blockers, r.Contract, r.DemoQty, r.DemoEntry, r.DemoExit,
+                        r.DemoExitReason, r.DemoNetUsd, r.ModelEntry, r.ModelExit, r.ModelExitReason, r.ModelSkip, r.ModelNetUsd }),
+                40, "Je Zeile ein Signal (JSON), neueste zuerst. NetPnL in USD nach Gebühren; Demo = ATAS-Simulator-Fill, Model = Schattenmodell.")),
+        new TradingBot.DevDashboard.Services.Llm.LlmContextSource("prop-gates", "Prop-Readiness-Gates (Regeln)",
+            "docs/PROP_READINESS_GATES.md: vorregistrierte Go/No-Go-Regeln T/R/S, Budget, Rolle der KI",
+            TradingBot.DevDashboard.Services.Llm.LlmContextService.RepoFile(root, "docs/PROP_READINESS_GATES.md")),
         new TradingBot.DevDashboard.Services.Llm.LlmContextSource("session-runs", "Letzte London+New-York-Läufe",
             "die 15 neuesten gespeicherten Session-Läufe (Zeitraum, Trades, NetPnL)",
             TradingBot.DevDashboard.Services.Llm.LlmContextService.JsonLines(
@@ -485,6 +536,12 @@ var demo = app.MapGroup("/api/demo").RequireCors(ReactCors);
 demo.MapGet("/now", (TradingBot.DevDashboard.Services.Demo.DemoJournalService s) => Results.Ok(s.Now(DateTimeOffset.UtcNow)));
 demo.MapGet("/trades", (bool? history, TradingBot.DevDashboard.Services.Demo.DemoJournalService s) => Results.Ok(s.Trades(history ?? false)));
 demo.MapGet("/control", (TradingBot.DevDashboard.Services.Demo.DemoControlService s) => Results.Ok(s.Get(DateTimeOffset.UtcNow)));
+demo.MapGet("/day", (string? day, TradingBot.DevDashboard.Services.Demo.DemoDayTraceService s) =>
+{
+    try { return Results.Ok(s.Trace(DateTimeOffset.UtcNow, string.IsNullOrWhiteSpace(day) ? null : day)); }
+    catch (FormatException) { return Results.BadRequest(new { error = "day im Format yyyy-MM-dd" }); }
+});
+demo.MapGet("/gates", (TradingBot.DevDashboard.Services.Demo.PropGateService s) => Results.Ok(s.GateT(DateTimeOffset.UtcNow)));
 demo.MapGet("/ticks", (TradingBot.DevDashboard.Services.Demo.TickDbService s) => Results.Ok(s.Get(DateTimeOffset.UtcNow)));
 demo.MapGet("/replay", (string run, string sig, bool? history, TradingBot.DevDashboard.Services.Demo.DemoJournalService s) =>
 {
@@ -1049,6 +1106,11 @@ ofv2.MapGet("/br0/parity", (bool? causal, bool? live, IServiceProvider sp) => Fw
 ofv2.MapGet("/forward", (IServiceProvider sp) => Fwd(sp, s => Results.Ok(s.ForwardView())));
 ofv2.MapGet("/forward/recorder", (IServiceProvider sp) => Fwd(sp, s => Results.Ok(s.ForwardRecorder())));
 ofv2.MapPost("/forward/ingest", (IServiceProvider sp) => Fwd(sp, s => Results.Ok(s.ForwardIngest())));
+// Automatischer Import: Status (zentrales Register?, nächster Lauf, letzte Läufe) und ein sofortiger Durchlauf (Import → P1 → Sicherung). Keine Orders.
+ofv2.MapGet("/forward/auto", (IServiceProvider sp) =>
+    sp.GetService<TradingBot.DevDashboard.Services.Research.ForwardAutoIngestService>() is { } a ? Results.Ok(a.Status()) : Results.NotFound(new { error = "Kein Sessionplan – automatischer Import nicht verfügbar." }));
+ofv2.MapPost("/forward/auto/run", async (IServiceProvider sp, CancellationToken ct) =>
+    sp.GetService<TradingBot.DevDashboard.Services.Research.ForwardAutoIngestService>() is { } a ? Results.Ok(await a.RunOnceAsync("manuell (Dashboard/API)", ct)) : Results.NotFound(new { error = "Kein Sessionplan – automatischer Import nicht verfügbar." }));
 ofv2.MapGet("/forward/session", (string key, string day, bool? probe, IServiceProvider sp) =>
     Fwd(sp, s => s.ForwardReplay(key, day, probe ?? false) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Session nicht gefunden." })));
 // ALPHA3-SHADOW-01: P0 (B/R0) und P1 (nur Short) virtuell auf denselben Vorwärtssessions; nur Rechnung, keine Orders (docs/alpha/ALPHA3_FORWARD_REGISTER.md).

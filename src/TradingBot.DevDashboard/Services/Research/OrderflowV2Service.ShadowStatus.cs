@@ -160,7 +160,9 @@ public sealed partial class OrderflowV2Service
 {
     private string ShadowDiagDir => Path.Combine(ShadowDir, "diag");
 
+    // Eigenes Register: dieselben Mitschnitte, aus denen ForwardIngest liest (auch wenn sie maschinenlokal verlegt sind).
     private string ShadowCaptureRoot(string srcDir) => Environment.GetEnvironmentVariable("FOB_SHADOW_CAPTURE_DIR") is { Length: > 0 } c ? c
+        : ForwardAuto.SamePath(srcDir, FwdDir) ? CaptureRoot
         : Path.GetFullPath(Path.Combine(srcDir, "..", "..", "..", "atas-capture"));
 
     private static string? Sha256File(string path)

@@ -91,7 +91,9 @@ public sealed partial class OrderflowV2Service
     };
     private string? _tickCacheDir;
     private string TickCacheDir => _tickCacheDir ??= Path.Combine(RepoRoot, "artifacts", "tick-sessions");
-    private string CaptureRoot => Path.Combine(RepoRoot, "artifacts", "atas-capture");
+    // Ort der Bridge-Mitschnitte: Standard artifacts/atas-capture des Repos; maschinenlokal verlegbar (ForwardAutoIngest.cs, docs/FORWARD_OPERATIONS.md) –
+    // gleicher Rohstrom, nur ein anderes Verzeichnis (z. B. Datenlaufwerk mit genug Platz).
+    private string CaptureRoot => CaptureRootOverride ?? Path.Combine(RepoRoot, "artifacts", "atas-capture");
 
     public async Task<CsRun> RunCsAsync(CancellationToken ct = default)
     {
