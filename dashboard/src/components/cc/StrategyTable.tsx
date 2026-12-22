@@ -38,7 +38,7 @@ export function StrategyTable({ strategies, selected, className }: { strategies:
   const nav = useNavigate();
   return (
     <div className={cn("overflow-x-auto", className)}>
-      <table className="cc-table min-w-[1040px]" data-testid="strategy-table">
+      <table className="cc-table min-w-[1180px]" data-testid="strategy-table">
         <thead>
           <tr>
             <th>Strategie</th>
@@ -47,9 +47,9 @@ export function StrategyTable({ strategies, selected, className }: { strategies:
             <th>Kurzgrund</th>
             <th>Orders</th>
             <th>Position</th>
-            <th className="num">Tages-PnL</th>
+            <th className="num whitespace-nowrap min-w-[150px]">Tages-PnL</th>
             <th className="num">Trades</th>
-            <th>Pflichtbedingungen</th>
+            <th className="min-w-[150px]">Pflichtbedingungen</th>
             <th className="num">Telemetrie</th>
             <th />
           </tr>

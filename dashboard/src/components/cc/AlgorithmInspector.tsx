@@ -7,7 +7,7 @@ import type { Condition, StrategyDetail, StrategySummary } from "@/lib/ccApi";
 import { armedDisplay, conditionMeta, displayStatus, effectiveCondition, layerState, MODE_META, requiredSummary, summaryText } from "@/lib/cc/status";
 import { distanceTicks, isNear } from "@/lib/cc/levels";
 import { fmtAge, isStaleAge } from "@/lib/cc/stale";
-import { fmtPrice, fmtTicks, fmtTime, fmtVersion } from "@/lib/cc/format";
+import { fmtInt, fmtPrice, fmtTicks, fmtTime, fmtUsd, fmtVersion } from "@/lib/cc/format";
 import type { Remote } from "@/lib/cc/store";
 import { LEVEL_COLORS } from "./levelsPrimitive";
 import { DataNotice, FlashOnChange, Pill, StrategySwatch, useNow } from "./ui";
@@ -109,6 +109,9 @@ export function AlgorithmInspector({ summary, detail, price, sessionText, classN
           </div>
         )}
 
+        {/* Handelsplan – nur Werte, die der Strategiekern liefert */}
+        {d && s.mode !== "research" && <TradePlan detail={d} />}
+
         {/* Bedingungen */}
         <div className="px-3 py-2">
           <div className="flex items-center gap-2">
@@ -142,6 +145,46 @@ export function AlgorithmInspector({ summary, detail, price, sessionText, classN
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * Handelsplan: Einstieg/Kontrakte/Stop/Ziel. Bei offener Position die echten Werte, sonst nur die vom Kern
+ * gemeldeten Trigger. Kontraktzahl und Stop entstehen erst mit dem Signal – dann steht hier „erst beim Signal“.
+ */
+function TradePlan({ detail }: { detail: StrategyDetail }) {
+  const pos = detail.position;
+  const lv = detail.levels.filter((l) => l.category === "decision");
+  const triggers = lv.filter((l) => l.kind === "trigger" && l.price != null);
+  const invalid = lv.filter((l) => l.kind === "invalidation" && l.price != null);
+  const r = detail.risk;
+  const cap = r ? [r.maxQty != null ? `max. ${fmtInt(r.maxQty)} Kontrakte` : null, r.riskPerTrade != null ? `Risiko ≤ ${fmtUsd(r.riskPerTrade)}` : null].filter(Boolean).join(" · ") : "";
+  const row = (k: string, v: ReactNode, tone?: string) => (
+    <div className="flex items-baseline gap-2 text-[12px]">
+      <span className="w-[86px] flex-shrink-0 text-[var(--cc-muted)]">{k}</span>
+      <span className={cn("min-w-0 cc-num", tone ?? "text-[var(--fg)]")}>{v}</span>
+    </div>
+  );
+  return (
+    <div className="space-y-[3px] border-b border-[var(--cc-line)] px-3 py-2" data-testid="trade-plan">
+      <div className="cc-label mb-1">Handelsplan {pos ? "(offene Position)" : "(kein Signal)"}</div>
+      {pos ? (
+        <>
+          {row("Einstieg", `${pos.side} ${fmtPrice(pos.avg)}`)}
+          {row("Kontrakte", fmtInt(pos.qty))}
+          {row("Stop", fmtPrice(pos.stop), "cc-down")}
+          {row("Ziel", fmtPrice(pos.target), "cc-up")}
+        </>
+      ) : (
+        <>
+          {row("Einstieg", triggers.length ? triggers.map((t) => `${t.label} ${fmtPrice(t.price)}`).join(" · ") : <span className="text-[var(--cc-muted)]">kein aktiver Trigger</span>)}
+          {invalid.length > 0 && row("Verworfen", invalid.map((t) => `${t.label} ${fmtPrice(t.price)}`).join(" · "), "text-[var(--cc-warn)]")}
+          {row("Kontrakte", <span className="text-[var(--cc-muted)]">erst beim Signal berechenbar{cap ? ` (${cap})` : ""}</span>)}
+          {row("Stop / Ziel", <span className="text-[var(--cc-muted)]">erst beim Signal (Regel siehe Tab „Logic“)</span>)}
+        </>
+      )}
+      {r?.lossBudgetLeft != null && row("Verlustbudget", `${fmtUsd(r.lossBudgetLeft)} übrig`, r.lossBudgetLeft <= 0 ? "cc-down" : undefined)}
+    </div>
   );
 }
 

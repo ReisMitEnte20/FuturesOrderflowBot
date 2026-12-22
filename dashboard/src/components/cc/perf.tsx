@@ -100,8 +100,8 @@ export function EquityCompare({ groups, mode }: { groups: PerfGroup[]; mode: "eq
     };
   });
   const option: echarts.EChartsOption = {
-    grid: { left: 64, right: 110, top: 28, bottom: 28 },
-    legend: { top: 0, left: 0, textStyle: { color: "#a9c3cf", fontSize: 11 }, icon: "roundRect", itemHeight: 3, itemWidth: 14 },
+    grid: { left: 64, right: 110, top: 40, bottom: 28 },
+    legend: { type: "scroll", top: 0, left: 0, right: 0, pageIconColor: "#a9c3cf", pageTextStyle: { color: "#a9c3cf" }, textStyle: { color: "#a9c3cf", fontSize: 11 }, icon: "roundRect", itemHeight: 3, itemWidth: 14 },
     tooltip: { trigger: "axis", ...TOOLTIP, valueFormatter: (v) => fmtUsd(Number(v), { signed: mode === "equity" }) },
     xAxis: { type: "time", ...AXIS, splitLine: { show: false }, axisLabel: { ...AXIS.axisLabel, hideOverlap: true, formatter: (v: number) => new Date(v).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }) } },
     yAxis: { type: "value", ...AXIS, axisLabel: { ...AXIS.axisLabel, formatter: (v: number) => `${Math.round(v).toLocaleString("de-DE")} $` } },
@@ -200,7 +200,7 @@ export function RDistChart({ groups }: { groups: PerfGroup[] }) {
   if (!xs.length) return <p className="px-3 py-3 text-[12px] text-[var(--cc-muted)]">Keine R-Werte gemeldet.</p>;
   const option: echarts.EChartsOption = {
     grid: { left: 40, right: 12, top: 28, bottom: 28 },
-    legend: { top: 0, left: 0, textStyle: { color: "#a9c3cf", fontSize: 11 }, itemHeight: 8, itemWidth: 12 },
+    legend: { type: "scroll", top: 0, left: 0, right: 0, pageIconColor: "#a9c3cf", pageTextStyle: { color: "#a9c3cf" }, textStyle: { color: "#a9c3cf", fontSize: 11 }, itemHeight: 8, itemWidth: 12 },
     tooltip: { trigger: "axis", ...TOOLTIP },
     xAxis: { type: "category", data: xs.map((x) => `${x.toLocaleString("de-DE")}…${(x + width).toLocaleString("de-DE")}`), ...AXIS, axisLabel: { ...AXIS.axisLabel, interval: "auto" } },
     yAxis: { type: "value", ...AXIS, minInterval: 1 },

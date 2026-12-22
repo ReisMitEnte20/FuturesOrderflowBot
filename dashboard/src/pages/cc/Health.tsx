@@ -1,7 +1,8 @@
 // Kommandozentrale – System Health: jede Komponente mit Zustand, Quelle, Alter und Erklärung
 // „Was funktioniert nicht / warum / was anklicken“. Eigene Prüfungen des Dashboards (Backend, Stream) sind gekennzeichnet.
 import { Link } from "react-router";
-import type { InfraItem } from "@/lib/ccApi";
+import { useEffect, useState } from "react";
+import { ccApi, type InfraItem, type RecorderWatch, type WatchState } from "@/lib/ccApi";
 import { DataNotice, Dot, Panel, RemoteState, useNow } from "@/components/cc/ui";
 import { LayerMatrix } from "./Strategies";
 import { useMarketStream } from "@/lib/cc/marketStream";
@@ -64,6 +65,7 @@ export default function Health() {
           </table>
         </div>
       </Panel>
+      <RecorderWatchdogPanel now={now} />
       <div className="grid grid-cols-1 gap-2 xl:grid-cols-[minmax(0,1fr)_380px]">
         <Panel title="Strategien · technische Schichten">{ov.data?.strategies.length ? <LayerMatrix strategies={ov.data.strategies} /> : <DataNotice kind="empty">–</DataNotice>}</Panel>
         <Panel title="Datenlücken (aktueller Tag)">
@@ -82,4 +84,51 @@ function infraRow(i: InfraItem, ovStale: boolean): Row {
   const stale = ovStale || (i.ageSeconds != null && isStaleAge(i.ageSeconds));
   const tone: Tone = stale ? "warn" : healthTone(i.state);
   return { id: i.id, label: i.label, tone, value: stale ? `${i.value} (veraltet)` : i.value, detail: i.detail, source: i.source, age: i.ageSeconds == null ? "unbekannt" : fmtAge(i.ageSeconds), help: HELP[i.id] ?? (stale ? { why: "Meldung veraltet – Zustand nicht gesichert.", fix: "Backend/Bridge prüfen." } : undefined) };
+}
+
+const WATCH_TONE: Record<WatchState, Tone> = { ok: "ok", warn: "warn", error: "error", unknown: "muted", idle: "muted" };
+const WATCH_TEXT: Record<WatchState, string> = { ok: "belegt", warn: "unklar", error: "Fehler", unknown: "unbekannt", idle: "Markt ruhig" };
+
+/** Recorder-Watchdog: sechs getrennte Stufen. Nur „belegt“, wenn die Datei sichtbar, lesbar und wachsend ist – nie allein wegen eines Zählers. */
+function RecorderWatchdogPanel({ now }: { now: number }) {
+  const [w, setW] = useState<RecorderWatch | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [at, setAt] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () => ccApi.recorder().then((v) => { if (alive) { setW(v); setErr(null); setAt(Date.now()); } }, (e: unknown) => { if (alive) setErr(String(e)); });
+    load();
+    const id = window.setInterval(load, 5000);
+    return () => { alive = false; window.clearInterval(id); };
+  }, []);
+  const age = at ? (now - at) / 1000 : null;
+  const stale = age == null || age > 15;
+  const overall: WatchState = !w || stale ? "unknown" : w.overall;
+  return (
+    <Panel title={<span className="flex items-center gap-2">Recorder-Watchdog <span className="text-[10px] text-[var(--cc-muted)]">6 Stufen · alle 5 s</span></span>} id="recorder-watchdog">
+      <div className="flex flex-col gap-2 p-3" data-testid="recorder-watchdog">
+        {err && <DataNotice kind="error">Watchdog nicht erreichbar: {err}</DataNotice>}
+        <div className={`flex items-center gap-2 text-[13px] ${overall === "error" ? "cc-down" : overall === "ok" ? "text-[var(--cc-up)]" : "text-[var(--fg)]"}`}>
+          <Dot tone={WATCH_TONE[overall]} pulse={overall === "error"} />
+          <span>{w ? (stale ? `veraltet (${fmtAge(age)}) – ${w.headline}` : w.headline) : "lädt …"}</span>
+        </div>
+        {w && (
+          <ol className="grid grid-cols-1 gap-1.5 md:grid-cols-2 xl:grid-cols-3">
+            {w.levels.map((l) => {
+              const st: WatchState = stale ? "unknown" : l.state;
+              return (
+                <li key={l.id} className="cc-panel flex flex-col gap-0.5 px-2.5 py-2" title={l.evidence}>
+                  <span className="flex items-center gap-2 text-[12px] text-[var(--fg)]"><span className="cc-num text-[var(--cc-muted)]">{l.n}</span><Dot tone={WATCH_TONE[st]} />{l.label}
+                    <span className={`ml-auto text-[10.5px] ${st === "error" ? "cc-down" : st === "warn" ? "cc-warn" : "text-[var(--cc-muted)]"}`}>{WATCH_TEXT[st]}</span></span>
+                  <span className="text-[11px] text-[var(--fg-dim)]">{l.value}</span>
+                  <span className="text-[10px] text-[var(--cc-muted)]">Nachweis: {l.evidence}</span>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        {w && <div className="text-[10.5px] text-[var(--cc-muted)]">Recorder {w.recorderVersion ?? "?"} · {w.contract ?? "?"} · Datei {w.liveFilePath ?? w.liveFile ?? "–"} · {w.rules[0]}</div>}
+      </div>
+    </Panel>
+  );
 }

@@ -276,6 +276,23 @@ export interface CompareResponse {
   strategies: CompareStrategy[];
 }
 
+/** Recorder-Watchdog (/api/cc/recorder): sechs Stufen mit eigenem Nachweis. Ein steigender Zähler allein ist nie „ok“. */
+export type WatchState = "ok" | "warn" | "error" | "unknown" | "idle";
+export interface WatchLevel { n: number; id: "received" | "processed" | "on-disk" | "readable" | "growing" | "dashboard" | string; label: string; state: WatchState; value: string; evidence: string; source: string }
+export interface WatchSample { t: string; written: number | null; fileBytes: number | null; file: string | null; lastTickInFile: string | null; hubSeq: number }
+export interface RecorderWatch {
+  generatedUtc: string;
+  overall: WatchState;
+  headline: string;
+  recorderVersion: string | null;
+  contract: string | null;
+  liveFile: string | null;
+  liveFilePath: string | null;
+  levels: WatchLevel[];
+  history: WatchSample[];
+  rules: string[];
+}
+
 async function get<T>(path: string): Promise<T> {
   const r = await fetch(apiUrl(path), { cache: "no-store" });
   if (!r.ok) throw new Error(`${r.status} ${path}`);
@@ -292,6 +309,8 @@ export const ccApi = {
   /** Vergleich (Ergänzung): Trades je Strategie im Zeitraum [from, to] (YYYY-MM-DD, beide optional). */
   compare: (from?: string, to?: string) =>
     get<CompareResponse>(`/api/cc/compare?${new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) })}`),
+  /** Recorder-Watchdog (6 Stufen) */
+  recorder: () => get<RecorderWatch>("/api/cc/recorder"),
   /** Server-Sent Events: "snapshot" (MarketSnapshot), "ticks" ({seq, ticks}), "bar" (Bar, geschlossen), "resync" ({}) */
   streamUrl: () => apiUrl("/api/cc/stream"),
 };
