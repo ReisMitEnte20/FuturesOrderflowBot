@@ -78,6 +78,17 @@ public class LocalLlmServiceTests
         json.AsObject().ContainsKey("tools").Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void Ollama_think_field_is_optional_but_chat_template_kwargs_stays(bool sendThink, bool expectThink)
+    {
+        var svc = new LocalLlmService(new HttpClient(), new LocalLlmOptions { SendOllamaThinkField = sendThink });
+        var body = svc.BuildBody(Ask("hi", think: false), stream: false);
+        body.ContainsKey("think").Should().Be(expectThink);
+        body["chat_template_kwargs"]!["enable_thinking"]!.GetValue<bool>().Should().BeFalse();
+    }
+
     [Fact]
     public async Task Chat_reports_server_error_as_failure()
     {

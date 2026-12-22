@@ -7,7 +7,7 @@ import {
   type ChatTurn, type ContextSource, type LlmStatus,
 } from "@/lib/llmApi";
 
-// Chat mit der LOKALEN KI (Qwen 3.5 über Backend /api/llm). Nur Text-Antworten: keine Tools, keine Orders, keine Signale.
+// Chat mit Qwen 3.5 (externer OpenAI-kompatibler Server über Backend /api/llm, Standard NVIDIA). Nur Text-Antworten: keine Tools, keine Orders, keine Signale.
 const RAIL_BG = "bg-[rgba(6,20,40,0.78)] backdrop-blur";
 const TOGGLE =
   "w-7 h-7 grid place-items-center rounded-md text-[var(--fg-faint)] hover:text-[var(--key)] hover:bg-[rgba(14,33,57,0.9)] transition-colors";
@@ -112,7 +112,7 @@ export function ChatRail({ collapsed = false, onToggle }: { collapsed?: boolean;
         <div className="flex items-center gap-2 min-w-0">
           <span className={`dot ${DOT[st.tone]}`} />
           <div className="min-w-0">
-            <div className="eyebrow">KI-Chat · lokal</div>
+            <div className="eyebrow">KI-Chat · Qwen 3.5</div>
             <div className="text-[10px] font-mono text-[var(--fg-faint)] truncate" title={status?.error ?? statusError ?? status?.baseUrl ?? ""}>
               {st.text}
             </div>
@@ -147,13 +147,13 @@ function EmptyHint({ tone, status }: { tone: "on" | "warn" | "off"; status: LlmS
   return (
     <div className="rounded-xl border border-[var(--line)] bg-[rgba(14,33,57,0.45)] px-3 py-2.5 text-[12px] leading-relaxed text-[var(--fg-dim)]">
       {tone === "on" ? (
-        <>Frag die lokale KI, z. B. „Welche ALPHA-Studie war am nächsten an einem Kandidaten?“ oder „Erkläre kumulatives Delta“.
+        <>Frag Qwen 3.5, z. B. „Welche ALPHA-Studie war am nächsten an einem Kandidaten?“ oder „Erkläre kumulatives Delta“.
           Unten rechts wählst du, welche Research-Ergebnisse als Kontext mitgehen.</>
       ) : (
         <>
-          Die lokale KI ist nicht bereit. Starte deinen Server (z. B. <span className="font-mono">ollama serve</span> und{" "}
-          <span className="font-mono">ollama pull {status?.model ?? "qwen3.5"}</span>) oder passe <span className="font-mono">LocalLlm</span> in
-          den Backend-Einstellungen an.
+          Qwen 3.5 ist nicht erreichbar. Prüfe den API-Key in{" "}
+          <span className="font-mono">config/llm/local-llm.local.json</span> (oder Umgebungsvariable{" "}
+          <span className="font-mono">LocalLlm__ApiKey</span>) und die Internetverbindung.
           {status?.error && <div className="mt-1.5 font-mono text-[10px] text-[var(--fg-faint)] break-words">{status.error}</div>}
         </>
       )}
@@ -222,8 +222,8 @@ function AskBar({ onOpenContext, sources, selected, busy, think, onThink, onSend
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }}
           rows={Math.min(5, Math.max(1, query.split("\n").length))}
-          placeholder="Frage an die lokale KI …"
-          aria-label="Frage an die lokale KI"
+          placeholder="Frage an Qwen 3.5 …"
+          aria-label="Frage an Qwen 3.5"
           className="flex-1 min-w-0 resize-none bg-transparent py-1.5 text-sm text-[var(--fg)] placeholder:text-[var(--fg-faint)] focus:outline-none"
         />
         {busy ? (

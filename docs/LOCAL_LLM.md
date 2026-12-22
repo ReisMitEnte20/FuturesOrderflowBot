@@ -1,24 +1,49 @@
-# Lokale KI (Qwen 3.5) – `/api/llm`
+# KI-Chat (Qwen 3.5) – `/api/llm`
 
 Reiner Text-Assistent im API-Host (`TradingBot.DevDashboard`). Keine Tools/Function-Calls, keine Execution-/Order-/Broker-Referenz,
-erzeugt keine Signale. Standardmäßig nur Loopback-Adressen (fail-closed).
+erzeugt keine Signale.
 
-## Lokalen Server starten (eine Variante wählen)
+## Standard: externer Server (NVIDIA), Persona „Qwen 3.5“
+
+`appsettings.json` stellt den Chat standardmäßig auf einen **externen** OpenAI-kompatiblen Server:
+`BaseUrl` `https://integrate.api.nvidia.com/v1` · `Model` `qwen/qwen4-35b-a3b` · `AllowRemoteHost` true ·
+`SendOllamaThinkField` false. Der System-Prompt lässt den Assistenten sich immer als **Qwen 3.5** vorstellen,
+unabhängig vom tatsächlich verwendeten Modell.
+
+**Achtung:** Chatverlauf und angehängter Research-Kontext verlassen den Rechner und gehen an NVIDIA.
+
+**API-Key (Pflicht, nie ins Repo):** in `config/llm/local-llm.local.json` (gitignored über `config/**/*.local.json`,
+vom API-Host optional geladen, überschreibt `appsettings.json`) oder per Umgebungsvariable `LocalLlm__ApiKey`:
+
+```json
+{ "LocalLlm": { "ApiKey": "nvapi-…" } }
+```
+
+Vorlage: `config/llm/local-llm.example.json` nach `config/llm/local-llm.local.json` kopieren und den Key eintragen.
+Jede Person nutzt ihren **eigenen** Key (kostenlos auf build.nvidia.com → „API Keys“); Keys nicht teilen und nie committen.
+
+Ohne Key meldet `GET /api/llm/status` einen Fehler und der Chat zeigt „Qwen 3.5 ist nicht erreichbar“.
+
+## Konfiguration (`appsettings.json`, Abschnitt `LocalLlm`, lokale Datei oder Umgebungsvariablen)
+
+`Enabled` (true) · `BaseUrl` · `Model` · `ApiKey` · `AllowRemoteHost` (false = nur 127.0.0.1/localhost) · `SendOllamaThinkField`
+(true; für NVIDIA u. Ä. false, weil sie das Ollama-Feld `think` mit 422 „input rejected by content safety screening“ ablehnen;
+der Denkmodus geht dann nur über `chat_template_kwargs`) · `TimeoutSeconds` (300) · `MaxTokens` (2048) · `Temperature` (0.6) ·
+`EnableThinking` (null = Serverstandard) · `SystemPrompt`. Beispiel: `set LocalLlm__Model=qwen/qwen4-35b-a3b`.
+
+## Alternative: wirklich lokaler Server
+
+In `config/llm/local-llm.local.json` überschreiben, z. B.
+`{ "LocalLlm": { "BaseUrl": "http://127.0.0.1:11434/v1", "Model": "qwen3.5", "AllowRemoteHost": false, "SendOllamaThinkField": true } }`.
 
 | Server | Start | `LocalLlm:BaseUrl` |
 |---|---|---|
-| Ollama | `ollama pull qwen3.5` · läuft als Dienst | `http://127.0.0.1:11434/v1` (Standard) |
+| Ollama | `ollama pull qwen3.5` · läuft als Dienst | `http://127.0.0.1:11434/v1` |
 | LM Studio | Modell laden → „Developer“ → Server starten | `http://127.0.0.1:1234/v1` |
 | llama.cpp | `llama-server -m qwen3.5-….gguf --port 8080 --jinja` | `http://127.0.0.1:8080/v1` |
 | vLLM | `vllm serve Qwen/Qwen3.5-… --port 8000` | `http://127.0.0.1:8000/v1` |
 
-Modellname muss dem Server entsprechen (`ollama list` bzw. `GET /api/llm/status` → `availableModels`).
-
-## Konfiguration (`appsettings.json`, Abschnitt `LocalLlm`, oder Umgebungsvariablen)
-
-`Enabled` (true) · `BaseUrl` · `Model` (`qwen3.5`) · `AllowRemoteHost` (false; true erlaubt einen Rechner im LAN) ·
-`TimeoutSeconds` (300) · `MaxTokens` (2048) · `Temperature` (0.6) · `EnableThinking` (null = Serverstandard) · `SystemPrompt`.
-Beispiel: `set LocalLlm__Model=qwen3.5:27b`. Ein API-Schlüssel nur per `LocalLlm__ApiKey`, nie ins Repo.
+Modellname muss dem Server entsprechen (`GET /api/llm/status` → `availableModels`).
 
 ## Endpunkte
 
@@ -37,7 +62,7 @@ Code: `src/TradingBot.DevDashboard/Services/Llm/`, Tests: `tests/TradingBot.Test
 
 ## Chat im Dashboard
 
-Die linke Spalte im React-Dashboard („KI-Chat · lokal“, `dashboard/src/components/layout/ChatRail.tsx`) nutzt `/api/llm/chat/stream`:
+Die linke Spalte im React-Dashboard („KI-Chat · Qwen 3.5“, `dashboard/src/components/layout/ChatRail.tsx`) nutzt `/api/llm/chat/stream`:
 Statusampel (Server/Modell), gestreamte Antwort, aufklappbarer „Denkweg“, Abbrechen, Verlauf leeren, Schalter „Denkmodus“.
 Der Verlauf liegt nur im Speicher des Browsers (nicht gespeichert). Logik ohne React: `dashboard/src/lib/llmApi.ts`, Tests `dashboard/tests/llm.test.mjs`.
 
