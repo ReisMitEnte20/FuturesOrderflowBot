@@ -1,0 +1,85 @@
+// Kommandozentrale – System Health: jede Komponente mit Zustand, Quelle, Alter und Erklärung
+// „Was funktioniert nicht / warum / was anklicken“. Eigene Prüfungen des Dashboards (Backend, Stream) sind gekennzeichnet.
+import { Link } from "react-router";
+import type { InfraItem } from "@/lib/ccApi";
+import { DataNotice, Dot, Panel, RemoteState, useNow } from "@/components/cc/ui";
+import { LayerMatrix } from "./Strategies";
+import { useMarketStream } from "@/lib/cc/marketStream";
+import { useOverview } from "@/lib/cc/store";
+import { fmtAge, isStaleAge } from "@/lib/cc/stale";
+import { fmtTime } from "@/lib/cc/format";
+import { healthTone, type Tone } from "@/lib/cc/status";
+import { API_ROOT } from "@/lib/apiBase";
+
+const HELP: Record<string, { why: string; fix: string; to?: string; toLabel?: string }> = {
+  atas: { why: "ATAS läuft nicht oder die Strategie sendet keinen Heartbeat.", fix: "ATAS starten, Chart MNQ öffnen, Strategie laden.", to: "/demo", toLabel: "ATAS Connection" },
+  bridge: { why: "Die Bridge zwischen ATAS-Strategie und Backend meldet sich nicht.", fix: "Strategie in ATAS neu laden; Backend-Log prüfen.", to: "/demo", toLabel: "ATAS Connection" },
+  recorder: { why: "Der Tick-Recorder schreibt keine neuen Ticks.", fix: "Aufzeichnung und Tagesdateien prüfen.", to: "/marktdaten", toLabel: "Tick Recorder" },
+  backend: { why: "Das .NET-Backend antwortet nicht.", fix: `Backend starten (API-Host ${API_ROOT}).` },
+  simulator: { why: "Das Konto ist nicht als Simulator bestätigt.", fix: "In ATAS das Simulator-Konto wählen – Live-Konten sind nicht zulässig.", to: "/demo", toLabel: "ATAS Connection" },
+  contract: { why: "Der aktive Kontrakt ist unbekannt (Roll?).", fix: "Kontrakt und Tagesdateien im Data Center prüfen.", to: "/datacenter", toLabel: "Data Center" },
+  session: { why: "Außerhalb der Handelszeiten werden keine Signale erwartet.", fix: "Keine Aktion nötig." },
+  disk: { why: "Wenig Speicherplatz gefährdet die Aufzeichnung.", fix: "Speicher freigeben.", to: "/datacenter", toLabel: "Data Center" },
+};
+
+interface Row { id: string; label: string; tone: Tone; value: string; detail?: string | null; source: string; age: string; help?: (typeof HELP)[string]; own?: boolean }
+
+export default function Health() {
+  const ov = useOverview();
+  const info = useMarketStream();
+  const now = useNow(1000);
+  const fetchAge = ov.okAt ? (now - ov.okAt) / 1000 : null;
+  const backendOk = fetchAge != null && fetchAge <= 6;
+  const rows: Row[] = [];
+  rows.push({ id: "own-backend", own: true, label: "Backend-Abfrage", tone: backendOk ? "ok" : "error", value: backendOk ? "antwortet" : ov.okAt ? `keine Antwort seit ${fmtAge(fetchAge)}` : "keine Antwort", detail: ov.error, source: `Dashboard → ${API_ROOT}/api/cc/overview`, age: fetchAge == null ? "–" : fmtAge(fetchAge), help: backendOk ? undefined : HELP.backend });
+  const recvAge = info.lastRecvMs ? (now - info.lastRecvMs) / 1000 : null;
+  const streamTone: Tone = info.status === "live" ? (recvAge != null && recvAge <= 3 ? "ok" : "warn") : info.status === "resyncing" ? "warn" : info.status === "idle" ? "muted" : "error";
+  rows.push({ id: "own-stream", own: true, label: "Marktdaten-Stream", tone: streamTone, value: info.status === "live" ? (recvAge == null ? (info.lastTickMs ? `verbunden · keine neuen Ticks, letzter ${fmtTime(info.lastTickMs)}` : "verbunden, noch keine Ticks") : recvAge <= 3 ? `live · ${Math.round(info.ticksPerSec)} Ticks/s` : `keine Ticks seit ${fmtAge(recvAge)}`) : info.status, detail: `${info.source ?? "–"}${info.resyncs ? ` · Neuabgleiche: ${info.resyncs} (Sequenzlücken: ${info.seqGaps})` : ""} · Kerzenabgleich: ${info.serverBars} geprüft, ${info.barMismatches} abweichend${info.error ? ` · ${info.error}` : ""}`, source: "Dashboard → /api/cc/stream (SSE)", age: recvAge == null ? "–" : fmtAge(recvAge), help: streamTone === "ok" ? undefined : { why: info.status === "live" ? "Der Stream ist verbunden, aber es kommen keine Trades (Markt geschlossen oder Datenquelle steht)." : "Der Stream ist nicht verbunden.", fix: "Backend und Recorder prüfen.", to: "/marktdaten", toLabel: "Tick Recorder" } });
+  for (const i of ov.data?.infra ?? []) rows.push(infraRow(i, !backendOk));
+
+  const bad = rows.filter((r) => r.tone === "error" || r.tone === "warn");
+  return (
+    <div className="flex flex-col gap-2 p-2 md:p-3" data-testid="cc-health">
+      <RemoteState error={ov.error} okAt={ov.okAt} errAt={ov.errAt} now={now} what="System Health" />
+      <div className={`cc-panel flex items-center gap-3 px-3 py-2.5 ${bad.length ? "border-[rgba(245,158,59,0.45)]" : "border-[rgba(38,199,154,0.35)]"}`}>
+        <Dot tone={bad.length ? (bad.some((b) => b.tone === "error") ? "error" : "warn") : "ok"} />
+        <span className="text-[13px] text-[var(--fg)]">{bad.length ? `${bad.length} Komponente(n) brauchen Aufmerksamkeit: ${bad.map((b) => b.label).join(", ")}` : "Alle gemeldeten Komponenten in Ordnung."}</span>
+      </div>
+      <Panel title="Komponenten">
+        <div className="overflow-x-auto">
+          <table className="cc-table min-w-[960px]" data-testid="health-table">
+            <thead><tr><th>Komponente</th><th>Zustand</th><th>Was funktioniert nicht / warum</th><th>Was anklicken / tun</th><th>Quelle</th><th className="num">Alter</th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id} className="cc-row align-top">
+                  <td className="whitespace-nowrap"><span className="flex items-center gap-2"><Dot tone={r.tone} />{r.label}{r.own && <span className="text-[9.5px] text-[var(--cc-muted)]">eigene Prüfung</span>}</span></td>
+                  <td className={r.tone === "error" ? "cc-down" : r.tone === "warn" ? "cc-warn" : "text-[var(--fg)]"}>{r.value}{r.detail && <div className="text-[10.5px] text-[var(--cc-muted)]">{r.detail}</div>}</td>
+                  <td className="max-w-[300px] text-[12px] text-[var(--fg-dim)]">{r.tone === "ok" || r.tone === "neutral" ? <span className="text-[var(--cc-muted)]">–</span> : r.help?.why ?? "Keine Erklärung hinterlegt."}</td>
+                  <td className="max-w-[300px] text-[12px]">{r.tone === "ok" || r.tone === "neutral" ? <span className="text-[var(--cc-muted)]">–</span> : <>{r.help?.fix ?? "–"}{r.help?.to && <> <Link to={r.help.to} className="text-[var(--cc-accent)] hover:underline">{r.help.toLabel} →</Link></>}</>}</td>
+                  <td className="max-w-[220px] text-[10.5px] text-[var(--cc-muted)]">{r.source}</td>
+                  <td className="num cc-num text-[11px] text-[var(--cc-muted)]">{r.age}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+      <div className="grid grid-cols-1 gap-2 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <Panel title="Strategien · technische Schichten">{ov.data?.strategies.length ? <LayerMatrix strategies={ov.data.strategies} /> : <DataNotice kind="empty">–</DataNotice>}</Panel>
+        <Panel title="Datenlücken (aktueller Tag)">
+          {info.gaps.length === 0 ? <DataNotice kind="info">Keine Lücken &gt; 60 s im Snapshot gemeldet.</DataNotice> : (
+            <ul className="divide-y divide-[var(--cc-line)] px-3 py-1 text-[12px]">
+              {info.gaps.slice(-30).map((g, i) => <li key={i} className="flex justify-between py-1"><span className="cc-num">{fmtTime(g.fromUtc)} – {fmtTime(g.toUtc)}</span><span className="cc-num cc-warn">{fmtAge(g.seconds)}</span></li>)}
+            </ul>
+          )}
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+function infraRow(i: InfraItem, ovStale: boolean): Row {
+  const stale = ovStale || (i.ageSeconds != null && isStaleAge(i.ageSeconds));
+  const tone: Tone = stale ? "warn" : healthTone(i.state);
+  return { id: i.id, label: i.label, tone, value: stale ? `${i.value} (veraltet)` : i.value, detail: i.detail, source: i.source, age: i.ageSeconds == null ? "unbekannt" : fmtAge(i.ageSeconds), help: HELP[i.id] ?? (stale ? { why: "Meldung veraltet – Zustand nicht gesichert.", fix: "Backend/Bridge prüfen." } : undefined) };
+}

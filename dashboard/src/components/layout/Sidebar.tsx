@@ -1,98 +1,140 @@
 import { Link, useLocation } from "react-router";
 import { cn } from "@/lib/utils";
 import { useTradingStore } from "@/stores/tradingStore";
-import { Activity, Bot, CandlestickChart, ChartColumn, Database, FlaskConical, FlaskRound, Settings, Workflow, Zap, type LucideIcon } from "lucide-react";
+import {
+  Activity, BookOpenText, Bot, CandlestickChart, ChartColumn, ChevronsLeft, ChevronsRight, Database, FlaskConical, FlaskRound,
+  Gauge, HeartPulse, History, Layers, LayoutDashboard, LineChart, Radio, Settings, ShieldAlert, Telescope, Wallet, Workflow, X, Zap,
+  type LucideIcon,
+} from "lucide-react";
 
-// Hauptweg: Marktdaten (Live | Aufzeichnung). Backtesting separat. Paper-Desk und Rithmic-Kerzen bleiben erreichbar.
-const NAV: { to: string; icon: LucideIcon; label: string }[] = [
-  { to: "/demo", icon: Bot, label: "Demo-Bot" },
-  { to: "/pulse", icon: Activity, label: "PULSE 24" },
-  { to: "/", icon: CandlestickChart, label: "Marktdaten" },
-  { to: "/backtesting", icon: FlaskConical, label: "Backtesting" },
-  { to: "/alpha", icon: FlaskRound, label: "Research Lab" },
-  { to: "/datacenter", icon: Database, label: "Data Center" },
-  { to: "/signals", icon: Zap, label: "Signals" },
-  { to: "/pipeline", icon: Workflow, label: "Pipeline" },
-];
-const MORE: { to: string; icon: LucideIcon; label: string }[] = [
-  { to: "/desk", icon: Activity, label: "Paper-Desk" },
-  { to: "/market", icon: ChartColumn, label: "Rithmic-Kerzen" },
+// Kommandozentrale: Navigation in vier Gruppen. Alle bisherigen Routen bleiben erreichbar (Gruppe „Weitere“).
+interface NavDef { to: string; icon: LucideIcon; label: string; match: (path: string, q: URLSearchParams) => boolean }
+const is = (p: string) => (path: string) => path === p;
+export const NAV_GROUPS: { title: string; items: NavDef[] }[] = [
+  {
+    title: "Command Center",
+    items: [
+      { to: "/", icon: LayoutDashboard, label: "Overview", match: is("/") },
+      { to: "/live", icon: Radio, label: "Live Trading", match: is("/live") },
+      { to: "/strategies", icon: Layers, label: "Strategies", match: (p) => p === "/strategies" || p.startsWith("/strategies/") },
+      { to: "/positions", icon: Wallet, label: "Positions", match: is("/positions") },
+    ],
+  },
+  {
+    title: "Analytics",
+    items: [
+      { to: "/journal", icon: BookOpenText, label: "Trade Journal", match: is("/journal") },
+      { to: "/performance", icon: LineChart, label: "Performance", match: is("/performance") },
+      { to: "/risk", icon: ShieldAlert, label: "Risk Management", match: is("/risk") },
+      { to: "/backtesting?view=replay", icon: History, label: "Replay", match: (p, q) => p === "/backtesting" && q.get("view") === "replay" },
+    ],
+  },
+  {
+    title: "Research",
+    items: [
+      { to: "/backtesting", icon: FlaskConical, label: "Backtesting", match: (p, q) => (p === "/backtesting" && q.get("view") !== "replay") || p === "/research" || p === "/backtest" },
+      { to: "/pulse", icon: Activity, label: "Strategy Lab", match: is("/pulse") },
+      { to: "/alpha", icon: FlaskRound, label: "Project Alpha", match: (p, q) => p === "/alpha" && q.get("view") !== "forward" },
+      { to: "/alpha?view=forward", icon: Telescope, label: "Forward Testing", match: (p, q) => p === "/alpha" && q.get("view") === "forward" },
+    ],
+  },
+  {
+    title: "Infrastructure",
+    items: [
+      { to: "/datacenter", icon: Database, label: "Data Center", match: is("/datacenter") },
+      { to: "/demo", icon: Bot, label: "ATAS Connection", match: is("/demo") },
+      { to: "/marktdaten", icon: CandlestickChart, label: "Tick Recorder", match: is("/marktdaten") },
+      { to: "/health", icon: HeartPulse, label: "System Health", match: is("/health") },
+      { to: "/settings", icon: Settings, label: "Settings", match: is("/settings") },
+    ],
+  },
+  {
+    title: "Weitere",
+    items: [
+      { to: "/signals", icon: Zap, label: "Signals", match: is("/signals") },
+      { to: "/pipeline", icon: Workflow, label: "Pipeline", match: is("/pipeline") },
+      { to: "/desk", icon: Gauge, label: "Paper-Desk", match: is("/desk") },
+      { to: "/market", icon: ChartColumn, label: "Rithmic-Kerzen", match: is("/market") },
+    ],
+  },
 ];
 
-function NavItem({ to, icon: Icon, label, active }: { to: string; icon: LucideIcon; label: string; active: boolean }) {
+/** Seitentitel aus der Navigation (für die Kopfzeile). */
+export function navLabel(path: string, q: URLSearchParams): string | null {
+  for (const g of NAV_GROUPS) for (const i of g.items) if (i.match(path, q)) return i.label;
+  return null;
+}
+
+function NavItem({ item, active, collapsed, onNavigate }: { item: NavDef; active: boolean; collapsed: boolean; onNavigate?: () => void }) {
+  const Icon = item.icon;
   return (
     <Link
-      to={to}
+      to={item.to}
+      onClick={onNavigate}
       aria-current={active ? "page" : undefined}
-      title={label}
-      aria-label={label}
+      title={item.label}
+      aria-label={item.label}
       className={cn(
-        "group relative flex items-center gap-3 pl-3 pr-2 md:pl-4 md:pr-3 py-2 rounded-lg text-[13px] transition-colors",
-        active
-          ? "text-[var(--fg)] font-medium bg-[linear-gradient(90deg,rgba(60,240,160,0.16),rgba(34,184,240,0.05)_70%,transparent)]"
-          : "text-[var(--fg-dim)] hover:text-[var(--fg)] hover:bg-[rgba(14,33,57,0.7)]"
+        "group relative flex h-[30px] items-center gap-2.5 rounded-[5px] text-[12.5px] transition-colors",
+        collapsed ? "justify-center px-0" : "px-2.5",
+        active ? "bg-[rgba(47,211,198,0.09)] font-medium text-[var(--fg)]" : "text-[var(--fg-dim)] hover:bg-[rgba(34,53,79,0.45)] hover:text-[var(--fg)]",
       )}
     >
-      {/* Aktiv-Markierung: leuchtender Balken im Marken-Verlauf. */}
-      <span
-        className={cn(
-          "absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-grad-brand-v transition-opacity",
-          active ? "opacity-100 shadow-[0_0_10px_rgba(60,240,160,0.8)]" : "opacity-0"
-        )}
-      />
-      <Icon
-        className={cn(
-          "h-4 w-4 flex-shrink-0 transition-colors",
-          active ? "text-[var(--key)]" : "text-[var(--fg-faint)] group-hover:text-[var(--cyan)]"
-        )}
-        strokeWidth={1.75}
-      />
-      {/* Unter 768 px nur Symbole (Leiste schmal), Name als Tooltip/aria-label. */}
-      <span className="hidden md:inline">{label}</span>
+      <span className={cn("absolute bottom-[6px] left-0 top-[6px] w-[2px] rounded-full bg-[var(--cc-accent)] transition-opacity", active ? "opacity-100" : "opacity-0")} />
+      <Icon className={cn("h-[15px] w-[15px] flex-shrink-0", active ? "text-[var(--cc-accent)]" : "text-[var(--cc-muted)] group-hover:text-[var(--fg-dim)]")} strokeWidth={1.75} />
+      {!collapsed && <span className="truncate">{item.label}</span>}
     </Link>
   );
 }
 
-export function Sidebar() {
+export function Sidebar({ collapsed, onToggle, mobileOpen, onClose }: { collapsed: boolean; onToggle: () => void; mobileOpen: boolean; onClose: () => void }) {
   const location = useLocation();
+  const q = new URLSearchParams(location.search);
   const connectionStatus = useTradingStore((s) => s.connectionStatus);
-  const dot =
-    connectionStatus === "connected" ? "dot-on" : connectionStatus === "connecting" ? "dot-warn animate-pulse" : "dot-off";
+  const dot = connectionStatus === "connected" ? "dot-on" : connectionStatus === "connecting" ? "dot-warn animate-pulse" : "dot-off";
+  // Auf dem Smartphone immer ausgeklappt (als Schublade), am Desktop einklappbar (Zustand gemerkt).
+  const narrow = collapsed && !mobileOpen;
 
   return (
-    <aside className="w-14 md:w-56 flex-shrink-0 border-r border-[var(--line)] bg-[rgba(4,16,34,0.82)] backdrop-blur flex flex-col">
-      <Link to="/" className="flex items-center gap-2.5 px-3 h-14 border-b border-[var(--line)]">
-        <img
-          src="/logo-icon.png"
-          alt=""
-          className="h-9 w-9 rounded-lg flex-shrink-0 ring-1 ring-[rgba(60,240,160,0.35)] shadow-[0_0_16px_-4px_rgba(60,240,160,0.7)]"
-        />
-        <span className="hidden md:inline brand-wordmark text-[13.5px] leading-none whitespace-nowrap">FutureOrderFlowBot</span>
-      </Link>
+    <>
+      {mobileOpen && <div className="fixed inset-0 z-40 bg-black/50 md:hidden" onClick={onClose} aria-hidden />}
+      <aside
+        className={cn(
+          "z-50 flex flex-shrink-0 flex-col border-r border-[var(--cc-line)] bg-[rgba(6,14,26,0.97)]",
+          "fixed inset-y-0 left-0 w-[232px] transition-transform md:static md:translate-x-0",
+          mobileOpen ? "translate-x-0" : "-translate-x-full",
+          narrow ? "md:w-[52px]" : "md:w-[212px]",
+        )}
+        aria-label="Navigation"
+        data-testid="sidebar"
+      >
+        <div className={cn("flex h-11 flex-shrink-0 items-center gap-2 border-b border-[var(--cc-line)]", narrow ? "justify-center px-0" : "px-3")}>
+          <Link to="/" className="flex min-w-0 items-center gap-2" onClick={onClose}>
+            <img src="/logo-icon.png" alt="" className="h-7 w-7 flex-shrink-0 rounded-[5px] ring-1 ring-[rgba(60,240,160,0.3)]" />
+            {!narrow && <span className="brand-wordmark truncate text-[12.5px] leading-none">FutureOrderFlowBot</span>}
+          </Link>
+          <button className="ml-auto rounded p-1 text-[var(--cc-muted)] hover:text-[var(--fg)] md:hidden" onClick={onClose} aria-label="Navigation schließen"><X className="h-4 w-4" /></button>
+        </div>
 
-      <nav className="flex-1 px-1.5 md:px-2 py-3 overflow-y-auto">
-        <p className="hidden md:block eyebrow px-4 pb-2">Workspace</p>
-        <div className="space-y-0.5">
-          {NAV.map((item) => (
-            <NavItem key={item.to} {...item} active={location.pathname === item.to || (item.to === "/" && location.pathname === "/marktdaten") || (item.to === "/backtesting" && (location.pathname === "/research" || location.pathname === "/backtest"))} />
+        <nav className="flex-1 overflow-y-auto px-1.5 py-2">
+          {NAV_GROUPS.map((g) => (
+            <div key={g.title} className="mb-2">
+              {narrow ? <div className="mx-2 my-1.5 h-px bg-[var(--cc-line)]" /> : <p className="px-2.5 pb-1 pt-1.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-[var(--cc-muted)]">{g.title}</p>}
+              <div className="space-y-[1px]">
+                {g.items.map((item) => <NavItem key={item.to} item={item} active={item.match(location.pathname, q)} collapsed={narrow} onNavigate={onClose} />)}
+              </div>
+            </div>
           ))}
-        </div>
-        <p className="hidden md:block eyebrow px-4 pb-2 pt-4">Weitere</p>
-        <div className="space-y-0.5">
-          {MORE.map((item) => <NavItem key={item.to} {...item} active={location.pathname === item.to} />)}
-        </div>
-      </nav>
+        </nav>
 
-      <nav className="px-2 pb-3">
-        <NavItem to="/settings" icon={Settings} label="Settings" active={location.pathname === "/settings"} />
-      </nav>
-
-      <div className="px-4 py-2.5 border-t border-[var(--line)] mt-auto">
-        <div className="flex items-center gap-2">
-          <span className={cn("dot", dot)} />
-          <span className="hidden md:inline eyebrow" title="Verbindungsstatus der Rithmic-Kerzenquelle (nicht ATAS)">Rithmic: {connectionStatus}</span>
+        <div className={cn("flex flex-shrink-0 items-center gap-2 border-t border-[var(--cc-line)] py-2", narrow ? "flex-col px-0" : "px-3")}>
+          <span className={cn("dot", dot)} title={`Rithmic-Kerzenquelle: ${connectionStatus} (nicht ATAS)`} />
+          {!narrow && <span className="eyebrow truncate" title="Verbindungsstatus der Rithmic-Kerzenquelle (nicht ATAS)">Rithmic: {connectionStatus}</span>}
+          <button onClick={onToggle} className={cn("hidden rounded p-1 text-[var(--cc-muted)] hover:text-[var(--fg)] md:block", !narrow && "ml-auto")} title={collapsed ? "Navigation ausklappen" : "Navigation einklappen"} aria-label={collapsed ? "Navigation ausklappen" : "Navigation einklappen"}>
+            {collapsed ? <ChevronsRight className="h-4 w-4" /> : <ChevronsLeft className="h-4 w-4" />}
+          </button>
         </div>
-      </div>
-    </aside>
+      </aside>
+    </>
   );
 }

@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
-import { ShieldCheck } from "lucide-react";
+import { Menu, ShieldCheck } from "lucide-react";
 import { useTradingStore } from "@/stores/tradingStore";
 import { RithmicLoginModal } from "@/components/trading/RithmicLoginModal";
 import { Button } from "@/components/common/Button";
+import { StatusBar } from "@/components/cc/StatusBar";
 import { RITHMIC_API } from "@/lib/apiBase";
+import { navLabel } from "./Sidebar";
 
 const API_BASE = RITHMIC_API;
 
@@ -12,22 +14,22 @@ const API_BASE = RITHMIC_API;
 // und periodisch abgefragt, damit die Anzeige den echten Backend-Zustand zeigt (z. B. nach Reload/ForcedLogout).
 const STATUS_POLL_MS = 10_000;
 
-// Titel/Untertitel je Bereich (rein beschreibend).
-const PAGES: Record<string, { title: string; subtitle: string }> = {
-  "/": { title: "Marktdaten", subtitle: "Live | Aufzeichnung · was der Bot aus ATAS sieht · nur lesend" },
-  "/marktdaten": { title: "Marktdaten", subtitle: "Live | Aufzeichnung · was der Bot aus ATAS sieht · nur lesend" },
-  "/desk": { title: "Paper-Desk", subtitle: "Positionen · Signale · Orders (Simulation)" },
-  "/signals": { title: "Signals", subtitle: "Signale der Strategien" },
-  "/backtesting": { title: "Backtesting", subtitle: "" },
-  "/research": { title: "Backtesting", subtitle: "" },
-  "/market": { title: "Rithmic-Kerzen", subtitle: "Rithmic · 1-Minuten-Kerzen · nur Marktdaten" },
-  "/pipeline": { title: "Pipeline", subtitle: "Datenfluss der Strategien" },
-  "/settings": { title: "Settings", subtitle: "Datenquelle und Verbindung" },
+// Seiten, auf denen die Rithmic-Kerzenquelle (Marktdaten-Login, keine Orders) bedient wird.
+const RITHMIC_PAGES = new Set(["/market", "/desk", "/settings"]);
+
+const TITLES: Record<string, string> = {
+  "/": "Overview",
+  "/marktdaten": "Tick Recorder",
+  "/desk": "Paper-Desk",
+  "/signals": "Signals",
+  "/research": "Backtesting",
+  "/market": "Rithmic-Kerzen",
+  "/pipeline": "Pipeline",
 };
 
-export function Topbar() {
-  const { pathname } = useLocation();
-  const page = PAGES[pathname] ?? { title: "FutureOrderFlowBot", subtitle: "Trading Dashboard" };
+export function Topbar({ onMenu }: { onMenu?: () => void }) {
+  const { pathname, search } = useLocation();
+  const title = navLabel(pathname, new URLSearchParams(search)) ?? TITLES[pathname] ?? (pathname.startsWith("/strategies/") ? "Strategie" : "FutureOrderFlowBot");
   const [loginOpen, setLoginOpen] = useState(false);
   const connectionStatus = useTradingStore((s) => s.connectionStatus);
   const userId = useTradingStore((s) => s.rithmicCredentials?.userId);
@@ -38,6 +40,7 @@ export function Topbar() {
     loadStatus();
     const timer = setInterval(loadStatus, STATUS_POLL_MS);
     return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const loadStatus = async () => {
@@ -71,76 +74,41 @@ export function Topbar() {
   };
 
   return (
-    <header className="relative z-20 h-14 flex-shrink-0 flex items-center justify-between gap-2 md:gap-4 px-3 md:px-5 bg-[rgba(4,16,34,0.78)] backdrop-blur">
-      <div className="flex items-baseline gap-3 min-w-0 overflow-hidden">
-        <h1 className="display text-[17px] leading-none text-[var(--fg)] whitespace-nowrap truncate">{page.title}</h1>
-        <span className="hidden sm:inline eyebrow truncate">{page.subtitle}</span>
-      </div>
+    <header className="relative z-20 flex h-11 flex-shrink-0 items-center gap-2 border-b border-[var(--cc-line)] bg-[rgba(6,14,26,0.94)] px-2 md:px-3" data-testid="topbar">
+      <button className="rounded p-1.5 text-[var(--fg-dim)] hover:text-[var(--fg)] md:hidden" onClick={onMenu} aria-label="Navigation öffnen"><Menu className="h-4 w-4" /></button>
+      <h1 className="display mr-1 flex-shrink-0 whitespace-nowrap text-[14px] leading-none text-[var(--fg)]">{title}</h1>
+      <span className="mx-1 hidden h-5 w-px flex-shrink-0 bg-[var(--cc-line)] sm:block" />
+      <StatusBar />
 
-      <div className="flex items-center gap-3 flex-shrink-0">
+      <div className="flex flex-shrink-0 items-center gap-2">
         <span
-          title="Research / Simulation only – keine Live-Execution, keine Order-Übermittlung"
-          className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[rgba(34,184,240,0.35)] bg-[rgba(34,184,240,0.08)] text-[var(--cyan)] font-mono text-[10px] uppercase tracking-[0.12em]"
+          title="Research / Simulation only – keine Live-Execution, keine Order-Übermittlung aus dem Dashboard"
+          className="hidden items-center gap-1.5 rounded-[4px] border border-[rgba(56,182,240,0.35)] bg-[rgba(56,182,240,0.07)] px-2 py-[3px] font-mono text-[9.5px] uppercase tracking-[0.12em] text-[var(--cc-info)] lg:inline-flex"
         >
           <ShieldCheck className="h-3 w-3" strokeWidth={2} />
-          Simulation only
+          Read-only · Sim
         </span>
-        <StatusIndicator
-          status={connectionStatus}
-          userId={userId}
-          onConnectClick={() => setLoginOpen(true)}
-          onDisconnect={handleDisconnect}
-        />
+        {RITHMIC_PAGES.has(pathname) && (
+          <StatusIndicator status={connectionStatus} userId={userId} onConnectClick={() => setLoginOpen(true)} onDisconnect={handleDisconnect} />
+        )}
       </div>
 
-      {/* Leuchtende Verlaufslinie wie die Chart-Linien im Banner. */}
-      <div className="hairline absolute inset-x-0 bottom-0" />
-
-      <RithmicLoginModal
-        open={loginOpen}
-        onClose={() => setLoginOpen(false)}
-      />
+      <RithmicLoginModal open={loginOpen} onClose={() => setLoginOpen(false)} />
     </header>
   );
 }
 
-function StatusIndicator({
-  status,
-  userId,
-  onConnectClick,
-  onDisconnect,
-}: {
-  status: string;
-  userId?: string;
-  onConnectClick: () => void;
-  onDisconnect: () => void;
-}) {
-  const dotColor =
-    status === "connected"
-      ? "dot-on"
-      : status === "connecting"
-      ? "dot-warn animate-pulse"
-      : status === "error"
-      ? "dot-off"
-      : "";
-
+function StatusIndicator({ status, userId, onConnectClick, onDisconnect }: { status: string; userId?: string; onConnectClick: () => void; onDisconnect: () => void }) {
+  const dotColor = status === "connected" ? "dot-on" : status === "connecting" ? "dot-warn animate-pulse" : status === "error" ? "dot-off" : "";
   return (
-    <div className="flex items-center gap-2 pl-3 pr-1 py-1 rounded-full bg-[rgba(14,33,57,0.8)] border border-[var(--line-2)]">
+    <div className="flex items-center gap-2 rounded-[5px] border border-[var(--line-2)] bg-[rgba(14,33,57,0.8)] py-[2px] pl-2 pr-[2px]" title="Rithmic-Kerzenquelle (Marktdaten, keine Orders)">
       <span className={`dot ${dotColor}`} />
-      <span className="text-[10px] font-mono text-[var(--fg-dim)] uppercase tracking-[0.12em]">
-        {status}
-      </span>
-      {userId && (
-        <span className="text-[10px] font-mono text-[var(--fg-dim)]">{userId}</span>
-      )}
+      <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--fg-dim)]">Rithmic {status}</span>
+      {userId && <span className="font-mono text-[10px] text-[var(--fg-dim)]">{userId}</span>}
       {status === "connected" ? (
-        <Button variant="default" size="sm" onClick={onDisconnect} className="ml-1 rounded-full px-3">
-          Disconnect
-        </Button>
+        <Button variant="default" size="sm" onClick={onDisconnect} className="ml-1 px-3">Disconnect</Button>
       ) : (
-        <Button variant="primary" size="sm" onClick={onConnectClick} className="ml-1 rounded-full px-3">
-          Connect
-        </Button>
+        <Button variant="primary" size="sm" onClick={onConnectClick} className="ml-1 px-3">Connect</Button>
       )}
     </div>
   );

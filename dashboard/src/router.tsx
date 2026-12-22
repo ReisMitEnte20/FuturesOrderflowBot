@@ -17,6 +17,16 @@ const DemoBot = lazy(() => import("@/pages/DemoBot").then((m) => ({ default: m.D
 const AlphaLab = lazy(() => import("@/pages/AlphaLab").then((m) => ({ default: m.AlphaLab })));
 const DataCenter = lazy(() => import("@/pages/DataCenter").then((m) => ({ default: m.DataCenter })));
 const Settings = lazy(() => import("@/pages/Settings").then((m) => ({ default: m.default })));
+// Kommandozentrale (nur lesend): Overview, Live, Strategien, Positionen, Journal, Performance, Risiko, System Health.
+const CcOverview = lazy(() => import("@/pages/cc/Overview"));
+const CcLive = lazy(() => import("@/pages/cc/LiveTrading"));
+const CcStrategies = lazy(() => import("@/pages/cc/Strategies"));
+const CcStrategyDetail = lazy(() => import("@/pages/cc/StrategyDetail"));
+const CcPositions = lazy(() => import("@/pages/cc/Positions"));
+const CcJournal = lazy(() => import("@/pages/cc/Journal"));
+const CcPerformance = lazy(() => import("@/pages/cc/Performance"));
+const CcRisk = lazy(() => import("@/pages/cc/Risk"));
+const CcHealth = lazy(() => import("@/pages/cc/Health"));
 
 function PageLoader() {
   return (
@@ -38,7 +48,15 @@ export const router = createBrowserRouter([
   {
     element: <Layout />,
     children: [
-      { path: "/", element: wrap(Marktdaten) },
+      { path: "/", element: wrap(CcOverview) },
+      { path: "/live", element: wrap(CcLive) },
+      { path: "/strategies", element: wrap(CcStrategies) },
+      { path: "/strategies/:id", element: wrap(CcStrategyDetail) },
+      { path: "/positions", element: wrap(CcPositions) },
+      { path: "/journal", element: wrap(CcJournal) },
+      { path: "/performance", element: wrap(CcPerformance) },
+      { path: "/risk", element: wrap(CcRisk) },
+      { path: "/health", element: wrap(CcHealth) },
       { path: "/marktdaten", element: wrap(Marktdaten) },
       // Bisherige Startseite (Positionen/Orders der Paper-Simulation) bleibt erreichbar, aber nicht mehr als Startansicht.
       { path: "/desk", element: wrap(TradingDesk) },
