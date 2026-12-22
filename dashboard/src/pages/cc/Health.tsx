@@ -128,7 +128,54 @@ function RecorderWatchdogPanel({ now }: { now: number }) {
           </ol>
         )}
         {w && <div className="text-[10.5px] text-[var(--cc-muted)]">Recorder {w.recorderVersion ?? "?"} · {w.contract ?? "?"} · Datei {w.liveFilePath ?? w.liveFile ?? "–"} · {w.rules[0]}</div>}
+        {w && <BackfillAndDays w={w} />}
       </div>
     </Panel>
+  );
+}
+
+/** Nachladen aus der ATAS-Historie + Bestand je Handelstag. Lücken werden gezeigt, nie geglättet. */
+function BackfillAndDays({ w }: { w: RecorderWatch }) {
+  const b = w.backfill;
+  const days = w.days ?? [];
+  const pct = (x?: number | null) => (x == null ? "–" : `${x.toLocaleString("de-DE", { maximumFractionDigits: 1 })} %`);
+  return (
+    <div className="mt-2 space-y-2" data-testid="recorder-days">
+      <div className="text-[11.5px] text-[var(--fg-dim)]">
+        <span className="cc-label mr-2">Nachladen</span>
+        {b == null ? (
+          <span className="text-[var(--cc-muted)]">vom Recorder nicht gemeldet</span>
+        ) : (
+          <>
+            {b.pending || b.planned ? <span className="cc-warn">läuft: {b.pending ?? 0} offen, {b.planned ?? 0} geplant</span> : <span className="cc-up">nichts offen</span>}
+            {" · "}beim Start {b.historyTradingDays != null ? `${b.historyTradingDays} Handelstage` : "Standard"}
+            {" · "}Live-Lücken {b.liveGapSeconds ? `automatisch ab ${b.liveGapSeconds} s` : b.liveGapSeconds === 0 ? "aus" : "erst ab Recorder 1.3.2"}
+            {b.liveGaps ? ` · ${b.liveGaps} nachgeladen (zuletzt ${b.lastLiveGap ?? "?"})` : ""}
+          </>
+        )}
+      </div>
+      {days.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="cc-table min-w-[640px]">
+            <thead>
+              <tr><th>Handelstag</th><th>Status</th><th className="num">Ticks</th><th className="num">Lücken</th><th className="num">London</th><th className="num">New York</th><th className="num">offene Teile</th></tr>
+            </thead>
+            <tbody>
+              {days.map((d) => (
+                <tr key={d.day}>
+                  <td className="cc-num">{d.day}</td>
+                  <td>{d.status}</td>
+                  <td className="num cc-num">{d.count.toLocaleString("de-DE")}</td>
+                  <td className={`num cc-num ${d.gaps > 0 ? "cc-warn" : "cc-up"}`}>{d.gaps > 0 ? `${d.gaps} · ${d.gapMinutes.toLocaleString("de-DE")} min` : "keine"}</td>
+                  <td className="num cc-num">{pct(d.london)}</td>
+                  <td className="num cc-num">{pct(d.newYork)}</td>
+                  <td className="num cc-num">{d.openParts}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }

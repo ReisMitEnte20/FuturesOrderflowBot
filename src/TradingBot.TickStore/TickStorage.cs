@@ -62,6 +62,25 @@ public static class TickStorage
     /// <summary>Welche Zeitbereiche der letzten Tage fehlen noch? Pro Handelstag: kein Bestand → ganzer Tag (bis jetzt);
     /// sonst die Lücken der Tagesdatei plus das Stück nach dem letzten gespeicherten Trade. Alles vor <paramref name="earliestUtc"/>
     /// (maximale Historientiefe des Datenfeeds) wird abgeschnitten. Bereiche werden in Stücke von <paramref name="chunk"/> zerlegt.</summary>
+    /// <summary>
+    /// Live-Lücke: Zwischen zwei aufeinanderfolgenden Live-Trades lag mehr als <paramref name="thresholdSeconds"/> Börsenzeit (Feed-Ausfall,
+    /// Verbindungsabbruch). Ergebnis = die Teile der Lücke, die innerhalb von Handelstagen liegen (tägliche Pause und Wochenende fallen weg),
+    /// je Teil nur, wenn er selbst länger als die Schwelle ist. Diese Bereiche lädt der Recorder sofort aus der ATAS-Historie nach.
+    /// </summary>
+    public static List<BackfillRange> LiveGap(DateTime prevUtc, DateTime tickUtc, CmeCalendar cal, double thresholdSeconds = 120)
+    {
+        var list = new List<BackfillRange>();
+        if (thresholdSeconds <= 0 || (tickUtc - prevUtc).TotalSeconds <= thresholdSeconds) return list;
+        foreach (var day in CmeCalendar.Days(cal.TradingDay(prevUtc), cal.TradingDay(tickUtc)))
+        {
+            var (start, end) = cal.Bounds(day);
+            var a = prevUtc > start ? prevUtc : start;
+            var b = tickUtc < end ? tickUtc : end;
+            if ((b - a).TotalSeconds > thresholdSeconds) list.Add(new BackfillRange(day, a, b, "Live-Lücke"));
+        }
+        return list;
+    }
+
     public static List<BackfillRange> PlanBackfill(string root, string contract, CmeCalendar cal, DateTime nowUtc, int days,
         DateTime earliestUtc, TimeSpan chunk, double toleranceSeconds = 120)
     {

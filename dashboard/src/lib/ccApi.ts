@@ -291,6 +291,30 @@ export interface RecorderWatch {
   levels: WatchLevel[];
   history: WatchSample[];
   rules: string[];
+  backfill?: RecorderBackfill | null;
+  days?: RecorderDay[] | null;
+}
+
+export interface RecorderBackfill {
+  planned?: number | null;
+  pending?: number | null;
+  histTicks?: number | null;
+  liveGaps?: number | null;
+  lastLiveGap?: string | null;
+  historyTradingDays?: number | null;
+  liveGapSeconds?: number | null;
+}
+
+export interface RecorderDay {
+  day: string;
+  status: string;
+  count: number;
+  gaps: number;
+  gapMinutes: number;
+  london?: number | null;
+  newYork?: number | null;
+  openParts: number;
+  lastUtc?: string | null;
 }
 
 async function get<T>(path: string): Promise<T> {

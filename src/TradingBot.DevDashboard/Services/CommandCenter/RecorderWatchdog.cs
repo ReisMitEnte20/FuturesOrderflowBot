@@ -27,7 +27,28 @@ public sealed class RecorderWatchdog : BackgroundService
     public sealed record Sample(string T, long? Written, long? FileBytes, string? File, string? LastTickInFile, long HubSeq);
     public sealed record Level(int N, string Id, string Label, string State, string Value, string Evidence, string Source);
     public sealed record View(string GeneratedUtc, string Overall, string Headline, string? RecorderVersion, string? Contract, string? LiveFile, string? LiveFilePath,
-        List<Level> Levels, List<Sample> History, List<string> Rules);
+        List<Level> Levels, List<Sample> History, List<string> Rules, BackfillInfo? Backfill = null, List<DayRow>? Days = null);
+    /// <summary>Nachladen aus der ATAS-Historie laut recorder-status.json (Start-Nachladen + ab 1.3.2 automatische Live-Lücken).</summary>
+    public sealed record BackfillInfo(int? Planned, int? Pending, long? HistTicks, long? LiveGaps, string? LastLiveGap, int? HistoryTradingDays, int? LiveGapSeconds);
+    /// <summary>Bestand je Handelstag (Tagesdatei-Meta + offene Teile) – Lücken sind sichtbar, nicht versteckt.</summary>
+    public sealed record DayRow(string Day, string Status, long Count, int Gaps, double GapMinutes, double? London, double? NewYork, int OpenParts, string? LastUtc);
+
+    (DateTimeOffset At, string? Contract, List<DayRow> Rows) _days;
+    List<DayRow> Days(string root, string? contract, DateTimeOffset now)
+    {
+        if (contract is null) return new();
+        lock (_g) if (_days.Contract == contract && (now - _days.At).TotalSeconds < 60) return _days.Rows;
+        List<DayRow> rows;
+        try
+        {
+            rows = TickStorage.Overview(root).Rows.Where(r => r.Contract == contract).OrderByDescending(r => r.Day, StringComparer.Ordinal).Take(7)
+                .Select(r => new DayRow(r.Day, r.Status, r.Count, r.Gaps, Math.Round(r.GapMinutes, 1), r.CoveragePct.TryGetValue("London", out var l) ? l : null,
+                    r.CoveragePct.TryGetValue("New York", out var n) ? n : null, r.OpenParts, r.LastUtc?.ToString("O", Inv))).ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { rows = new(); }
+        lock (_g) _days = (now, contract, rows);
+        return rows;
+    }
 
     public RecorderWatchdog(Func<string> tickRoot, MarketHub hub, Func<DateTimeOffset, (DateTimeOffset? LastTradeWall, bool Connected)?> adapterFeed)
     { _root = tickRoot; _hub = hub; _adapterFeed = adapterFeed; }
@@ -154,12 +175,20 @@ public sealed class RecorderWatchdog : BackgroundService
         else if (recordingOk && levels[5].State == "ok") { overall = "ok"; head = "Aufnahme nachweislich ok: Datei sichtbar, lesbar, wächst; Dashboard aktuell"; }
         else { overall = "warn"; head = "Nicht alle Stufen belegt: " + string.Join(", ", levels.Where(l => l.State is not ("ok" or "idle")).Select(l => l.Label)); }
 
+        JsonElement hj = hasRec && rec.TryGetProperty("hist", out var hx) && hx.ValueKind == JsonValueKind.Object ? hx : default;
+        static long? L(JsonElement e, string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var x) && x.TryGetInt64(out var n) ? n : null;
+        string? lastGap = hj.ValueKind == JsonValueKind.Object && hj.TryGetProperty("lastLiveGap", out var lg) && lg.ValueKind == JsonValueKind.Object
+            ? $"{Str(lg, "fromUtc")} → {Str(lg, "toUtc")}" : null;
+        var backfill = hj.ValueKind == JsonValueKind.Object
+            ? new BackfillInfo((int?)L(hj, "planned"), (int?)L(hj, "pending"), L(hj, "ticks"), L(hj, "liveGaps"), lastGap, (int?)L(hj, "historyTradingDays"), (int?)L(hj, "liveGapSeconds"))
+            : null;
         var v = new View(now.ToString("O", Inv), overall, head, version, contract, liveFile, path, levels, hist.TakeLast(60).ToList(), new()
         {
             "Ein steigender Zähler allein gilt nie als funktionierende Aufnahme.",
             "„ok“ erst, wenn die Live-Datei sichtbar ist, ihre letzte Zeile lesbar ist und sie wächst.",
             "Bei ruhigem Markt (keine Trades) gelten die Stufen 2, 5 und 6 als „ruhig“, nicht als Fehler.",
-        });
+            "Lücken werden beim Start (bis zur Feed-Tiefe) und ab Recorder 1.3.2 auch im laufenden Betrieb aus der ATAS-Historie nachgeladen.",
+        }, backfill, Days(root, contract, now));
         lock (_g) _last = v;
         return v;
     }

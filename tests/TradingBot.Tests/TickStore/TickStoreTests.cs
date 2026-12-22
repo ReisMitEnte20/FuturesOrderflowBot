@@ -190,6 +190,35 @@ public sealed class TickStoreTests : IDisposable
     }
 
     [Fact]
+    public void Live_gap_inside_the_session_is_planned_for_backfill()
+    {
+        var g = TickStorage.LiveGap(U(15, 14, 30), U(15, 14, 45), _cal, 120);  // Di 09:30–09:45 ET: 15 min kein Trade
+        var r = Assert.Single(g);
+        Assert.Equal(new DateOnly(2026, 12, 15), r.Day);
+        Assert.Equal(U(15, 14, 30), r.FromUtc);
+        Assert.Equal(U(15, 14, 45), r.ToUtc);
+        Assert.Equal("Live-Lücke", r.Reason);
+    }
+
+    [Fact]
+    public void Short_pauses_daily_maintenance_break_and_weekend_are_not_live_gaps()
+    {
+        Assert.Empty(TickStorage.LiveGap(U(15, 14, 30), U(15, 14, 31), _cal, 120));            // 60 s – normal
+        Assert.Empty(TickStorage.LiveGap(U(15, 21, 59, 30), U(15, 23, 0, 30), _cal, 120));    // tägliche Pause 17–18 ET (je Seite nur 30 s)
+        Assert.Empty(TickStorage.LiveGap(U(11, 21, 59, 30), U(13, 23, 0, 30), _cal, 120));    // Fr 17:00 ET – So 18:00 ET
+        Assert.Empty(TickStorage.LiveGap(U(15, 14, 30), U(15, 15, 0), _cal, 0));               // 0 = aus
+    }
+
+    [Fact]
+    public void Live_gap_across_the_daily_break_is_split_per_trading_day()
+    {
+        var g = TickStorage.LiveGap(U(15, 21, 0), U(15, 23, 30), _cal, 120);   // Di 16:00 ET – Di 18:30 ET
+        Assert.Equal(2, g.Count);
+        Assert.Equal((new DateOnly(2026, 12, 15), U(15, 21, 0), U(15, 22, 0)), (g[0].Day, g[0].FromUtc, g[0].ToUtc));
+        Assert.Equal((new DateOnly(2026, 12, 16), U(15, 23, 0), U(15, 23, 30)), (g[1].Day, g[1].FromUtc, g[1].ToUtc));
+    }
+
+    [Fact]
     public void Overview_lists_days_bytes_open_parts_and_status()
     {
         var (start, end) = _cal.Bounds(Day);
