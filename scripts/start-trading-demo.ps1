@@ -156,6 +156,17 @@ if (Test-Path $recDll) {
     $rv = (Get-Item $recDll).VersionInfo.ProductVersion
     if ($rv -like "$recWant*") { Ok "Tick-Recorder installiert: $rv" } else { Warn "Tick-Recorder installiert: $rv, Repo hat $recWant. Bei geschlossenem ATAS neu bauen (research\atas-tick-recorder\build.ps1) und kopieren." }
 } else { Warn 'Tick-Recorder ist nicht installiert (research\atas-tick-recorder\build.ps1, dann DLL nach %APPDATA%\ATAS\Indicators kopieren).' }
+if ((Test-Path $recDll) -and ((Get-Item $recDll).VersionInfo.ProductVersion -like '1.3.0*')) {
+    Warn 'Tick-Recorder 1.3.0 hat einen bekannten Fehler: Nach dem Nachladen beim ATAS-Start löscht das Zusammenführen die offene Live-Datei – danach gehen Live-Ticks verloren. 1.3.1 behebt das (Installation nur bei geschlossenem ATAS).'
+}
+# PULSE R5 Guard 125 (getrennt von B/R0; teilt sich die Order-Sperre je Sim-Konto mit B/R0 – nur eine von beiden kann Orders senden)
+$pulseDll = Join-Path $strat 'FobPulseGuard.dll'
+$pulseBuild = Join-Path $repo 'research\atas-pulse-guard\out\FobPulseGuard.dll'
+if (Test-Path $pulseDll) {
+    $ph = (Get-FileHash $pulseDll -Algorithm SHA256).Hash
+    if ((Test-Path $pulseBuild) -and ((Get-FileHash $pulseBuild -Algorithm SHA256).Hash -eq $ph)) { Ok "PULSE R5 Guard 125 installiert (entspricht dem Repo-Build, $($ph.Substring(0,12))…)" }
+    else { Info "PULSE R5 Guard 125 installiert ($($ph.Substring(0,12))…, Stand $((Get-Item $pulseDll).LastWriteTime.ToString('dd.MM. HH:mm'))) – nicht der aktuelle Repo-Build. Aktualisieren nur flach/nicht scharf: research\atas-pulse-guard\Install.ps1" }
+} else { Info 'PULSE R5 Guard 125 ist nicht installiert (optional; docs\PULSE_INSTALLATION.md).' }
 
 # ---------------------------------------------------------------- 4. Backend
 if (Test-Port 5034) {
@@ -209,6 +220,17 @@ if ($c) {
     Write-Host "  Kontrollzentrale: $($c.headline)" -ForegroundColor $color
     foreach ($x in ($c.checks | Where-Object { $_.state -eq 'bad' } | Select-Object -First 4)) { Write-Host "   ✕ $($x.label): $($x.hint)" -ForegroundColor Red }
 } else { Write-Host '  Kontrollzentrale noch nicht erreichbar.' -ForegroundColor Yellow }
+$o = Get-Json "$api/api/cc/overview"
+if ($o) {
+    Write-Host ''
+    Write-Host '  Kommandozentrale (read-only):' -ForegroundColor White
+    foreach ($i in ($o.infra | Where-Object { $_.state -in 'error', 'warn' })) { Write-Host "   ! $($i.label): $($i.value)$(if ($i.detail) { ' – ' + $i.detail })" -ForegroundColor Yellow }
+    foreach ($st in $o.strategies) {
+        $sc = if ($st.orderCapable) { 'Green' } elseif ($st.stale -or $st.status -eq 'ERROR') { 'Yellow' } else { 'Gray' }
+        Write-Host ("   {0,-22} {1,-18} {2}" -f $st.id, $st.status, $st.statusText) -ForegroundColor $sc
+    }
+    Write-Host "   Orderfähig: $($o.bots.orderCapable) · scharf: $($o.bots.armed) (scharf schalten nur bewusst in ATAS)" -ForegroundColor White
+}
 Write-Host ''
 $fc = if ($front) { $front } else { 'MNQ-Monatskontrakt' }
 Write-Host ('  In ATAS: ' + $fc + '-Chart 1 Minute, Scale 1 · Strategie „FOB · NY-POC + Eröffnungs-Pullback · DEMO“ (Simulator-Portfolio, Kennung eintragen)') -ForegroundColor White
