@@ -88,6 +88,7 @@ export function armedDisplay(s: Pick<StrategySummary, "mode" | "stale" | "orderC
 
 /** Status, wie er angezeigt wird: bei veralteter Telemetrie immer DATA_STALE-Darstellung statt eines aktiven Zustands. */
 export function displayStatus(s: Pick<StrategySummary, "status" | "stale">): { label: string; tone: Tone; stale: boolean } {
+  if (s.stale && s.status === "DATA_STALE") return { label: "Daten veraltet", tone: "warn", stale: true };
   if (s.stale && s.status !== "RESEARCH_ONLY" && s.status !== "OFFLINE") {
     return { label: `${statusMeta(s.status).label} (veraltet)`, tone: "warn", stale: true };
   }
@@ -107,4 +108,21 @@ export function protectiveMeta(state: PositionView["stopOrder"]): { label: strin
     case "abgelehnt": return { label: "abgelehnt", tone: "error", confirmed: false };
     default: return { label: "keine", tone: "muted", confirmed: false };
   }
+}
+
+/** Shadow-Bedingungen rechnet das Backend selbst aus Recorder-Ticks – unabhängig von der ATAS-Telemetrie. */
+export const INDEPENDENT_FRESH_SECONDS = 15;
+export function isIndependentFresh(c: Pick<Condition, "source" | "timeUtc">, nowMs: number): boolean {
+  if (!/^Shadow\b/.test(c.source ?? "") || !c.timeUtc) return false;
+  const age = (nowMs - Date.parse(c.timeUtc)) / 1000;
+  return Number.isFinite(age) && age <= INDEPENDENT_FRESH_SECONDS;
+}
+
+/**
+ * Angezeigter Zustand einer Bedingung. Bei veralteter Strategie-Telemetrie wird nur noch angezeigt, was eine
+ * unabhängige, frische Quelle (Shadow-Auswertung im Backend, Zeitstempel ≤ 15 s) belegt; alles andere ist „unbekannt“.
+ */
+export function effectiveCondition<C extends Condition>(c: C, strategyStale: boolean, nowMs: number): C & { shownState: Condition["state"]; viaShadow: boolean } {
+  const indep = isIndependentFresh(c, nowMs);
+  return { ...c, shownState: strategyStale && !indep ? "UNKNOWN" : c.state, viaShadow: strategyStale && indep };
 }

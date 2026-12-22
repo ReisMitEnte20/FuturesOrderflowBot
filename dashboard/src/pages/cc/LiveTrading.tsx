@@ -21,10 +21,10 @@ export default function LiveTrading() {
   const position = detail.data?.position ?? summary?.position ?? null;
 
   return (
-    <div className="flex h-full min-h-[640px] flex-col gap-2 p-2 md:p-3" data-testid="cc-live">
+    <div className="flex min-h-[640px] flex-col gap-2 p-2 md:p-3 lg:h-full" data-testid="cc-live">
       <RemoteState error={ov.error} okAt={ov.okAt} errAt={ov.errAt} now={now} what="Übersicht" />
       <StrategySwitcher strategies={strategies} selected={selected} onSelect={select} />
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-2 lg:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_380px_340px]">
+      <div className="grid grid-cols-1 gap-2 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_380px_340px]">
         <div className="flex min-h-[420px] min-w-0 flex-col gap-2">
           <LiveChart strategyId={selected} levels={detail.data?.levels ?? []} decisions={detail.data?.decisions} className="min-h-[420px] flex-1" />
         </div>

@@ -76,8 +76,20 @@ async function loadOverview() {
     const data = await ccApi.overview();
     useCc.setState((s) => ({ overview: { ...s.overview, data, error: null, okAt: Date.now() } }));
   } catch (e) {
-    useCc.setState((s) => ({ overview: { ...s.overview, error: errText(e), errAt: Date.now() } }));
+    useCc.setState((s) => ({ overview: { ...s.overview, data: ageOverview(s.overview.data, s.overview.okAt), error: errText(e), errAt: Date.now() } }));
   }
+}
+
+/** Ohne frische Antwort darf nichts als aktiv/scharf erscheinen: ab 10 s ohne Antwort gelten alle Strategien als veraltet. */
+export function markStale<T extends { stale: boolean; telemetryAgeSeconds: number | null; orderCapable: boolean; status: string }>(s: T, okAt: number | null, now = Date.now()): T {
+  if (okAt == null || now - okAt <= STALE_MS || s.status === "RESEARCH_ONLY") return s;
+  const extra = (now - okAt) / 1000;
+  return { ...s, stale: true, orderCapable: false, telemetryAgeSeconds: (s.telemetryAgeSeconds ?? 0) + extra };
+}
+const STALE_MS = 10_000;
+function ageOverview(d: CcOverview | null, okAt: number | null): CcOverview | null {
+  if (!d || okAt == null || Date.now() - okAt <= STALE_MS) return d;
+  return { ...d, strategies: d.strategies.map((x) => markStale(x, okAt)) };
 }
 
 async function loadDetail(id: string) {
@@ -85,7 +97,10 @@ async function loadDetail(id: string) {
     const data = await ccApi.strategy(id);
     useCc.setState((s) => ({ details: { ...s.details, [id]: { ...(s.details[id] ?? empty()), data, error: null, okAt: Date.now() } } }));
   } catch (e) {
-    useCc.setState((s) => ({ details: { ...s.details, [id]: { ...(s.details[id] ?? empty()), error: errText(e), errAt: Date.now() } } }));
+    useCc.setState((s) => {
+      const cur = s.details[id] ?? empty<StrategyDetail>();
+      return { details: { ...s.details, [id]: { ...cur, data: cur.data ? markStale(cur.data, cur.okAt) : null, error: errText(e), errAt: Date.now() } } };
+    });
   }
 }
 

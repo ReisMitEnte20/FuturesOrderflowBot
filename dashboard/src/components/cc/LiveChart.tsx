@@ -322,7 +322,7 @@ export function LiveChart({ strategyId, levels, decisions, className, compact, p
       <div className="relative min-h-0 flex-1">
         <div ref={hostRef} className="absolute inset-0" />
         {/* OHLC-Legende der Kerze unter dem Fadenkreuz (sonst laufende Kerze) */}
-        <div className="pointer-events-none absolute left-2 top-1.5 z-10 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10.5px] cc-num text-[var(--fg-dim)]">
+        <div className="pointer-events-none absolute left-2 right-[84px] top-1.5 z-10 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10.5px] cc-num text-[var(--fg-dim)]">
           {show ? (
             <>
               <span className="text-[var(--cc-muted)]">{hover ? fmtTime(show.t * 1000) : tickOnly ? "laufend" : "laufende Kerze"}</span>
@@ -358,7 +358,7 @@ function StreamBadge({ info }: { info: StreamInfo }) {
   const age = info.lastRecvMs ? (now - info.lastRecvMs) / 1000 : null;
   let tone: "ok" | "warn" | "error" | "muted" = "muted", text = "verbinde…";
   if (info.status === "live") {
-    if (age == null) { tone = "warn"; text = "keine Ticks"; }
+    if (age == null) { tone = "warn"; text = info.lastTickMs ? `keine neuen Ticks · letzter ${fmtTime(info.lastTickMs)}` : "keine Ticks"; }
     else if (age <= 3) { tone = "ok"; text = "LIVE"; }
     else { tone = "warn"; text = `keine Ticks seit ${fmtAge(age)}`; }
   } else if (info.status === "resyncing") { tone = "warn"; text = "Neuabgleich…"; }

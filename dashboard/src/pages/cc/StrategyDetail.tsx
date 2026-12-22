@@ -15,7 +15,7 @@ import { computeMetrics } from "@/lib/cc/metrics";
 import { displayStatus, layerState, MODE_META } from "@/lib/cc/status";
 import { useCompare, useOverview, useStrategyDetail } from "@/lib/cc/store";
 import { fmtAge } from "@/lib/cc/stale";
-import { fmtDay, fmtInt, fmtTime } from "@/lib/cc/format";
+import { fmtDay, fmtInt, fmtTime, fmtVersion } from "@/lib/cc/format";
 import { cn } from "@/lib/utils";
 
 const TABS = [
@@ -51,7 +51,12 @@ export default function StrategyDetailPage() {
     );
   }
   const st = displayStatus(s);
-  const conn = layerState(s.layers, "loaded") === "yes" && layerState(s.layers, "atas.process") === "yes" ? "in ATAS geladen" : s.mode === "research" ? "nicht in ATAS" : "nicht geladen / unbekannt";
+  const loaded = layerState(s.layers, "loaded"), proc = layerState(s.layers, "atas.process");
+  const conn = s.mode === "research" ? "nicht in ATAS (Research)"
+    : s.mode === "shadow" ? "kein ATAS (Shadow-Auswertung)"
+    : loaded === "yes" && proc === "yes" ? "in ATAS geladen"
+    : loaded === "no" ? "nicht geladen"
+    : s.stale ? "unbekannt (Telemetrie veraltet)" : "unbekannt";
 
   return (
     <div className="flex flex-col gap-2 p-2 md:p-3" data-testid="cc-strategy-detail">
@@ -61,7 +66,7 @@ export default function StrategyDetailPage() {
           <Link to="/strategies" className="rounded p-1 text-[var(--cc-muted)] hover:text-[var(--fg)]" aria-label="zurück"><ArrowLeft className="h-4 w-4" /></Link>
           <StrategySwatch id={s.id} />
           <h2 className="display text-[17px] text-[var(--fg)]">{s.name}</h2>
-          <span className="cc-num text-[11px] text-[var(--cc-muted)]">v{s.version} · {s.instrument} · {s.origin}</span>
+          <span className="cc-num text-[11px] text-[var(--cc-muted)]">{fmtVersion(s.version)} · {s.instrument} · {s.origin}</span>
           <Pill tone={s.mode === "shadow" ? "info" : s.mode === "research" ? "muted" : "neutral"} title={MODE_META[s.mode].title}>{MODE_META[s.mode].label}</Pill>
           <Pill tone={st.tone}>{st.label}</Pill>
           <ArmedBadge s={s} />
@@ -190,7 +195,7 @@ function usePerfGroup(id: string): { group: PerfGroup | null; error: string | nu
 
 function PerfTab({ id }: { id: string }) {
   const { group, error, loaded } = usePerfGroup(id);
-  if (!group) return <div className="cc-panel">{error ? <DataNotice kind="error">{error}</DataNotice> : <DataNotice kind="empty">{loaded ? "Für diese Strategie liefert /api/cc/compare keine Trades." : "Lade…"}</DataNotice>}</div>;
+  if (!group) return <div className="cc-panel">{error ? <DataNotice kind={/^404\b/.test(error) ? "empty" : "error"}>{/^404\b/.test(error) ? "Performance-Historie: /api/cc/compare wird vom Backend nicht angeboten (HTTP 404). Keine Ersatzwerte." : `Performance-Historie nicht abrufbar: ${error}`}</DataNotice> : <DataNotice kind="empty">{loaded ? "Für diese Strategie liefert /api/cc/compare keine Trades." : "Lade…"}</DataNotice>}</div>;
   return (
     <div className="flex flex-col gap-2">
       <Panel title="Kennzahlen" actions={<Link to="/performance" className="text-[11.5px] text-[var(--cc-accent)] hover:underline">Vergleich aller Strategien →</Link>}><MetricsCompare groups={[group]} /></Panel>

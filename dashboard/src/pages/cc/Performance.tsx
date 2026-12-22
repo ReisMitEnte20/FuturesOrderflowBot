@@ -62,7 +62,7 @@ export default function Performance() {
         <span className="ml-auto text-[10.5px] text-[var(--cc-muted)]">Handelstag heute: {today}</span>
       </div>
 
-      <RemoteState error={cmp.error} okAt={cmp.okAt} errAt={cmp.errAt} now={now} what="Vergleichsdaten (/api/cc/compare)" />
+      <RemoteState error={cmp.error} okAt={cmp.okAt} errAt={cmp.errAt} now={now} what="Vergleichsdaten (/api/cc/compare)" missingHint="Ohne diesen Endpunkt gibt es keinen Strategievergleich – es werden keine Ersatzwerte berechnet." />
       {!cmp.data && !cmp.error && <DataNotice kind="empty">Lade Vergleichsdaten…</DataNotice>}
 
       {(sources.size > 1 || kinds.size > 1) && groups.length > 1 && (

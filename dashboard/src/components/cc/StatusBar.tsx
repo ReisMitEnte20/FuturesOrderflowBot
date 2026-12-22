@@ -58,7 +58,7 @@ export function buildStatusItems(ov: CcOverview | null, okAt: number | null, err
     value: ovStale ? `${b.started}/${b.total} · Zustand unbekannt` : `${b.started}/${b.total} gestartet · ${b.orderCapable > 0 ? `${b.orderCapable} SCHARF` : "keiner scharf"}`,
     tip: `Gestartet: ${b.started} von ${b.total}\nScharf (Schicht armed): ${b.armed}\nDarf jetzt Orders senden: ${b.orderCapable}\nQuelle: /api/cc/overview`,
   });
-  items.push({ key: "rate", label: "Tickrate", cls: "hidden lg:flex", tone: "neutral", value: m.ticksPerSecond == null || ovStale ? "–" : `${Math.round(m.ticksPerSecond)}/s`, tip: `Ticks pro Sekunde (Backend-Zählung)\nQuelle: ${m.source}` });
+  items.push({ key: "rate", label: "Tickrate", cls: "hidden lg:flex", tone: "neutral", value: m.ticksPerSecond == null || ovStale || tickAge == null || tickAge > 10 ? "–" : `${Math.round(m.ticksPerSecond)}/s`, tip: `Ticks pro Sekunde (Backend-Zählung); ohne frische Ticks nicht angezeigt\nQuelle: ${m.source}` });
   items.push({ key: "lasttick", label: "Letzter Tick", cls: "hidden lg:flex", tone: tickAge == null ? "muted" : tickAge <= 3 ? "neutral" : "warn", value: tickAge == null || ovStale ? "–" : `vor ${fmtAge(tickAge)}`, tip: `Alter des letzten Ticks laut Backend\nQuelle: ${m.source}` });
   items.push(fromInfra(infra("bridge"), "Bridge", "hidden xl:flex"));
   items.push(fromInfra(infra("recorder"), "Recorder", "hidden 2xl:flex"));
@@ -70,7 +70,7 @@ export function StatusBar() {
   const now = useNow(1000);
   const items = buildStatusItems(ov.data, ov.okAt, ov.error, now);
   return (
-    <Link to="/health" className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden" title="System Health öffnen" data-testid="status-bar">
+    <Link to="/health" className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden [mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]" title="System Health öffnen – alle Systemzustände" data-testid="status-bar">
       {items.map((i) => (
         <span key={i.key} className={cn("flex h-[26px] flex-shrink-0 items-center gap-1.5 rounded-[4px] px-2 text-[11px] hover:bg-[rgba(34,53,79,0.4)]", i.strong && "bg-[var(--cc-armed)] text-[#1a0b05] hover:bg-[var(--cc-armed)]", i.cls)} title={i.tip}>
           {!i.strong && <Dot tone={i.tone} pulse={i.pulse} />}

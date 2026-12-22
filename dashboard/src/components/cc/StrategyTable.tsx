@@ -4,18 +4,18 @@ import { ChevronRight } from "lucide-react";
 import type { StrategySummary } from "@/lib/ccApi";
 import { displayStatus, MODE_META } from "@/lib/cc/status";
 import { fmtAge } from "@/lib/cc/stale";
-import { fmtInt, fmtPrice } from "@/lib/cc/format";
+import { fmtInt, fmtPrice, fmtVersion } from "@/lib/cc/format";
 import { cn } from "@/lib/utils";
 import { ArmedBadge } from "./AlgorithmInspector";
 import { Pill, PnlText, SourceTag, StrategySwatch } from "./ui";
 
-export function ConditionMini({ s }: { s: StrategySummary["conditionsSummary"] }) {
+export function ConditionMini({ s, stale }: { s: StrategySummary["conditionsSummary"]; stale?: boolean }) {
   if (!s) return <span className="text-[11px] text-[var(--cc-muted)]">–</span>;
   return (
-    <span className="flex items-center gap-2" title={`${s.passed} von ${s.total} Pflichtbedingungen erfüllt (Zählung, keine Wahrscheinlichkeit)`}>
+    <span className={cn("flex items-center gap-2", stale && "opacity-50")} title={`${s.passed} von ${s.total} Pflichtbedingungen erfüllt (Zählung, keine Wahrscheinlichkeit)${stale ? " – Stand veraltet" : ""}`}>
       <span className="flex gap-[2px]">
         {Array.from({ length: s.total }, (_, i) => (
-          <span key={i} className="h-[9px] w-[5px] rounded-[1px]" style={{ background: i < s.passed ? "var(--cc-up)" : "var(--cc-line-2)" }} />
+          <span key={i} className="h-[9px] w-[5px] rounded-[1px]" style={{ background: i < s.passed && !stale ? "var(--cc-up)" : "var(--cc-line-2)" }} />
         ))}
       </span>
       <span className="cc-num whitespace-nowrap text-[11.5px] text-[var(--fg-dim)]">{s.passed} von {s.total}</span>
@@ -64,7 +64,7 @@ export function StrategyTable({ strategies, selected, className }: { strategies:
                     <StrategySwatch id={s.id} />
                     <div className="min-w-0">
                       <div className="truncate font-medium text-[var(--fg)]">{s.name}</div>
-                      <div className="cc-num text-[10px] text-[var(--cc-muted)]">v{s.version} · {s.instrument} · {s.origin}</div>
+                      <div className="max-w-[340px] truncate cc-num text-[10px] text-[var(--cc-muted)]" title={`${fmtVersion(s.version)} · ${s.instrument} · ${s.origin}`}>{fmtVersion(s.version)} · {s.instrument}</div>
                     </div>
                   </div>
                 </td>
@@ -80,8 +80,8 @@ export function StrategyTable({ strategies, selected, className }: { strategies:
                   </div>
                 </td>
                 <td className="num cc-num">{fmtInt(s.tradesToday)}</td>
-                <td><ConditionMini s={s.conditionsSummary} /></td>
-                <td className={cn("num cc-num text-[11px]", s.stale ? "text-[var(--cc-warn)]" : "text-[var(--cc-muted)]")}>{s.telemetryAgeSeconds == null ? "–" : s.stale ? `veraltet ${fmtAge(s.telemetryAgeSeconds)}` : fmtAge(s.telemetryAgeSeconds)}</td>
+                <td><ConditionMini s={s.conditionsSummary} stale={s.stale} /></td>
+                <td className={cn("num cc-num text-[11px]", s.stale ? "text-[var(--cc-warn)]" : "text-[var(--cc-muted)]")}>{s.telemetryAgeSeconds == null ? "–" : s.stale ? <span title={`Telemetrie veraltet seit ${fmtAge(s.telemetryAgeSeconds)}`}>⚠ {fmtAge(s.telemetryAgeSeconds)}</span> : fmtAge(s.telemetryAgeSeconds)}</td>
                 <td><ChevronRight className="h-4 w-4 text-[var(--cc-muted)]" /></td>
               </tr>
             );

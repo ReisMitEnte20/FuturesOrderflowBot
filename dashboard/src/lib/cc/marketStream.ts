@@ -28,6 +28,9 @@ export interface StreamInfo {
   resyncs: number;
   seqGaps: number;
   connectedAt: number | null;
+  /** Abgleich: vom Server geschlossene Kerzen / davon abweichend zur eigenen Tick-Berechnung */
+  serverBars: number;
+  barMismatches: number;
 }
 
 type Listener = () => void;
@@ -44,7 +47,7 @@ class MarketStream {
   epoch = 0;
   info: StreamInfo = {
     status: "idle", error: null, source: null, contract: null, day: null, last: null, lastTickMs: null, lastRecvMs: null,
-    ticksPerSec: 0, ticksTotal: 0, tickHistoryFromMs: null, gaps: [], resyncs: 0, seqGaps: 0, connectedAt: null,
+    ticksPerSec: 0, ticksTotal: 0, tickHistoryFromMs: null, gaps: [], resyncs: 0, seqGaps: 0, connectedAt: null, serverBars: 0, barMismatches: 0,
   };
   private es: EventSource | null = null;
   private refs = 0;
@@ -54,6 +57,7 @@ class MarketStream {
   private rate = new RateWindow(5000);
   private listeners = new Set<Listener>();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastMismatch = 0;
 
   subscribe(fn: Listener): () => void {
     this.listeners.add(fn);
@@ -122,6 +126,7 @@ class MarketStream {
     this.rxv.ingest(ticks);
     this.tape = ticks.slice(-300);
     this.lastSeq = s.seq;
+    this.lastMismatch = 0;
     this.epoch++;
     const last = ticks.length ? ticks[ticks.length - 1] : null;
     const lastBar = s.forming ?? (s.bars?.length ? s.bars[s.bars.length - 1] : null);
@@ -188,6 +193,8 @@ class MarketStream {
   private onBar(b: Bar) {
     if (this.resyncing) return; // Snapshot bringt die Kerze ohnehin mit
     this.minute.applyServerBar(b);
+    this.info = { ...this.info, serverBars: this.info.serverBars + 1, barMismatches: this.info.barMismatches + (this.minute.mismatches - this.lastMismatch) };
+    this.lastMismatch = this.minute.mismatches;
     this.emit();
   }
 
@@ -239,3 +246,6 @@ export function useMarketStream(): StreamInfo {
   }, []);
   return info;
 }
+
+// Nur Entwicklung: Zugriff für Browser-Prüfungen (Vergleich Client-Kerzen ↔ Server-Kerzen).
+if (import.meta.env?.DEV && typeof window !== "undefined") (window as unknown as { __ccStream: MarketStream }).__ccStream = marketStream;

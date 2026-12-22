@@ -4,10 +4,10 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { ArrowRight, CircleHelp, ExternalLink } from "lucide-react";
 import type { Condition, StrategyDetail, StrategySummary } from "@/lib/ccApi";
-import { armedDisplay, conditionMeta, displayStatus, layerState, MODE_META, requiredSummary, summaryText } from "@/lib/cc/status";
+import { armedDisplay, conditionMeta, displayStatus, effectiveCondition, layerState, MODE_META, requiredSummary, summaryText } from "@/lib/cc/status";
 import { distanceTicks, isNear } from "@/lib/cc/levels";
 import { fmtAge, isStaleAge } from "@/lib/cc/stale";
-import { fmtPrice, fmtTicks, fmtTime } from "@/lib/cc/format";
+import { fmtPrice, fmtTicks, fmtTime, fmtVersion } from "@/lib/cc/format";
 import type { Remote } from "@/lib/cc/store";
 import { LEVEL_COLORS } from "./levelsPrimitive";
 import { DataNotice, FlashOnChange, Pill, StrategySwatch, useNow } from "./ui";
@@ -40,8 +40,10 @@ export function AlgorithmInspector({ summary, detail, price, sessionText, classN
     );
   }
   const st = displayStatus(s);
-  const conds = d?.conditions ?? [];
-  const req = d ? requiredSummary(conds) : null;
+  const conds = (d?.conditions ?? []).map((c) => effectiveCondition(c, s.stale, now));
+  const shownConds = conds.map((c) => ({ ...c, state: c.shownState }));
+  const req = d ? requiredSummary(shownConds) : null;
+  const viaShadow = conds.filter((c) => c.viaShadow).length;
   const fetchAge = detail.okAt ? (now - detail.okAt) / 1000 : null;
   const fetchStale = isStaleAge(fetchAge);
   const decisionLevels = (d?.levels ?? []).filter((l) => l.category === "decision" && !l.toUtc);
@@ -64,8 +66,8 @@ export function AlgorithmInspector({ summary, detail, price, sessionText, classN
           <div className="flex items-center gap-2">
             <StrategySwatch id={s.id} />
             <Link to={`/strategies/${encodeURIComponent(s.id)}`} className="truncate text-[13.5px] font-semibold text-[var(--fg)] hover:text-[var(--cc-accent)]">{s.name}</Link>
-            <span className="cc-num text-[10.5px] text-[var(--cc-muted)]">v{s.version}</span>
           </div>
+          <div className="mt-0.5 truncate pl-[14px] cc-num text-[10.5px] text-[var(--cc-muted)]" title={`${fmtVersion(s.version)} · ${s.origin}`}>{fmtVersion(s.version)}</div>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <Pill tone={s.mode === "atas-sim" ? "neutral" : s.mode === "shadow" ? "info" : "muted"} title={MODE_META[s.mode].title}>{MODE_META[s.mode].short}</Pill>
             <FlashOnChange signal={s.status} className="rounded"><Pill tone={st.tone}>{st.label}</Pill></FlashOnChange>
@@ -111,13 +113,13 @@ export function AlgorithmInspector({ summary, detail, price, sessionText, classN
         <div className="px-3 py-2">
           <div className="flex items-center gap-2">
             <span className="cc-label">Bedingungen</span>
-            <span className="ml-auto text-[12px] text-[var(--fg)]" data-testid="cond-summary">{req ? req.text : summaryText(s.conditionsSummary)}</span>
+            <span className={cn("ml-auto text-[12px]", s.stale ? "text-[var(--cc-warn)]" : "text-[var(--fg)]")} data-testid="cond-summary">{req ? req.text : summaryText(s.conditionsSummary)}{s.stale && s.mode !== "research" ? (viaShadow > 0 ? " (nur Shadow-Auswertung aktuell)" : " (Stand veraltet)") : ""}</span>
           </div>
-          {req && req.total > 0 && <RequiredBar conds={conds} />}
+          {req && req.total > 0 && <RequiredBar conds={shownConds} />}
           {!d && !detail.error && <DataNotice kind="empty" className="px-0">Lade Bedingungen…</DataNotice>}
           {d && conds.length === 0 && <DataNotice kind="empty" className="px-0">Die Strategie meldet keine Bedingungen.</DataNotice>}
           <ul className="mt-1.5 space-y-[1px]">
-            {conds.map((c) => <ConditionRow key={c.id} c={c} stale={s.stale} />)}
+            {conds.map((c) => <ConditionRow key={c.id} c={c} shown={c.shownState} viaShadow={c.viaShadow} telemetryStale={s.stale} />)}
           </ul>
         </div>
 
@@ -166,27 +168,29 @@ function RequiredBar({ conds }: { conds: Condition[] }) {
   );
 }
 
-function ConditionRow({ c, stale }: { c: Condition; stale: boolean }) {
-  const m = conditionMeta(stale ? "UNKNOWN" : c.state);
+function ConditionRow({ c, shown, viaShadow, telemetryStale }: { c: Condition; shown: Condition["state"]; viaShadow: boolean; telemetryStale: boolean }) {
+  const m = conditionMeta(shown);
+  const stale = telemetryStale && !viaShadow;
   const color = m.tone === "ok" ? "var(--cc-up)" : m.tone === "warn" ? "var(--cc-warn)" : m.tone === "error" ? "var(--cc-down)" : "var(--cc-muted)";
   const tip = [`Zustand: ${m.label}${stale ? " (Telemetrie veraltet)" : ""}`, `Quelle: ${c.source}`, c.timeUtc ? `Zeit: ${fmtTime(c.timeUtc)}` : null, c.reason ? `Grund: ${c.reason}` : null, c.next ? `Nächster Schritt: ${c.next}` : null].filter(Boolean).join("\n");
   return (
     <li>
-      <FlashOnChange signal={c.state} className="rounded">
-        <div className="flex items-start gap-2 rounded px-1 py-[4px] text-[12px]" title={tip} data-state={c.state}>
+      <FlashOnChange signal={shown} className="rounded">
+        <div className="flex items-start gap-2 rounded px-1 py-[4px] text-[12px]" title={tip} data-state={shown}>
           <span className="cc-num mt-[1px] w-3.5 flex-shrink-0 text-center font-bold" style={{ color }} aria-label={m.label}>{m.symbol}</span>
           <div className="min-w-0 flex-1">
             <div className={cn("leading-snug", c.state === "NOT_APPLICABLE" ? "text-[var(--cc-muted)]" : "text-[var(--fg)]")}>
               {c.name}
               {!c.required && <span className="ml-1.5 text-[10px] text-[var(--cc-muted)]">optional</span>}
+              {viaShadow && <span className="ml-1.5 text-[10px] text-[var(--cc-info)]" title="Vom Backend selbst aus Recorder-Ticks berechnet (Shadow), nicht von ATAS gemeldet">Shadow</span>}
             </div>
             {(c.actual != null || c.expected != null) && (
               <div className="cc-num mt-[1px] text-[10.5px] text-[var(--cc-muted)]">
                 ist <span className="text-[var(--fg-dim)]">{c.actual ?? "–"}</span>
-                {c.expected != null && <> · soll {c.op ? `${c.op} ` : ""}<span className="text-[var(--fg-dim)]">{c.expected}</span></>}
+                {c.expected != null && <> · soll {c.op && !String(c.expected).trimStart().startsWith(c.op) ? `${c.op} ` : ""}<span className="text-[var(--fg-dim)]">{c.expected}</span></>}
               </div>
             )}
-            {c.reason && c.state !== "PASSED" && <div className="mt-[1px] text-[10.5px] text-[var(--cc-muted)]">{c.reason}</div>}
+            {c.reason && c.state !== "PASSED" && c.reason.trim() !== String(c.actual ?? "").trim() && <div className="mt-[1px] text-[10.5px] text-[var(--cc-muted)]">{c.reason}</div>}
           </div>
           <span className="text-[10px] whitespace-nowrap" style={{ color }}>{m.label}</span>
         </div>

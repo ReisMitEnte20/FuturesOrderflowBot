@@ -73,14 +73,14 @@ export function JournalView({ compact }: { compact?: boolean }) {
           ))}
         </div>
       </div>
-      <RemoteState error={cmp.error} okAt={cmp.okAt} errAt={cmp.errAt} now={now} what="Journal (/api/cc/compare)" />
+      <RemoteState error={cmp.error} okAt={cmp.okAt} errAt={cmp.errAt} now={now} what="Journal-Historie (/api/cc/compare)" missingHint="Angezeigt werden nur die Trades, die die Strategie-Details heute melden." />
       <Panel
         className="min-h-0 flex-1"
         title={`Trades (${rows.length})`}
         actions={<div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--cc-muted)]">{bySource.map(([s, v]) => <span key={s}>{s}: {v.n} · <PnlText value={Math.round(v.net * 100) / 100} /></span>)}</div>}
         bodyClassName="flex flex-col"
       >
-        {rows.length === 0 ? <DataNotice kind="empty">{cmp.data ? "Keine Trades für diese Filter." : "Lade Trades…"}</DataNotice> : <TradeTable trades={rows} names={names} className="min-h-0 flex-1" />}
+        {rows.length === 0 ? <DataNotice kind="empty">{cmp.data || cmp.error ? "Keine Trades für diese Filter." : "Lade Trades…"}</DataNotice> : <TradeTable trades={rows} names={names} className="min-h-0 flex-1" />}
       </Panel>
     </div>
   );

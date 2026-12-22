@@ -139,6 +139,7 @@ let lastLoop = Date.now();
 function loop() {
   const now = Date.now();
   const dt = now - lastLoop; lastLoop = now;
+  while (st.ticksWindow.length && st.ticksWindow[0].wall < now - 5000) st.ticksWindow.shift();
   if (!tape.n || st.ended) return;
   if (cfg.noticks) return;
   st.marketNow += dt * cfg.speed;

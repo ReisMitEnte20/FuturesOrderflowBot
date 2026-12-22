@@ -8,8 +8,14 @@ import { cn } from "@/lib/utils";
 
 const LAYER_ORDER: Layer["id"][] = ["atas.process", "installed", "loaded", "started", "data.fresh", "sim.confirmed", "armed", "risk.allows", "session.allows", "signal", "order.sent", "order.ack", "fill"];
 
+const LAYER_FALLBACK: Record<string, string> = {
+  "atas.process": "ATAS läuft", installed: "Installiert", loaded: "Geladen", started: "Gestartet", "data.fresh": "Daten frisch",
+  "sim.confirmed": "Simulator bestätigt", armed: "Scharf", "risk.allows": "Risiko erlaubt", "session.allows": "Session erlaubt",
+  signal: "Signal", "order.sent": "Order gesendet", "order.ack": "Order bestätigt", fill: "Fill",
+};
+
 export function LayerMatrix({ strategies }: { strategies: StrategySummary[] }) {
-  const label = (id: string) => strategies.flatMap((s) => s.layers).find((l) => l.id === id)?.label ?? id;
+  const label = (id: string) => strategies.flatMap((s) => s.layers).find((l) => l.id === id)?.label ?? LAYER_FALLBACK[id] ?? id;
   return (
     <div className="overflow-x-auto">
       <table className="cc-table min-w-[980px]" data-testid="layer-matrix">
@@ -25,9 +31,10 @@ export function LayerMatrix({ strategies }: { strategies: StrategySummary[] }) {
               <td><span className="flex items-center gap-2"><StrategySwatch id={s.id} /><span className="truncate">{s.name}</span></span></td>
               {LAYER_ORDER.map((id) => {
                 const l = s.layers.find((x) => x.id === id);
-                const st = l?.state ?? "unknown";
+                if (!l) return <td key={id} className="text-center text-[10.5px] text-[var(--cc-muted)] opacity-60" title="Von dieser Strategie nicht gemeldet">·</td>;
+                const st = l.state;
                 return (
-                  <td key={id} className="text-center" title={l ? `${l.label}: ${st}${l.detail ? `\n${l.detail}` : ""}\nQuelle: ${l.source}${l.ageSeconds != null ? `\nAlter: ${fmtAge(l.ageSeconds)}` : ""}` : "nicht gemeldet"}>
+                  <td key={id} className="text-center" title={`${l.label}: ${st}${l.detail ? `\n${l.detail}` : ""}\nQuelle: ${l.source}${l.ageSeconds != null ? `\nAlter: ${fmtAge(l.ageSeconds)}` : ""}`}>
                     <span className={cn("cc-num inline-block min-w-[34px] rounded-[3px] px-1 py-[1px] text-[10.5px]",
                       st === "yes" ? (id === "armed" ? "bg-[var(--cc-armed)] font-bold text-[#1a0b05]" : "bg-[rgba(38,199,154,0.14)] text-[var(--cc-up)]") :
                       st === "no" ? "bg-[rgba(127,149,173,0.12)] text-[var(--fg-dim)]" :
@@ -41,7 +48,7 @@ export function LayerMatrix({ strategies }: { strategies: StrategySummary[] }) {
           ))}
         </tbody>
       </table>
-      <p className="px-3 py-2 text-[10.5px] text-[var(--cc-muted)]">Schichten sind strikt getrennt: „gestartet“ heißt nicht „scharf“, „Order gesendet“ heißt nicht „bestätigt“. „?“ = unbekannt (z. B. Telemetrie veraltet).</p>
+      <p className="px-3 py-2 text-[10.5px] text-[var(--cc-muted)]">Schichten sind strikt getrennt: „gestartet“ heißt nicht „scharf“, „Order gesendet“ heißt nicht „bestätigt“. „?“ = gemeldet, aber unbekannt (z. B. Telemetrie veraltet) · „·“ = von der Strategie nicht gemeldet.</p>
     </div>
   );
 }

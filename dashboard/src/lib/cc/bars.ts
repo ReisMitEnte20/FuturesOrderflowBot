@@ -103,6 +103,8 @@ export class MinuteModel {
   ticksSeen = 0;
 
   reset(closed: readonly Bar[], forming: Bar | null) {
+    this.serverBars = 0;
+    this.mismatches = 0;
     this.closed = closed.map((b) => ({ ...b }));
     this.forming = forming ? { ...forming } : null;
     this.ticksSeen = 0;
@@ -133,15 +135,22 @@ export class MinuteModel {
 
   /** Server meldet eine geschlossene Kerze – maßgeblich, ersetzt eigene Berechnung. */
   applyServerBar(bar: Bar) {
+    this.serverBars++;
     if (this.forming && this.forming.t === bar.t) {
+      if (!sameBar(this.forming, bar)) this.mismatches++;
       this.pushClosed({ ...bar });
       this.forming = null;
       return;
     }
     const i = this.indexOf(bar.t);
-    if (i >= 0) this.closed[i] = { ...bar };
-    else this.insertClosed({ ...bar });
+    if (i >= 0) {
+      if (!sameBar(this.closed[i], bar)) this.mismatches++;
+      this.closed[i] = { ...bar };
+    } else this.insertClosed({ ...bar });
   }
+  /** Prüfzähler: vom Server gemeldete Kerzen und Abweichungen zur eigenen Tick-Berechnung. */
+  serverBars = 0;
+  mismatches = 0;
 
   /** Alle Kerzen inkl. laufender (laufende zuletzt). */
   all(): CBar[] {
@@ -173,6 +182,11 @@ export class MinuteModel {
     while (lo < hi) { const m = (lo + hi) >> 1; if (this.closed[m].t < b.t) lo = m + 1; else hi = m; }
     this.closed.splice(lo, 0, b);
   }
+}
+
+/** Gleiche Kerze (OHLC, Volumen, Delta) – für den Abgleich Client ↔ Server. */
+export function sameBar(a: Bar, b: Bar): boolean {
+  return a.t === b.t && a.o === b.o && a.h === b.h && a.l === b.l && a.c === b.c && a.v === b.v && (a.d ?? null) === (b.d ?? null);
 }
 
 /** Zeitliche Lücke (ms) ohne Trade, ab der Range/4RxV neu beginnen (wie engine.js: 60 s). */

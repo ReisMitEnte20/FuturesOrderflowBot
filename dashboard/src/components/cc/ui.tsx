@@ -105,7 +105,8 @@ export function useNow(intervalMs = 1000): number {
 }
 
 /** Hinweiszeile für Abfragefehler/Veralten eines Remote-Zustands. */
-export function RemoteState({ error, okAt, errAt, now, what }: { error: string | null; okAt: number | null; errAt: number | null; now: number; what: string }) {
+export function RemoteState({ error, okAt, errAt, now, what, missingHint }: { error: string | null; okAt: number | null; errAt: number | null; now: number; what: string; missingHint?: string }) {
+  if (error && !okAt && /^404\b/.test(error)) return <DataNotice kind="empty">{what}: Endpunkt wird vom Backend nicht angeboten (HTTP 404).{missingHint ? ` ${missingHint}` : ""}</DataNotice>;
   if (error && !okAt) return <DataNotice kind="error">{what}: Backend nicht erreichbar ({error}).</DataNotice>;
   if (error && okAt && errAt && errAt > okAt) return <DataNotice kind="stale">{what}: letzte Abfrage fehlgeschlagen – angezeigte Daten sind {fmtAge((now - okAt) / 1000)} alt.</DataNotice>;
   return null;

@@ -75,3 +75,9 @@ export function fmtDay(day: string | null | undefined): string {
   const [y, m, d] = day.split("-");
   return `${d}.${m}.${y.slice(2)}`;
 }
+
+/** Versionsangabe: reine Nummern bekommen ein „v“, sprechende Angaben („Adapter 1.3.5 …“) bleiben unverändert. */
+export function fmtVersion(v: string | null | undefined): string {
+  if (!v) return "–";
+  return /^\d/.test(v.trim()) ? `v${v.trim()}` : v.trim();
+}

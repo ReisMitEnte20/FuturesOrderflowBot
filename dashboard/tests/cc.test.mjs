@@ -10,7 +10,7 @@ import {
   computeMetrics, equityCurve, dailyPnl, heatmapWeekdayHour, rDistribution, periodBounds, filterDays, commonDays,
   previousWeekday, slippageTicks, tradeNet, tradingDayEt, etWeekdayHour,
 } from "../src/lib/cc/metrics.ts";
-import { requiredSummary, armedDisplay, displayStatus, protectiveMeta, firstOpenRequired } from "../src/lib/cc/status.ts";
+import { requiredSummary, armedDisplay, displayStatus, protectiveMeta, firstOpenRequired, effectiveCondition } from "../src/lib/cc/status.ts";
 import { currentR, ladder, ticksBetween, rewardRisk, unrealized } from "../src/lib/cc/position.ts";
 import { selectLevels, levelActiveAt, distanceTicks, isNear, checkSeq } from "../src/lib/cc/levels.ts";
 
@@ -66,11 +66,21 @@ test("MinuteModel: verspäteter Trade wird in die richtige geschlossene Minute g
   assert.equal(m.forming.v, 1);
 });
 
+test("MinuteModel: identische Server-Kerze zählt keine Abweichung", () => {
+  const m = new MinuteModel();
+  m.reset([], null);
+  m.ingest([tk(0, 100, 2, "B"), tk(1000, 101, 1, "S"), tk(60_000, 102)]);
+  m.applyServerBar({ t: T0 / 1000, o: 100, h: 101, l: 100, c: 101, v: 3, d: 1 });
+  assert.equal(m.serverBars, 1);
+  assert.equal(m.mismatches, 0);
+});
+
 test("MinuteModel: Server-Kerze ersetzt eigene Berechnung", () => {
   const m = new MinuteModel();
   m.reset([], null);
   m.ingest([tk(0, 100), tk(1000, 101)]);
   m.applyServerBar({ t: T0 / 1000, o: 100, h: 101, l: 100, c: 101, v: 99, d: 5 });
+  assert.equal(m.mismatches, 1, "Abweichung wird gezählt");
   assert.equal(m.forming, null);
   assert.equal(m.closed[0].v, 99);
   m.ingest([tk(60_000, 102)]);
@@ -400,4 +410,24 @@ test("Replay-Link: Daten-API wird auf Dashboard-Ansicht abgebildet, nie direkt a
   assert.equal(replayTarget({ ...t, replayUrl: "/backtesting?view=replay&day=2026-12-01" }), "/backtesting?view=replay&day=2026-12-01");
   assert.equal(replayTarget({ ...t, replayUrl: "/api/other" }), "/backtesting?view=replay&day=2026-12-22");
   assert.equal(replayTarget(t), "/backtesting?view=replay&day=2026-12-22");
+});
+
+test("Veraltete ATAS-Telemetrie: nur frische Shadow-Bedingungen bleiben sichtbar, Rest unbekannt", () => {
+  const now = Date.parse("2026-12-22T19:19:20Z");
+  const shadow = { id: "a", name: "A", state: "PASSED", required: true, source: "Shadow · Recorder-Ticks", timeUtc: "2026-12-22T19:19:16Z" };
+  const old = { ...shadow, id: "b", timeUtc: "2026-12-22T19:18:00Z" };
+  const atas = { ...shadow, id: "c", source: "PULSE-Adapter run.json", state: "EXPIRED" };
+  assert.equal(effectiveCondition(shadow, true, now).shownState, "PASSED");
+  assert.equal(effectiveCondition(shadow, true, now).viaShadow, true);
+  assert.equal(effectiveCondition(old, true, now).shownState, "UNKNOWN"); // Backend antwortet nicht mehr ⇒ auch Shadow veraltet
+  assert.equal(effectiveCondition(atas, true, now).shownState, "UNKNOWN");
+  assert.equal(effectiveCondition(atas, false, now).shownState, "EXPIRED");
+  assert.equal(effectiveCondition(shadow, false, now).viaShadow, false);
+});
+
+test("Versionsangabe: Nummer mit v, sprechender Text unverändert", async () => {
+  const { fmtVersion } = await import("../src/lib/cc/format.ts");
+  assert.equal(fmtVersion("1.3.5"), "v1.3.5");
+  assert.equal(fmtVersion("Adapter 1.3.5 · B/R0 v1"), "Adapter 1.3.5 · B/R0 v1");
+  assert.equal(fmtVersion(null), "–");
 });
