@@ -25,6 +25,19 @@ public sealed record MergeOptions(double GapSeconds = 60, double EdgeToleranceSe
 /// Schreibt erst in eine Temp-Datei, prüft sie durch Neulesen und ersetzt dann atomar. Teil-Dateien werden erst danach gelöscht.</summary>
 public static class TickDayMerger
 {
+    /// <summary>
+    /// true, solange noch jemand die Datei geöffnet hat (z. B. der Live-Schreiber des Recorders). Der Schreiber öffnet mit FileShare.Delete –
+    /// File.Delete gelänge daher trotzdem, und unter Windows mit POSIX-Löschsemantik verschwände der Name sofort: alle weiteren Live-Ticks
+    /// landeten in einer gelöschten Datei (beobachtet 22.12.2026 nach dem Nachladen beim ATAS-Start). Exklusives Öffnen scheitert, solange ein
+    /// anderer Handle offen ist – dann wird nicht gelöscht; der nächste Merge entfernt die Duplikate.
+    /// </summary>
+    public static bool InUse(string path)
+    {
+        try { using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None); return false; }
+        catch (IOException) { return true; }
+        catch (UnauthorizedAccessException) { return true; }
+    }
+
     public static TickDayMeta Merge(string root, string contract, DateOnly day, CmeCalendar cal, DateTime nowUtc, MergeOptions? opt = null)
     {
         opt ??= new MergeOptions();
@@ -106,7 +119,7 @@ public static class TickDayMerger
 
         if (opt.DeleteParts)
             foreach (var p in parts)
-                try { File.Delete(p); } catch (IOException) { /* noch geöffnet (Live-Schreiber) – bleibt, nächster Merge entfernt Duplikate */ }
+                try { if (!InUse(p)) File.Delete(p); } catch (IOException) { /* noch geöffnet (Live-Schreiber) – bleibt, nächster Merge entfernt Duplikate */ }
                 catch (UnauthorizedAccessException) { }
         if (Directory.Exists(partDir) && !Directory.EnumerateFileSystemEntries(partDir).Any())
             try { Directory.Delete(partDir); } catch (IOException) { }

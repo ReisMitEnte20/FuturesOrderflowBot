@@ -85,6 +85,28 @@ public sealed class TickStoreTests : IDisposable
     }
 
     [Fact]
+    public void Merge_never_deletes_the_part_file_the_live_writer_still_has_open()
+    {
+        // Regression 22.12.2026: Merge (includeToday nach dem Nachladen) löschte die offene Live-Datei; der Schreiber öffnet mit FileShare.Delete,
+        // daher gelang File.Delete, und alle weiteren Live-Ticks gingen in eine gelöschte Datei.
+        using var live = new TickPartWriter(_root, "MNQZ6", "live", _cal);
+        live.Add(T(U(15, 14, 30, 1), 100));
+        live.Flush();
+        var file = live.CurrentFile!;
+        Assert.True(TickDayMerger.InUse(file));
+        var first = TickDayMerger.Merge(_root, "MNQZ6", Day, _cal, U(15, 15, 0));
+        Assert.Equal(1, first.Count);
+        Assert.True(File.Exists(file));                                   // bleibt, weil noch geöffnet
+        live.Add(T(U(15, 14, 30, 2), 100.25m));
+        live.Dispose();
+        Assert.False(TickDayMerger.InUse(file));
+        var second = TickDayMerger.Merge(_root, "MNQZ6", Day, _cal, U(15, 15, 0));
+        Assert.Equal(2, second.Count);                                    // neuer Tick angekommen, alter nicht doppelt
+        Assert.Equal(1, second.Duplicates);
+        Assert.False(File.Exists(file));                                  // jetzt geschlossen → gelöscht
+    }
+
+    [Fact]
     public void Merge_resumes_from_existing_day_file_and_reports_gaps_and_status()
     {
         var (start, end) = _cal.Bounds(Day);

@@ -31,7 +31,7 @@ namespace FobTicks
     [DisplayName("FOB Tick-Recorder (nur lesend)")]
     public class FobTickRecorder : Indicator
     {
-        public const string RecorderVersion = "1.3.0";
+        public const string RecorderVersion = "1.3.1";
 
         [Display(Name = "Speicherordner (leer = gemeinsamer Ordner aus START-TRADING-DEMO / %APPDATA%\\FOB\\fob-local.json)")]
         public string Root { get; set; } = "";
