@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Ladeprüfung für den ATAS-Demo-Adapter: lädt die Strategie-DLL wie ATAS (Byte-Array, Assembly.Location leer) und ruft den
+       parameterlosen Konstruktor auf. Läuft mit DOTNET_ROLL_FORWARD=LatestMajor auf der .NET-Laufzeit von ATAS (10.x).
+       Nicht Teil von TradingBot.sln; braucht eine installierte ATAS-Plattform. Keine Orders, keine Verbindung, kein Chart. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RollForward>LatestMajor</RollForward>
+  </PropertyGroup>
+</Project>

@@ -152,6 +152,23 @@ public sealed class DemoControlTests : IDisposable
     }
 
     [Fact]
+    public void Simulator_check_names_the_real_basis_when_the_kind_is_derived_from_the_connector()
+    {
+        // ATAS Sim meldet keine Kontoart; der Adapter leitet sie aus dem Besitzer-Connector ab. Die Anzeige darf dann nicht „ATAS meldet“ behaupten.
+        var now = DateTimeOffset.UtcNow;
+        const string src = "ATAS Sim: Portfolio gehört dem ATAS-Emulations-Connector (OFT.Sbe.SbeConnector), keine Broker-FCM/IB";
+        var status = JsonSerializer.SerializeToElement(new
+        {
+            updatedUtc = now.UtcDateTime.ToString("o"), adapterVersion = "1.3.4", atasStrategyState = "Started", feed = new { connected = true },
+            account = new { ok = true, blockers = Array.Empty<string>(), kind = "Simulator", kindSource = src, approvedSet = true },
+        });
+        var v = new DemoNow("nicht scharf", "h", "w", true, "vor 1 s", "lebt", "Feed lebt", false, false, Array.Empty<string>(), "x", "m", "MNQ", "B/R0", "1", "1.3.4", "r", null, null, "j", Inst(), null, null);
+        var sim = DemoControlService.Build(v, status, Ticks(), Array.Empty<DemoTradeRow>(), now, TimeZoneInfo.Utc).Checks.Single(x => x.Key == "sim");
+        sim.State.Should().Be("ok");
+        sim.Value.Should().Contain("„Simulator“").And.Contain("OFT.Sbe.SbeConnector").And.NotContain("ATAS meldet");
+    }
+
+    [Fact]
     public void Journal_marks_technical_test_signals_and_keeps_them_out_of_today()
     {
         var root = Path.Combine(_dir, "journal");

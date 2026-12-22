@@ -26,22 +26,262 @@ using Candle = TradingBot.Domain.Models.Candle;
 
 namespace FOB.AtasDemo
 {
-    /// <summary>Lädt die Kern-Bibliotheken aus dem Unterordner „FOB-Demo-lib“ neben dieser DLL (keine Vermischung mit anderen Strategien).</summary>
+    /// <summary>
+    /// Lädt die Kern-Bibliotheken aus dem Unterordner „FOB-Demo-lib“ (keine Vermischung mit anderen Strategien).
+    /// ATAS lädt eigene Strategien als Byte-Array (die DLL bleibt ungesperrt) – dann ist <c>Assembly.Location</c> LEER. Bis 1.3.1 brach der
+    /// Resolver in diesem Fall still ab, der Konstruktor fand <c>TradingBot.AtasDemo</c> nicht und ATAS konnte die Strategie nicht hinzufügen.
+    /// Deshalb: Ordner aus <c>Assembly.Location</c>, sonst aus dem ATAS-Standardordner %APPDATA%\ATAS\Strategies. Init läuft im
+    /// Modul-Initialisierer UND im statischen Konstruktor der Strategie (idempotent), damit der Resolver vor jedem Kern-Typ steht.
+    /// </summary>
     internal static class LibResolver
     {
+        private static readonly object Gate = new();
+        private static bool _done;
+        /// <summary>Gefundener Bibliotheksordner (…\FOB-Demo-lib) oder null.</summary>
+        internal static string? LibDir { get; private set; }
+        /// <summary>Woher der Ordner stammt (für Journal und Status).</summary>
+        internal static string Source { get; private set; } = "nicht gesucht";
+
         [ModuleInitializer]
         internal static void Init()
         {
-            string? dir = Path.GetDirectoryName(typeof(LibResolver).Assembly.Location);
-            if (string.IsNullOrEmpty(dir)) return;
-            string lib = Path.Combine(dir, "FOB-Demo-lib");
-            AppDomain.CurrentDomain.AssemblyResolve += (_, e) =>
+            lock (Gate)
             {
-                var n = new AssemblyName(e.Name).Name;
-                if (n is null || !n.StartsWith("TradingBot.", StringComparison.Ordinal)) return null;
-                var p = Path.Combine(lib, n + ".dll");
-                return File.Exists(p) ? Assembly.LoadFrom(p) : null;
-            };
+                if (_done) return;
+                _done = true;
+                foreach (var (dir, src) in Candidates())
+                {
+                    if (string.IsNullOrEmpty(dir)) continue;
+                    string lib = Path.Combine(dir, "FOB-Demo-lib");
+                    if (File.Exists(Path.Combine(lib, "TradingBot.AtasDemo.dll"))) { LibDir = lib; Source = src; break; }
+                }
+                if (LibDir is null) { Source = "FOB-Demo-lib nicht gefunden (Assembly.Location leer, %APPDATA%\\ATAS\\Strategies ohne Bibliotheken)"; return; }
+                AppDomain.CurrentDomain.AssemblyResolve += Resolve;
+            }
+        }
+
+        private static IEnumerable<(string? Dir, string Src)> Candidates()
+        {
+            string loc = "";
+            try { loc = typeof(LibResolver).Assembly.Location; } catch (NotSupportedException) { }
+            if (!string.IsNullOrEmpty(loc)) yield return (Path.GetDirectoryName(loc), "neben der Adapter-DLL");
+            yield return (Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ATAS", "Strategies"), "ATAS-Strategien-Ordner (%APPDATA%)");
+        }
+
+        private static Assembly? Resolve(object? sender, ResolveEventArgs e)
+        {
+            string? n = new AssemblyName(e.Name).Name;
+            if (n is null || !n.StartsWith("TradingBot.", StringComparison.Ordinal) || LibDir is null) return null;
+            string p = Path.Combine(LibDir, n + ".dll");
+            return File.Exists(p) ? Assembly.LoadFrom(p) : null;   // LoadFrom: gleiche Datei → gleiche Assembly (keine doppelten Typen)
+        }
+    }
+
+    /// <summary>
+    /// Konto-/Verbindungsfakten so, wie ATAS 8.0.16 sie WIRKLICH liefert (per Reflexion der installierten Plattform geprüft, 21.12.2026):
+    /// <list type="bullet">
+    /// <item><c>ChartStrategy.Connector</c> wird von der Plattform nie gesetzt (kein Aufrufer von set_Connector) → bis 1.3.2 immer „getrennt“, „keine Stop-Orders“.</item>
+    /// <item>„ATAS Sim“ ist der ATAS-Emulationsserver, Connector-Klasse <c>OFT.Sbe.SbeConnector</c>; er füllt <c>Portfolio.AccountKind</c> nicht
+    /// (nur CQG/IB/NinjaTrader setzen es). Rithmic setzt dafür FCM/IB/BrokerInfo am Portfolio, CQG BrokerInfo.</item>
+    /// </list>
+    /// <item>Der Chart-Handelsmanager hält nur die Sammel-Fassade <c>PlatformTradingCore</c> (selbst ein IDataFeedConnector, führt ALLE Konten); die echten
+    /// Connectoren liefert dahinter der Connector-Verwalter (<c>IConnectorsManager.Connectors</c>). 1.3.3 nahm die Fassade → Konto nie erkannt (Sperre).</item>
+    /// Deshalb: Der Adapter sucht den Connector, dem das Portfolio GEHÖRT – im Chart-Handelsmodul (TradingManager → Felder/Connector-Listen vom Typ
+    /// IDataFeedConnector, gesucht nach TYP, nicht nach verschleierten Namen) – unter allen, deren Portfolios genau dieses Portfolio enthalten, den spezifischsten.
+    /// Kontoart: Meldet ATAS eine, gilt nur sie (nur „Simulator“ öffnet). Meldet ATAS keine, gilt das Konto NUR dann als Simulator, wenn der Besitzer-Connector
+    /// der ATAS-Emulations-Connector ist UND das Portfolio keine Broker-Angaben trägt. Keine Namensheuristik (Kontoname zählt nie). Nichts gefunden → Sperre.
+    /// </summary>
+    internal static class AtasAccountProbe
+    {
+        internal const string AtasEmulationConnector = "OFT.Sbe.SbeConnector";
+        internal const string KindFromAtas = "ATAS (Portfolio.AccountKind)";
+        internal const string KindFromEmulation = "ATAS Sim: Portfolio gehört dem ATAS-Emulations-Connector (OFT.Sbe.SbeConnector), keine Broker-FCM/IB";
+        private const int MaxVisited = 400;
+
+        /// <summary>Kontoart fürs Gate + Herkunft. Reine Entscheidung (ohne ATAS-Objekte) – in der Ladeprüfung direkt getestet.</summary>
+        internal static (string? Kind, string Source) Kind(string? atasKind, string? ownerType, bool hasBrokerInfo)
+        {
+            if (atasKind is not null) return (atasKind, KindFromAtas);
+            if (ownerType == AtasEmulationConnector && !hasBrokerInfo) return (DemoGate.SimulatorKind, KindFromEmulation);
+            if (ownerType is null) return (null, "kein Besitzer-Connector des Portfolios gefunden");
+            return (null, hasBrokerInfo ? $"Portfolio trägt Broker-Angaben (FCM/IB) – Connector {ownerType}" : $"Connector {ownerType} meldet keine Kontoart");
+        }
+
+        internal static bool HasBrokerInfo(Portfolio p) => !string.IsNullOrEmpty(p.FcmId) || !string.IsNullOrEmpty(p.IbId) || p.BrokerInfo is not null;
+
+        /// <summary>Connector, dem <paramref name="p"/> gehört, oder null (siehe <see cref="Resolve"/>).</summary>
+        internal static IDataFeedConnector? Owner(object? tradingManager, IDataFeedConnector? direct, Portfolio? p) => Resolve(tradingManager, direct, p).Owner;
+
+        /// <summary>
+        /// Besitzer-Connector + Diagnose (nur Typnamen und Portfolio-Anzahlen, nie Kontokennungen). Halter = Connector, dessen Portfolio-Liste exakt dieses
+        /// Portfolio-Objekt enthält (sonst dieselbe Kennung). ATAS 8 reicht der Chart-Strategie nur die Sammel-Fassade (PlatformTradingCore), die ALLE Konten führt;
+        /// der eigentliche Connector (z. B. ATAS Sim) steckt dahinter im Connector-Verwalter. Unter mehreren Haltern zählt der spezifischste (<see cref="Pick"/>).
+        /// </summary>
+        internal static (IDataFeedConnector? Owner, string Detail) Resolve(object? tradingManager, IDataFeedConnector? direct, Portfolio? p)
+        {
+            if (p is null) return (null, "kein Portfolio");
+            var (cands, container) = Scan(tradingManager, direct);
+            var holders = cands.Where(c => Holds(c, p, sameObject: true)).ToList();
+            bool byId = holders.Count == 0;
+            if (byId) holders = cands.Where(c => Holds(c, p, sameObject: false)).ToList();
+            var counts = holders.Select(PortfolioCount).ToArray();
+            var isContainer = holders.Select(h => holders.Any(o => !ReferenceEquals(o, h) && Contains(h, o, container))).ToArray();
+            int i = Pick(counts, isContainer);
+            var owner = i < 0 ? null : holders[i];
+            string Describe(IDataFeedConnector c)
+            {
+                int k = holders.FindIndex(h => ReferenceEquals(h, c));
+                return k < 0 ? $"{c.GetType().Name}" : $"{c.GetType().Name}[{counts[k]} Portfolios{(isContainer[k] ? ", Sammel" : "")}{(ReferenceEquals(c, owner) ? ", gewählt" : "")}]";
+            }
+            string detail = $"{cands.Count} Connectoren, {holders.Count} führen das Portfolio{(byId ? " (nur gleiche Kennung)" : "")}: " +
+                            (holders.Count == 0 ? "–" : string.Join(" · ", holders.Select(Describe))) +
+                            (owner is null && holders.Count > 1 ? " → mehrdeutig, kein Besitzer" : "");
+            return (owner, detail);
+        }
+
+        /// <summary>
+        /// Spezifischster Halter: Wer einen anderen Halter enthält (Sammel-Fassade), fällt weg; bleiben mehrere, gewinnt eindeutig der mit den wenigsten
+        /// Portfolios. Gleichstand oder kein Halter → -1 (kein Besitzer → keine Kontoart → Sperre). Reine Entscheidung – in der Ladeprüfung direkt getestet.
+        /// </summary>
+        internal static int Pick(int[] counts, bool[] isContainer)
+        {
+            int best = -1; bool tie = false;
+            for (int i = 0; i < counts.Length; i++)
+            {
+                if (isContainer[i]) continue;
+                if (best < 0 || counts[i] < counts[best]) { best = i; tie = false; }
+                else if (counts[i] == counts[best]) tie = true;
+            }
+            return tie ? -1 : best;
+        }
+
+        internal static List<IDataFeedConnector> Candidates(object? tm, IDataFeedConnector? direct) => Scan(tm, direct).Found;
+
+        /// <summary>
+        /// Breitensuche (Tiefe 3, höchstens <see cref="MaxVisited"/> Objekte) ab dem Trading-Manager über Instanzfelder von ATAS-Objekten – auch in Connectoren
+        /// hinein (die Sammel-Fassade hält den Connector-Verwalter) – plus Connector-Listen, die ATAS-Schnittstellen als IEnumerable&lt;IDataFeedConnector&gt;
+        /// anbieten (Connector-Verwalter). <c>Container</c>: für jeden Connector der Connector, in dessen Innerem er zuerst gefunden wurde.
+        /// </summary>
+        private static (List<IDataFeedConnector> Found, Dictionary<IDataFeedConnector, IDataFeedConnector> Container) Scan(object? tm, IDataFeedConnector? direct)
+        {
+            var found = new List<IDataFeedConnector>();
+            var container = new Dictionary<IDataFeedConnector, IDataFeedConnector>(ReferenceEqualityComparer.Instance);
+            var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
+            if (direct is not null && seen.Add(direct)) found.Add(direct);
+            if (tm is null) return (found, container);
+            var level = new List<(object O, IDataFeedConnector? Anc)> { (tm, tm as IDataFeedConnector) };
+            seen.Add(tm);
+            if (tm is IDataFeedConnector root) found.Add(root);
+            void Add(IDataFeedConnector c, IDataFeedConnector? anc)
+            {
+                found.Add(c);
+                if (anc is not null && !ReferenceEquals(anc, c)) container[c] = anc;
+            }
+            for (int depth = 0; depth < 3 && level.Count > 0 && seen.Count < MaxVisited; depth++)
+            {
+                var next = new List<(object, IDataFeedConnector?)>();
+                foreach (var (o, anc) in level)
+                {
+                    foreach (var v in FieldValues(o))
+                    {
+                        if (!seen.Add(v)) continue;
+                        if (v is IDataFeedConnector c) Add(c, anc);
+                        foreach (var x in ExposedConnectors(v)) if (seen.Add(x)) Add(x, v as IDataFeedConnector ?? anc);
+                        if (IsPlatformObject(v)) next.Add((v, v as IDataFeedConnector ?? anc));
+                    }
+                }
+                level = next;
+            }
+            return (found, container);
+        }
+
+        /// <summary>Connectoren aus Eigenschaften von ATAS-Schnittstellen vom Typ IEnumerable&lt;IDataFeedConnector&gt; (z. B. Connector-Verwalter). Nach TYP, nicht nach Namen.</summary>
+        private static List<IDataFeedConnector> ExposedConnectors(object o)
+        {
+            var list = new List<IDataFeedConnector>();
+            if (o is string || o is Delegate) return list;
+            Type[] ifaces;
+            try { ifaces = o.GetType().GetInterfaces(); } catch { return list; }
+            foreach (var i in ifaces)
+            {
+                if (!IsPlatformType(i)) continue;
+                PropertyInfo[] props;
+                try { props = i.GetProperties(); } catch { continue; }
+                foreach (var prop in props)
+                {
+                    if (!prop.CanRead || prop.GetIndexParameters().Length > 0 || !IsConnectorSequence(prop.PropertyType)) continue;
+                    try
+                    {
+                        if (prop.GetValue(o) is not System.Collections.IEnumerable e) continue;
+                        int n = 0;
+                        foreach (var x in e) { if (x is IDataFeedConnector c && !list.Contains(c)) list.Add(c); if (++n >= 64) break; }
+                    }
+                    catch { }   // Liste ändert sich gerade → diesmal ohne diese Quelle (nächster Takt sucht neu)
+                }
+            }
+            return list;
+        }
+
+        private static bool IsConnectorSequence(Type t) =>
+            t.IsGenericType && t.GetGenericTypeDefinition() == typeof(IEnumerable<>) && typeof(IDataFeedConnector).IsAssignableFrom(t.GetGenericArguments()[0]);
+
+        private static bool IsPlatformType(Type t)
+        {
+            string? an = t.Assembly.GetName().Name;
+            return an is not null && (an.StartsWith("OFT.", StringComparison.Ordinal) || an.StartsWith("ATAS.", StringComparison.Ordinal));
+        }
+
+        /// <summary>Enthält <paramref name="outer"/> den Connector <paramref name="inner"/> (über die Fundkette der Suche)?</summary>
+        private static bool Contains(IDataFeedConnector outer, IDataFeedConnector inner, Dictionary<IDataFeedConnector, IDataFeedConnector> container)
+        {
+            var x = inner;
+            for (int guard = 0; guard < 32 && container.TryGetValue(x, out var up); guard++)
+            {
+                if (ReferenceEquals(up, outer)) return true;
+                x = up;
+            }
+            return false;
+        }
+
+        private static int PortfolioCount(IDataFeedConnector c)
+        {
+            try { return (c.Portfolios ?? Enumerable.Empty<Portfolio>()).ToList().Count; } catch { return int.MaxValue; }
+        }
+
+        private static IEnumerable<object> FieldValues(object o)
+        {
+            var list = new List<object>();
+            for (var t = o.GetType(); t is not null && t != typeof(object); t = t.BaseType)
+            {
+                foreach (var f in t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                {
+                    if (f.FieldType.IsValueType || f.FieldType == typeof(string) || typeof(Delegate).IsAssignableFrom(f.FieldType)) continue;
+                    object? v;
+                    try { v = f.GetValue(o); } catch { continue; }
+                    if (v is not null) list.Add(v);
+                }
+            }
+            return list;
+        }
+
+        private static bool IsPlatformObject(object v)
+        {
+            if (v is string || v is Delegate || v is System.Collections.IEnumerable) return false;
+            return IsPlatformType(v.GetType());
+        }
+
+        private static bool Holds(IDataFeedConnector c, Portfolio p, bool sameObject)
+        {
+            try
+            {
+                foreach (var x in (c.Portfolios ?? Enumerable.Empty<Portfolio>()).ToList())
+                {
+                    if (x is null) continue;
+                    if (sameObject ? ReferenceEquals(x, p) : (!string.IsNullOrEmpty(p.AccountID) && string.Equals(x.AccountID, p.AccountID, StringComparison.Ordinal))) return true;
+                }
+            }
+            catch { }   // Liste ändert sich gerade → diesmal nicht bestätigt (Sperre), nächster Takt prüft neu
+            return false;
         }
     }
 
@@ -49,7 +289,7 @@ namespace FOB.AtasDemo
     [Description("B/R0: NY-POC V1 + OIP-P, 3 MNQ, Market-Einstieg, Stop + Ziel 2R (OCO), Close-out. Orders nur an ATAS-Simulator + freigegebenes Sim-Portfolio. Standard: AUS.")]
     public class FobBr0DemoStrategy : ChartStrategy
     {
-        public const string AdapterVersion = "1.3.1";
+        public const string AdapterVersion = "1.3.5";
         /// <summary>Kennung technischer Simulator-Tests: eigene Signal-Art, im Dashboard getrennt, nie in der B/R0-Statistik.</summary>
         public const string TechKind = DemoTechGuard.Kind;
         private const string Cat = "FOB Demo";
@@ -102,6 +342,7 @@ namespace FOB.AtasDemo
         private bool _chartOk = true;
         private string? _chartProblem;
         private DateTime _lastTradeWall = DateTime.MinValue, _lastTradeMarket = DateTime.MinValue;
+        private decimal _bboBid, _bboAsk; private DateTime _bboBidWall = DateTime.MinValue, _bboAskWall = DateTime.MinValue;
         private string? _lastPortfolioId;
         private Timer? _timer;
         private bool _restored;
@@ -113,12 +354,15 @@ namespace FOB.AtasDemo
         private static DateTimeOffset Now => DateTimeOffset.UtcNow;
         private static DateTimeOffset Utc(DateTime t) => new(t.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(t, DateTimeKind.Utc) : t.ToUniversalTime());
 
+        /// <summary>Resolver garantiert VOR dem ersten Konstruktor (Feld-Initialisierer nutzen Kern-Typen aus TradingBot.AtasDemo).</summary>
+        static FobBr0DemoStrategy() => LibResolver.Init();
+
         public FobBr0DemoStrategy()
         {
-            _timer = new Timer(_ => Tick(), null, 5000, 5000);
-            string? dir = Path.GetDirectoryName(typeof(FobBr0DemoStrategy).Assembly.Location);
-            _cfg = dir is null ? null : DemoConfig.TryLoad(Path.Combine(dir, "FOB-Demo-lib", "config"), out _cfgError);
-            if (_cfg is null) _cfgError ??= "Adapter-Ordner nicht ermittelbar";
+            // Kein Timer hier: ATAS erzeugt schon beim Auswählen im Dialog eine Instanz. Der Timer startet erst mit dem Journal (EnsureCore).
+            string? lib = LibResolver.LibDir;
+            _cfg = lib is null ? null : DemoConfig.TryLoad(Path.Combine(lib, "config"), out _cfgError);
+            if (_cfg is null) _cfgError ??= LibResolver.Source;
         }
 
         private void Request(Action a)
@@ -142,7 +386,8 @@ namespace FOB.AtasDemo
                     SimulatorId = simId0, SessionPlan = _cfg?.PlanText ?? ("Konfiguration fehlt: " + _cfgError),
                     StartedUtc = DemoJson.Iso(Now),
                 });
-                Log("run-start", $"Adapter {AdapterVersion}, {Br0Core.Name} {Br0Core.Version}. Standard: NICHT scharf." + (_cfg is null ? " Konfiguration fehlt: " + _cfgError : ""));
+                Log("run-start", $"Adapter {AdapterVersion}, {Br0Core.Name} {Br0Core.Version}. Standard: NICHT scharf. Bibliotheken: {LibResolver.Source}." + (_cfg is null ? " Konfiguration fehlt: " + _cfgError : ""));
+                _timer ??= new Timer(_ => Tick(), null, 5000, 5000);   // Status/Uhr erst für eine Instanz, die wirklich auf einem Chart rechnet
             }
             if (_engine is not null || _cfg is null) return;
             // Physische Kontrakt-Tickgröße aus config/instruments – NIE InstrumentInfo.TickSize (das ist die gruppierte Chart-Tickgröße, Scale 4 = 1,00).
@@ -241,7 +486,8 @@ namespace FOB.AtasDemo
                 _shadow!.OnSignal(s, w!, Now);
                 if (!live) { _journal!.Write(new DemoEvent { T = DemoJson.Iso(Now), Type = "history-signal", Sig = s.Id, Kind = s.Kind, Session = s.Session, Day = s.Day, Side = s.Long ? "Long" : "Short", Mt = DemoJson.Iso(s.DecidedAt), Ref = s.RefPrice, Stop = s.Stop, Text = "Aus Historie/Warm-up – nie gehandelt" }); continue; }
                 var gate = Gate();
-                Exec(_ctl!.OnSignal(s, Now, w!.CloseOutUtc, gate, Security?.BestBidPrice > 0 ? Security.BestBidPrice : null, Security?.BestAskPrice > 0 ? Security.BestAskPrice : null));
+                try { JournalQuote(s); } catch (Exception ex) { try { Log("error", "Kursprotokoll: " + ex.Message); } catch { } }
+                Exec(_ctl!.OnSignal(s, Now, w!.CloseOutUtc, gate, QuoteBid(), QuoteAsk()));
             }
         }
 
@@ -261,15 +507,101 @@ namespace FOB.AtasDemo
 
         private bool Realtime => (DateTime.UtcNow - _lastTradeWall).TotalSeconds <= 30;
 
+        // ATAS 8 liefert Security.BestBid/AskPrice im Simulator teils als 0 – daher bestes Geld/Brief
+        // zusätzlich aus OnBestBidAskChanged mitführen. Nur frische Kurse (≤ 30 s), sonst null (fail-closed).
+        protected override void OnBestBidAskChanged(MarketDataArg depth)
+        {
+            if (depth.Price <= 0) return;
+            lock (_lk)
+            {
+                if (depth.IsAsk) { _bboAsk = depth.Price; _bboAskWall = DateTime.UtcNow; }
+                else if (depth.IsBid) { _bboBid = depth.Price; _bboBidWall = DateTime.UtcNow; }
+            }
+        }
+
+        private const double MaxQuoteAgeSeconds = 30;
+
+        /// <summary>Geld/Brief für Gate und Order: 1. Security.BestBid/AskPrice (Alter unbekannt), 2. letzter OnBestBidAskChanged-Kurs ≤ 30 s, sonst null.</summary>
+        private (decimal? Px, string Source, double? AgeMs) Quote(bool ask)
+        {
+            decimal sec = ask ? Security?.BestAskPrice ?? 0 : Security?.BestBidPrice ?? 0;
+            if (sec > 0) return (sec, "Security", null);
+            lock (_lk)
+            {
+                decimal px = ask ? _bboAsk : _bboBid; var wall = ask ? _bboAskWall : _bboBidWall;
+                if (px <= 0 || wall == DateTime.MinValue) return (null, "kein Kurs", null);
+                double age = (DateTime.UtcNow - wall).TotalMilliseconds;
+                return age <= MaxQuoteAgeSeconds * 1000 ? (px, "BBO-Ereignis", age) : (null, $"BBO-Ereignis zu alt ({age / 1000:0} s)", age);
+            }
+        }
+
+        private decimal? QuoteAsk() => Quote(true).Px;
+        private decimal? QuoteBid() => Quote(false).Px;
+
+        /// <summary>Für Status/Dashboard: Geld, Brief, Quelle und Alter (nur lesend).</summary>
+        private object QuoteStatus()
+        {
+            var a = Quote(true); var b = Quote(false);
+            return new { bid = b.Px, ask = a.Px, bidSource = b.Source, askSource = a.Source, bidAgeMs = b.AgeMs, askAgeMs = a.AgeMs, maxAgeSeconds = MaxQuoteAgeSeconds };
+        }
+
+        /// <summary>Kurse zum Signalzeitpunkt protokollieren: Signalpreis, erwarteter Fill und dessen Quelle (Brief/Geld oder Rückfall Signalpreis).</summary>
+        private void JournalQuote(Br0Signal s)
+        {
+            var a = Quote(true); var b = Quote(false);
+            var side = s.Long ? a : b;
+            decimal expected = side.Px ?? s.RefPrice;
+            string F(decimal? x) => x?.ToString(CultureInfo.InvariantCulture) ?? "";
+            string A(double? x) => x is { } v ? v.ToString("0", CultureInfo.InvariantCulture) : "";
+            _journal!.Write(new DemoEvent
+            {
+                T = DemoJson.Iso(Now), Type = "quote", Sig = s.Id, Kind = s.Kind, Session = s.Session, Day = s.Day, Side = s.Long ? "Long" : "Short", Ref = s.RefPrice, Px = expected, Stop = s.Stop,
+                Text = side.Px is null ? $"Erwarteter Fill = Signalpreis {F(s.RefPrice)} (kein frischer {(s.Long ? "Brief" : "Geld")}kurs: {side.Source})" : $"Erwarteter Fill {F(expected)} = {(s.Long ? "Brief" : "Geld")}kurs ({side.Source})",
+                Info = new Dictionary<string, string>
+                {
+                    ["bid"] = F(b.Px), ["ask"] = F(a.Px), ["bidSource"] = b.Source, ["askSource"] = a.Source, ["bidAgeMs"] = A(b.AgeMs), ["askAgeMs"] = A(a.AgeMs),
+                    ["expected"] = F(expected), ["expectedSource"] = side.Px is null ? "Signalpreis" : (s.Long ? "Brief" : "Geld") + " · " + side.Source,
+                },
+            });
+        }
+
         // ---------- Gate ----------
-        private SimulatorFacts Facts()
+        /// <summary>
+        /// Konto-/Verbindungsfakten fürs Gate. Verbindung, Stop-Orders und OCO kommen vom Connector, dem das Portfolio gehört (ATAS 8 setzt
+        /// <c>Connector</c> der Strategie nie); die Kontoart von ATAS oder – nur ohne ATAS-Angabe – aus dem Besitzer-Connector (siehe <see cref="AtasAccountProbe"/>).
+        /// </summary>
+        private SimulatorFacts Facts() => FactsWithSource().Facts;
+
+        private (SimulatorFacts Facts, string KindSource, string? OwnerType, bool BrokerInfo) FactsWithSource()
         {
             var p = Portfolio;
             bool replay = false;
             try { replay = p is not null && ATAS.DataFeedsCore.Extensions.IsReplay(p); } catch { replay = true; }
-            var con = Connector;
-            return new SimulatorFacts(p?.AccountKind?.ToString(), p?.IsRealAccount ?? true, replay, p?.AccountID,
-                con?.IsConnected ?? false, con?.IsSupportedStopOrders ?? false, con?.IsSupportedServerOCO ?? false);
+            var owner = OwnerConnector(p);
+            string? ownerType = owner?.GetType().FullName;
+            bool broker = false;
+            try { broker = p is not null && AtasAccountProbe.HasBrokerInfo(p); } catch { broker = true; }
+            var (kind, source) = AtasAccountProbe.Kind(p?.AccountKind?.ToString(), ownerType, broker);
+            bool connected = false, stops = false, oco = false;
+            try { connected = owner?.IsConnected ?? false; stops = owner?.IsSupportedStopOrders ?? false; oco = owner?.IsSupportedServerOCO ?? false; } catch { connected = stops = oco = false; }
+            return (new SimulatorFacts(kind, p?.IsRealAccount ?? true, replay, p?.AccountID, connected, stops, oco), source, ownerType, broker);
+        }
+
+        private sealed record OwnerCache(Portfolio? P, IDataFeedConnector? C, string Detail, DateTime At);
+        private OwnerCache? _owner;
+
+        /// <summary>Besitzer-Connector des Portfolios, höchstens alle 5 s neu gesucht (Reflexion); Portfoliowechsel → sofort neu.</summary>
+        private IDataFeedConnector? OwnerConnector(Portfolio? p) => OwnerLookup(p).C;
+
+        private OwnerCache OwnerLookup(Portfolio? p)
+        {
+            var o = _owner;
+            if (o is not null && p is not null && ReferenceEquals(o.P, p) && (DateTime.UtcNow - o.At).TotalSeconds < 5) return o;
+            IDataFeedConnector? c = null; string detail;
+            try { (c, detail) = AtasAccountProbe.Resolve(TradingManager, Connector, p); } catch (Exception ex) { c = null; detail = "Suche fehlgeschlagen: " + ex.GetType().Name; }
+            var n = new OwnerCache(p, c, detail, DateTime.UtcNow);
+            _owner = n;
+            return n;
         }
 
         private int ForeignActive() =>
@@ -302,7 +634,7 @@ namespace FOB.AtasDemo
             // Genau EINE orderfähige Instanz je Simulator-Portfolio (über alle Charts, ATAS-Fenster und Prozesse dieses PCs).
             if (!TryTakeLock(f.PortfolioId)) { _arming.Disarm("Eine andere FOB-Demo-Instanz ist bereits orderfähig – diese bleibt Shadow"); Log("arm-refused", "Zweite Instanz – nur Shadow"); return; }
             if (!_restored) Restore();
-            Log("armed", $"Neue Einstiege erlaubt (Simulator positiv erkannt, Portfolio freigegeben). Connector: Stop-Orders {(f.SupportsStopOrders ? "ja" : "nein")}, " +
+            Log("armed", $"Neue Einstiege erlaubt (Simulator positiv erkannt: {FactsWithSource().KindSource}; Portfolio freigegeben). Connector: Stop-Orders {(f.SupportsStopOrders ? "ja" : "nein")}, " +
                 $"OCO serverseitig {(f.SupportsServerOco ? "ja" : "nein – Gegenseite storniert der Bot selbst nach einem Ausstieg")}");
         }
 
@@ -476,9 +808,9 @@ namespace FOB.AtasDemo
                         chart = ChartStatus(), orderInstance = _lock is not null,
                         position = pos is { } p ? new { side = p.Long ? "Long" : "Short", qty = p.Qty, avg = p.Avg, stop = p.Stop, target = p.Target, signalId = _ctl.CurrentSignalId } : null,
                         reportedNet = n == int.MinValue ? (int?)null : n,
-                        feed = new { lastTradeWallUtc = _lastTradeWall == DateTime.MinValue ? null : DemoJson.Iso(Utc(_lastTradeWall)), lastTradeMarketUtc = _lastTradeMarket == DateTime.MinValue ? null : DemoJson.Iso(Utc(_lastTradeMarket)), connected = Connector?.IsConnected ?? false },
+                        feed = new { lastTradeWallUtc = _lastTradeWall == DateTime.MinValue ? null : DemoJson.Iso(Utc(_lastTradeWall)), lastTradeMarketUtc = _lastTradeMarket == DateTime.MinValue ? null : DemoJson.Iso(Utc(_lastTradeMarket)), connected = OwnerConnector(Portfolio)?.IsConnected ?? false },
                         lastBarCloseUtc = _engine.LastBarClose is { } lb ? DemoJson.Iso(lb) : null,
-                        tradesReceived = _tradesReceived, account = AccountStatus(), session = SessionStatus(now), techActive = TechActive, techRunning = _tech.Running,
+                        tradesReceived = _tradesReceived, account = AccountStatus(), session = SessionStatus(now), techActive = TechActive, techRunning = _tech.Running, quote = QuoteStatus(),
                     });
                 }
                 catch (Exception ex) { try { Log("error", "Status: " + ex.Message); } catch { } }
@@ -502,11 +834,12 @@ namespace FOB.AtasDemo
         /// <summary>Konto-Prüfung wie vor jeder Order (nur lesend): positiv als ATAS-Simulator erkannt + exakt freigegebenes Portfolio.</summary>
         private object AccountStatus()
         {
-            var f = Facts();
+            var (f, kindSource, ownerType, broker) = FactsWithSource();
             var b = DemoGate.AccountBlockers(f, ApprovedPortfolio?.Trim());
             return new
             {
-                ok = b.Count == 0, blockers = b, kind = f.AccountKind, isReal = f.IsRealAccount, replay = f.IsReplay, connected = f.Connected,
+                ok = b.Count == 0, blockers = b, kind = f.AccountKind, kindSource, connector = ownerType, owners = OwnerLookup(Portfolio).Detail, brokerInfo = broker,
+                atasKind = Portfolio?.AccountKind?.ToString(), isReal = f.IsRealAccount, replay = f.IsReplay, connected = f.Connected,
                 approvedSet = !string.IsNullOrWhiteSpace(ApprovedPortfolio), stopOrders = f.SupportsStopOrders, serverOco = f.SupportsServerOco,
             };
         }
@@ -532,7 +865,7 @@ namespace FOB.AtasDemo
                 updatedUtc = DemoJson.Iso(now), adapterVersion = AdapterVersion, strategy = Br0Core.Name, strategyVersion = Br0Core.Version, runId = _journal.RunId,
                 state = "gesperrt", phase = "Halted", armed = false, ordersAllowed = false, blockers = _chartBlockers, haltReason = _chartBlockers.FirstOrDefault(),
                 waiting = _chartBlockers.FirstOrDefault(), chart = ChartStatus(), orderInstance = false, atasStrategyState = State.ToString(),
-                feed = new { lastTradeWallUtc = _lastTradeWall == DateTime.MinValue ? null : DemoJson.Iso(Utc(_lastTradeWall)), connected = Connector?.IsConnected ?? false },
+                feed = new { lastTradeWallUtc = _lastTradeWall == DateTime.MinValue ? null : DemoJson.Iso(Utc(_lastTradeWall)), connected = OwnerConnector(Portfolio)?.IsConnected ?? false },
                 contract = Security?.Code, accountKind = Portfolio?.AccountKind?.ToString(), tradesReceived = _tradesReceived, account = AccountStatus(),
             });
         }
@@ -572,8 +905,8 @@ namespace FOB.AtasDemo
                 IsArmed = () => _arming.Armed,
                 Arm = Arm,
                 Gate = Gate,
-                Ask = () => Security?.BestAskPrice > 0 ? Security.BestAskPrice : null,
-                Bid = () => Security?.BestBidPrice > 0 ? Security.BestBidPrice : null,
+                Ask = QuoteAsk,
+                Bid = QuoteBid,
                 Tick = () => _cfg!.Instrument.TickSize,
                 Day = TechDay,
                 Now = () => Now,
