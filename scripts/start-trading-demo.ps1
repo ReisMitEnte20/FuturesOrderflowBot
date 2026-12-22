@@ -114,7 +114,7 @@ $capRoot = Join-Path $repo 'artifacts\atas-capture'
 $fwd = $null
 if (Test-Path $fwdFile) {
     try { $fwd = Get-Content $fwdFile -Raw -Encoding UTF8 | ConvertFrom-Json; if ($fwd.captureRoot) { $capRoot = $fwd.captureRoot } } catch { Warn "forward-register.json unlesbar: $($_.Exception.Message)" }
-    if ($fwd -and $fwd.registerDir -and -not ($fwd.registerDir.TrimEnd('\') -like "$($repo.TrimEnd('\'))\*")) { Warn "Zentrales Vorwärtsregister liegt in einem anderen Ordner ($($fwd.registerDir)) – dieses Backend importiert NICHT automatisch." }
+    if ($fwd -and $fwd.registerDir -and -not ($fwd.registerDir.TrimEnd('\') -like "$($repo.TrimEnd('\'))\*")) { Info "Zentrales Vorwärtsregister liegt in einem anderen Worktree ($($fwd.registerDir)) – ein hier neu gestartetes Backend nutzt dessen artifacts-Ordner (Artifacts:Root)." }
     elseif ($fwd) { Ok 'Vorwärtsregister: zentral in diesem Ordner – automatischer Import nach jedem Sessionende.' }
 } else { Info 'Keine Festlegung des Vorwärtsregisters (%APPDATA%\FOB\forward-register.json) – Import nur per Knopf „Neue Sessions einlesen“.' }
 try {
@@ -176,7 +176,18 @@ if (Test-Port 5034) {
 } elseif ($DryRun) { Info 'würde Backend starten (:5034)' }
 else {
     Info 'Starte Backend (eigenes Fenster, erster Start baut ~1 Minute) …'
-    $cmd = "Set-Location '$repo'; `$host.UI.RawUI.WindowTitle = 'FOB Backend :5034 (nicht schließen)'; dotnet run --project src\TradingBot.DevDashboard\TradingBot.DevDashboard.csproj --launch-profile http"
+    # Zentrales Forward-Register (Marker %APPDATA%\FOB\forward-register.json): liegt es in einem anderen Worktree, liest das Backend
+    # dessen artifacts-Ordner (Artifacts:Root), damit Register, Auto-Import und P1-Referenz nicht doppelt entstehen. Nichts wird kopiert.
+    $artRoot = $null
+    $marker = Join-Path $env:APPDATA 'FOB\forward-register.json'
+    if (Test-Path $marker) {
+        try {
+            $rd = (Get-Content $marker -Raw -Encoding UTF8 | ConvertFrom-Json).registerDir
+            if ($rd) { $cand = (Resolve-Path (Join-Path $rd '..\..\..') -ErrorAction Stop).Path; if ((Split-Path $cand -Leaf) -eq 'artifacts' -and $cand -ne (Join-Path $repo 'artifacts')) { $artRoot = $cand } }
+        } catch { Warn "Register-Marker nicht lesbar – Backend nutzt den eigenen artifacts-Ordner." }
+    }
+    $envSet = if ($artRoot) { Info "Zentrales Register: $artRoot"; "`$env:Artifacts__Root = '$artRoot'; " } else { '' }
+    $cmd = "Set-Location '$repo'; `$host.UI.RawUI.WindowTitle = 'FOB Backend :5034 (nicht schließen)'; ${envSet}dotnet run --project src\TradingBot.DevDashboard\TradingBot.DevDashboard.csproj --launch-profile http"
     Start-Process powershell -ArgumentList '-NoExit', '-NoProfile', '-Command', $cmd -WorkingDirectory $repo | Out-Null
 }
 
@@ -210,7 +221,7 @@ if (-not $DryRun) {
     if (Wait-Url "$api/api/demo/control" 240) { Ok 'Backend antwortet.' } else { Fail 'Backend antwortet nicht – Fenster „FOB Backend“ prüfen.' }
     Info 'Warte auf Dashboard …'
     if (Wait-Url "$ui/" 120) { Ok 'Dashboard antwortet.' } else { Fail 'Dashboard antwortet nicht – Fenster „FOB Dashboard“ prüfen.' }
-    if (-not $NoBrowser) { Start-Process "$ui/demo" | Out-Null; Ok "Geöffnet: $ui/demo" }
+    if (-not $NoBrowser) { Start-Process "$ui/" | Out-Null; Ok "Geöffnet: $ui/ (Kommandozentrale)" }
 }
 
 $c = Get-Json "$api/api/demo/control"
@@ -235,5 +246,6 @@ Write-Host ''
 $fc = if ($front) { $front } else { 'MNQ-Monatskontrakt' }
 Write-Host ('  In ATAS: ' + $fc + '-Chart 1 Minute, Scale 1 · Strategie „FOB · NY-POC + Eröffnungs-Pullback · DEMO“ (Simulator-Portfolio, Kennung eintragen)') -ForegroundColor White
 Write-Host '  · Indikator „FOB Tick-Recorder (nur lesend)“ (Speicherordner leer lassen). Scharf schalten nur bewusst in ATAS.' -ForegroundColor White
-Write-Host "  Status: $ui/demo   ·   Trades: $ui/demo?a=trades" -ForegroundColor White
+Write-Host '  · PULSE R5 Guard 125 als eigene Strategie, zunächst NICHT scharf. Je Simulator-Portfolio nur EINE Strategie scharf.' -ForegroundColor White
+Write-Host "  Kommandozentrale: $ui/   ·   Recorder-Watchdog: $ui/health   ·   Demo-Status: $ui/demo" -ForegroundColor White
 Write-Host ''
