@@ -1,6 +1,101 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-20** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-21** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## Abnahme Tag 2 – Wartungsfenster (2026-12-22, ~18:30Z)
+
+- **22.12. London und NY fehlen vollständig.** ATAS lief nur 03:50–03:54Z, Recorder- und Bridge-Abdeckung 0 %, kein Demo-Handel. Um 18:00:41Z wurde der Rechner neu gestartet. Doku: `%APPDATA%\FOB\recorder-restart-snapshots\LUECKEN-2026-12-22.md`.
+- **Adapter 1.3.5 installiert** bei geschlossenem ATAS, flach (`install.ps1 -AdapterOnly`).
+  - SHA identisch zum Build.
+  - Sicherungen: `atas-demo-install-backups\20261222-190508-v1.3.4` und `%APPDATA%\FOB\rollback\adapter-1.3.4\`.
+  - Wirksam beim nächsten ATAS-Start. Rollback: Dateien aus der Sicherung zurückkopieren.
+- **Backend und Dashboard neu gestartet** (`start-trading-demo.ps1 -NoAtas`). Auto-Import aktiv, Mitschnitte unter `D:\FOB-Forward\atas-capture`; die Aufnahmen vom 21.12. sind dorthin kopiert, SHA geprüft.
+- **Erster Auto-Import:**
+  - London und NY 21.12. „neu“, aber **unvollständig** (ab 08:39:37 bzw. 14:55:19). Ursache: Die Bridge begann bei Neustarts eine neue Datei, und der eingefrorene Import nimmt je Session nur eine Quelle.
+  - Register: 0 vollständig, 2 unvollständig, 16 fehlend. Konto nicht gestartet, P1-Shadow 0 Sessions. Backup nach `D:\FOB-Forward\backup`.
+- **Kontostart frühestens 24.12.:** NY 23.12. vollständig als Vortagsprofil, dann London und NY 24.12. vollständig. Dafür ATAS mit Bridge und Recorder vor 07:30Z starten und **während der Sessions nicht neu starten** (auch keine Chart- oder Strategie-Neustarts).
+- **Gate T:** T1 jetzt mit Sessionabdeckung ≥ 95 %. 21.12. zählt nicht (London 81 %, NY 98 %).
+- **Neu im Dashboard** (Klicktest im echten Browser, 1440 und 390 px): Tagesprotokoll `/api/demo/day`, Kachel „Geld / Brief“ mit Alter, Spalte „Signal → erwartet“. Diagnose: `docs/DEMO_DIAGNOSE_2026-12-21.md`.
+- **Tests:** C# 1355/1355, npm 275/275, `npm run build` OK.
+- **Nicht von Claude** (Herkunft unklar, unverändert gelassen): `config/propfirms/lucid-guard.json` (neu), `docs/alpha4/ALPHA4_PHASE2_RESULTS.md` (geändert).
+- **PULSE 24:** Agent im Worktree `A:\Projects\FOB-pulse24` (`feature/pulse24-multistrategy`, Vorregistrierung 79d42707), nur Shadow, läuft weiter.
+
+## Praktische Abnahme, Tag 1 (2026-12-21, ~09:30Z)
+
+- **Testtrade nicht ausgeführt.** Zwei Versuche wurden abgelehnt:
+  - 08:23Z: „Strategie in ATAS nicht gestartet“.
+  - 09:09Z: „kein Briefkurs (Ask) vom Simulator“. Ursache: `Security.BestAskPrice` bleibt in ATAS 8 im Sim auf 0.
+- **Strategie seit 09:09Z scharf** (London), flat, bisher kein Signal.
+- **Fix gebaut, noch nicht installiert:** Adapter **1.3.5**.
+  - Er führt Geld- und Briefkurs zusätzlich aus `OnBestBidAskChanged` mit.
+  - Nur Kurse, die höchstens 30 s alt sind, sonst null (fail-closed).
+  - Build mit 0 Warnungen, Ladetest OK.
+  - Installation per `install.ps1 -AdapterOnly` und Reload über das Statusleisten-Symbol. Erst wenn flat und nach London oder mit Freigabe. Der Reload schaltet die Strategie unscharf, danach neu scharf schalten und den Testtrade wiederholen.
+- **Gate T (T1):** Die Scharfschaltung durch den Testtrade zählt nicht mehr als „scharfer Tag“ (`PropGateService.TechWindows`, Test ergänzt).
+- **Forward-Register:**
+  - Zentraler Ort: dieses Worktree, `artifacts/strategy-research/forward/b-r0`. Der Marker liegt in `%APPDATA%\FOB\forward-register.json`.
+  - Neue Aufnahmen auf `D:\FOB-Forward\atas-capture`, Backups append-only auf `D:\FOB-Forward\backup`.
+  - Automatischer Import 10 min nach Sessionende: `ForwardAutoIngestService`, `GET/POST /api/backtest/ofv2/forward/auto`, Dashboard-Zeile `fw-auto`. Details: `docs/FORWARD_OPERATIONS.md`.
+  - **Aktiv erst nach dem Neustart des Backends** (Mittagsfenster 11:05–14:20Z). Das laufende Backend ist noch der alte Stand.
+- **Bekannte Adapter-Risiken** (Lib, Installation braucht einen ATAS-Neustart):
+  - Ein Reject oder Fremd-Storno einer Schutzorder setzt nur `HaltReason` und keinen dauerhaften Halt. Nach Flat würde der Bot weiter handeln.
+  - Close-out storniert Stop und Ziel vor der Market-X-Order.
+  - Die X-Order wird nach der Bot-Position bemessen, nicht nach der Plattform-Position. Bei manuellem Schließen kann das eine Gegenposition eröffnen.
+  - Fix vorbereiten. Installation nach NY-Schluss mit Lücken-Doku.
+- **Tests:** C# 1348/1348 und `npm test` 273/273 vor dem Adapter-Fix; PropGate und ForwardAuto 10/10.
+
+## ATAS-Simulator-Einrichtung: Adapter 1.3.2 → 1.3.4, Strategie läuft unscharf (2026-12-21, früh)
+
+- **Ort:** wie unten (`feature/prop-readiness`, Worktree `A:\Projects\FOB-prop-ready`), **nicht committet**.
+- **1.3.2:** „Hinzufügen“ war grau. Ursache: ATAS lädt Strategien als Byte-Array, `Assembly.Location` ist leer. Fix: Lib-Ordner-Fallback auf `%APPDATA%`.
+- **1.3.3/1.3.4:** In ATAS 8.0.16 setzt die Plattform `ChartStrategy.Connector` nie, und „ATAS Sim“ (`OFT.Sbe.SbeConnector`) meldet keine `AccountKind`. Bis 1.3.2 waren Simulator, Verbindung und Stop-Orders deshalb nie bestätigt.
+  - Jetzt: Besitzer-Connector des Portfolios per Typ-Suche.
+  - Die Suche geht durch die Sammel-Fassade `PlatformTradingCore` zum `IConnectorsManager.Connectors`. Von mehreren Haltern zählt der spezifischste; bei Gleichstand gibt es keinen Besitzer und damit eine Sperre.
+  - Kontoart „Simulator“ nur bei Emulations-Connector ohne Broker-FCM/IB. Keine Namensheuristik.
+  - Diagnose `account.owners` enthält nur Typnamen und Portfolio-Anzahlen.
+- **Laufzeit geprüft (ATAS 8.0.16.385):**
+  - Konto = Simulator über SbeConnector, verbunden, Stop-Orders ja.
+  - Freigegebenes Sim-Portfolio exakt gesetzt (Hash `sim-04d0b2280d`).
+  - Strategie gestartet, **nicht scharf**.
+  - Chart MNQH7/M1/Scale 1 ok, NY-Profil ok (Chart-Historie „Tage“ 1 → 3).
+- **Neuladen ohne Neustart:** Nur wenn eine geänderte Strategie-DLL vorliegt, erscheint unten rechts in der Statusleiste ein Chart-Symbol neben der Lizenz-Info. UIA sieht es nicht. Ein Klick lädt die Strategien neu, ohne Lücke in der Tickaufnahme; danach muss die Strategie neu gestartet werden.
+  - Ein ATAS-Neustart war deshalb vermeidbar. Er kostete 52 s Ticks.
+  - Alle Lücken stehen in `%APPDATA%\FOB\recorder-restart-snapshots\LUECKEN-2026-12-21.md`.
+- **Dashboard:** `/demo` zeigt Kontoart und Herkunft korrekt (vorher „Kontoart unbekannt“ bzw. „ATAS meldet“).
+- **Tests:** dotnet AtasDemo+DevDashboard 334/334. Ladeprüfung (wie ATAS, .NET 10) 21/21 Konto-Fälle. Voller Testlauf und npm-Tests stehen vor dem Commit noch aus.
+- **Offen:**
+  - P1-Shadow wertet im Backend dieses Worktrees nicht aus: Referenzlauf `e60-20261211-011303` und Vorwärts-Ledger fehlen hier. Rohdaten (Bridge-Mitschnitt, Tick-Recorder) laufen.
+  - Wo das Vorwärtsregister geführt wird, muss der Nutzer entscheiden.
+- **Nächster Schritt:** Nutzer löst den technischen Testtrade selbst aus und schaltet danach selbst scharf. Danach Commit (nach Freigabe).
+
+## Prop-Readiness: Weg zur ersten Lucid-Evaluation (2026-12-20, abends)
+
+- **Ort:** Branch `feature/prop-readiness` (von main 5471c9ad), Worktree `A:\Projects\FOB-prop-ready`. Nicht gepusht.
+  - Lokal committet ist nur die Vorregistrierung `6abbe937` (`docs/PROP_READINESS_GATES.md`, Gates T/R/S). Sie wurde vor Ansicht der Demo-Ergebnisse festgelegt.
+  - Alles Weitere ist **nicht committet**.
+- **Wichtigster Befund:** Die ATAS-Strategie (1.3.1) ist installiert, lief aber seit dem 14.12. **nie auf einem Chart**.
+  - Das Journal enthält keinen Live-Lauf, nur einen historischen vom 13.11.
+  - Damit steht Gate T bei 0/10 scharfen Tagen und 0/8 Trades. Die Forward-Uhr startet erst, wenn die Strategie im **ATAS-Simulator-Portfolio** läuft; die Lucid/Rithmic-Verbindung liefert dabei nur die Daten.
+- **Neu (nur lesen bzw. nicht angeschlossen):**
+  - `PropGateService` + `GET /api/demo/gates`: wertet Gate T1–T8 aus dem Demo-Journal aus. Gezählt werden nur Läufe ab 14.12, technische und historische Läufe nicht.
+    - Umsetzung der vorregistrierten Kriterien:
+      - T1: Tage mit Gate-Ereignis „Orders erlaubt“.
+      - T3: Stop+Ziel ≤ 5 s nach dem Einstiegs-Fill.
+      - T4: Ausstieg spätestens Sessionende + 2 min (laut config/sessions), am selben Tag.
+      - T5: Front-Kontrakt laut CME-Rollkalender.
+      - T6: Modell-Fill oder begründeter Skip.
+      - T7: |ATAS-Einstieg − Modell-Einstieg| ≤ 2 Ticks im Mittel.
+      - T8: keine Halts ohne Grund und keine abgelehnten Orders.
+  - Dashboard `/demo`: neue Kachel „Weg zur ersten Lucid-Evaluation · Gate T“.
+  - Bobby (lokale KI) bekommt vier neue nur-lesende Kontextquellen: `prop-gate-t`, `demo-control`, `demo-trades` (ohne technische Tests) und `prop-gates`. Darin stehen keine Kontokennungen.
+  - `LucidAccountGuard` (Gate R1–R7) + `config/propfirms/lucid-guard.json`: eine reine Prüffunktion.
+    - Prüft MLL (EOD-Trailing mit Lock), eigenen Tagesstopp 600, Lucid-DLL, max. 3 MNQ, kein Pyramidisieren, keine Einstiege nach 15:30 ET, Glattstellung ab 15:40 ET, Kill-Switch, freigegebenes Konto. Consistency gibt nur eine Warnung aus.
+    - **An keine Order angeschlossen.** Anschluss und Freigabe eines Eval-Kontos brauchen eine ausdrückliche Nutzerfreigabe.
+  - Null-Edge-Kontrolle (`research/alpha4/experiments/null_edge.py`, 300 Wiederholungen mit Zufallsrichtung und P0-Geometrie):
+    - Zufall besteht 5,3 von 129 Fenstern im Mittel (p95 30, max 52). P0 besteht 59/129, p = 0,003.
+    - Geometrie allein besteht also nicht. Die Prüfung ist aber in-sample (P0 wurde auf 2026 ausgewählt) und damit keine unabhängige Bestätigung.
+- **Tests:** dotnet 1331/1331, npm 269/269, Prod-Build ok.
+- **Nächster Schritt (Nutzer, in ATAS):** Chart MNQH7 · 1 Minute · Scale 1 öffnen, die Strategie „FOB · NY-POC + Eröffnungs-Pullback · DEMO“ darauf starten, das ATAS-**Simulator**-Portfolio wählen und freigeben, dann scharf schalten. Danach `/demo` prüfen.
 
 ## PROJECT ALPHA IV – Phase 2: Research Completion (2026-12-20)
 

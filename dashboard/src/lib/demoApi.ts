@@ -11,7 +11,24 @@ export interface DemoNow {
   state: string; headline: string; why: string; adapterReporting: boolean; statusAgeText: string | null; feed: string; feedText: string; armed: boolean | null;
   ordersAllowed: boolean | null; blockers: string[]; account: string | null; mode: string | null; contract: string | null; strategy: string | null; strategyVersion: string | null;
   adapterVersion: string | null; runId: string | null; position: DemoPosition | null; haltReason: string | null; journalRoot: string; install: DemoInstall;
-  lastTradeMarketUtc: string | null; updatedUtc: string | null; chart?: DemoChart | null; today?: DemoToday | null;
+  lastTradeMarketUtc: string | null; updatedUtc: string | null; chart?: DemoChart | null; today?: DemoToday | null; quote?: DemoQuote | null;
+}
+/** Geld/Brief laut Adapter (ab 1.3.5). Quelle „Security“ = ATAS-Feld ohne Zeitstempel, „BBO-Ereignis“ = letzte Kursmeldung mit Alter. */
+export interface DemoQuote { bid: number | null; ask: number | null; bidSource: string | null; askSource: string | null; bidAgeMs: number | null; askAgeMs: number | null; maxAgeSeconds: number | null; statusAgeSeconds: number }
+/** Klartext + Ton für Geld/Brief: Alter = Kursalter beim letzten Status + Alter des Status selbst. Nie grün aus alten Daten. */
+export function quoteLine(q: DemoQuote | null | undefined, adapterVersion: string | null): { text: string; sub: string; ok: boolean | null } {
+  if (!q) return { text: "Adapter meldet keine Kurse", sub: adapterVersion && adapterVersion < "1.3.5" ? `ab Adapter 1.3.5 (installiert: ${adapterVersion}) – Testtrade braucht frischen Briefkurs` : "kein Kursstatus", ok: null };
+  const st = Number.isFinite(q.statusAgeSeconds) ? q.statusAgeSeconds * 1000 : NaN;
+  const age = (ms: number | null, src: string | null) => (src === "Security" ? "Alter unbekannt (ATAS-Feld)" : ms == null ? (src ?? "–") : `${((ms + (Number.isFinite(st) ? st : 0)) / 1000).toFixed(1)} s alt`);
+  const max = (q.maxAgeSeconds ?? 30) * 1000;
+  const fresh = (ms: number | null, src: string | null, px: number | null) => px != null && (src === "Security" ? Number.isFinite(st) && st <= 15000 : ms != null && ms + (Number.isFinite(st) ? st : 0) <= max);
+  const ok = fresh(q.bidAgeMs, q.bidSource, q.bid) && fresh(q.askAgeMs, q.askSource, q.ask);
+  const f = (x: number | null) => (x == null ? "–" : x.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  return {
+    text: `Geld ${f(q.bid)} · Brief ${f(q.ask)}${q.bid != null && q.ask != null ? ` · Spread ${f(q.ask - q.bid)}` : ""}`,
+    sub: `Geld: ${age(q.bidAgeMs, q.bidSource)} · Brief: ${age(q.askAgeMs, q.askSource)} · ohne frischen Kurs (≤ ${q.maxAgeSeconds ?? 30} s) rechnet der Bot mit dem Signalpreis`,
+    ok,
+  };
 }
 /** Chart-Prüfung des Adapters. scale = Chart-Tick / Kontrakt-Tick (MNQ 0,25 → 1, 1,00 → 4). Nur Scale 1 ist erlaubt. */
 export interface DemoChart {
@@ -33,6 +50,8 @@ export interface DemoTrade {
   modelPoints: number | null; modelNetUsd: number | null; hasTicks: boolean; hasBars: boolean; fills: DemoFill[]; technicalTest: boolean;
   /** Monatskontrakt des Journal-Laufs (run.json), z. B. MNQH7 – Replay-Daten stammen aus demselben Lauf. */
   contract?: string | null;
+  /** Ab Adapter 1.3.5: erwarteter Fill zum Signalzeitpunkt (Brief/Geld oder Rückfall Signalpreis) und Quelle. */
+  expectedFill?: number | null; expectedSource?: string | null; quoteText?: string | null;
 }
 export interface DemoBar { t: string; o: number; h: number; l: number; c: number; v: number }
 export interface DemoTick { t: number; p: number; v: number; s: number }
@@ -48,12 +67,29 @@ async function j<T>(path: string, signal?: AbortSignal): Promise<T> {
 export const demoApi = {
   now: (signal?: AbortSignal) => j<DemoNow>("/api/demo/now", signal),
   control: (signal?: AbortSignal) => j<DemoControl>("/api/demo/control", signal),
+  gates: (signal?: AbortSignal) => j<PropGateStatus>("/api/demo/gates", signal),
   ticks: (signal?: AbortSignal) => j<TickDbView>("/api/demo/ticks", signal),
+  day: (day?: string, signal?: AbortSignal) => j<DemoDayTrace>(`/api/demo/day${day ? `?day=${encodeURIComponent(day)}` : ""}`, signal),
   cashflow: (id: string, signal?: AbortSignal) => j<CfRun>(`/api/backtest/ofv2/cashflow/runs/${encodeURIComponent(id)}`, signal),
   trades: (history = false, signal?: AbortSignal) => j<DemoTrade[]>(`/api/demo/trades?history=${history}`, signal),
   replay: (run: string, sig: string, history = false, signal?: AbortSignal) =>
     j<DemoReplay>(`/api/demo/replay?run=${encodeURIComponent(run)}&sig=${encodeURIComponent(sig)}&history=${history}`, signal),
 };
+
+// ------------------------------------------------------------------ Prop-Readiness (Gate T)
+
+/** Ein vorregistriertes Kriterium aus docs/PROP_READINESS_GATES.md. „offen“ = noch zu wenig Daten, nicht verletzt. */
+export type GateState = "ok" | "offen" | "verletzt";
+export interface PropGateCheck { key: string; label: string; state: GateState; value: string; rule: string; details: string[] }
+export interface PropGateStatus { gate: string; overall: "bestanden" | "offen" | "verletzt"; headline: string; forwardStart: string; updatedUtc: string; checks: PropGateCheck[]; note: string }
+/** Zeichen + Wort je Zustand – nie nur Farbe. */
+export const GATE_MARK: Record<GateState, { sym: string; word: string }> = {
+  ok: { sym: "✓", word: "ERFÜLLT" }, offen: { sym: "…", word: "OFFEN" }, verletzt: { sym: "✕", word: "VERLETZT" },
+};
+/** Fortschritt: erfüllte Kriterien von allen; verletzte zuerst nennen. */
+export function gateProgress(g: Pick<PropGateStatus, "checks">): { ok: number; total: number; violated: string[] } {
+  return { ok: g.checks.filter((c) => c.state === "ok").length, total: g.checks.length, violated: g.checks.filter((c) => c.state === "verletzt").map((c) => c.key) };
+}
 
 // ------------------------------------------------------------------ Jetzt
 
@@ -193,4 +229,42 @@ export function cfBest(run: CfRun, plan: "Flex" | "Pro", slip: number, set: stri
   if (rows.length === 0) return null;
   const top = Math.max(...rows.map((r) => r.mean));
   return { variants: rows.filter((r) => top - r.mean < 50).map((r) => r.variant), mean: top };
+}
+
+// ------------------------------------------------------------------ Tagesprotokoll (auch an Tagen ohne Trade)
+
+/** Schrittzustand – serverseitig aus denselben Regeln wie der Bot berechnet. */
+export type TraceStepState = "erfüllt" | "nicht erfüllt" | "offen" | "nicht auswertbar";
+export interface DemoTraceStep { label: string; state: TraceStepState; text: string; price: number | null; time: string | null }
+export interface DemoTraceTrigger { label: string; price: number; text: string }
+export interface DemoTraceSetup { kind: string; name: string; state: "Signal" | "kein Signal" | "wartet" | "aus"; summary: string; steps: DemoTraceStep[]; triggers: DemoTraceTrigger[] }
+export interface DemoTraceDecision { time: string; kind: string; side: string; decision: string; text: string }
+export interface DemoTraceSession {
+  key: string; label: string; phase: "geplant" | "läuft" | "Close-out" | "beendet"; startUtc: string; endUtc: string; closeOutUtc: string; bars: number; expectedBars: number; coverage: string;
+  high: number | null; low: number | null; lastClose: number | null; pocLower: number | null; pocUpper: number | null; pocProfile: string | null; pocMissing: string | null;
+  setups: DemoTraceSetup[]; decisions: DemoTraceDecision[]; recomputed: string[]; verdict: string;
+}
+export interface DemoDayTrace { day: string; runId: string | null; contract: string | null; source: string; generatedUtc: string; nextTrade: string; nextTradeDetail: string; sessions: DemoTraceSession[]; notes: string[] }
+
+/** Zeichen + Wort je Schrittzustand – nie nur Farbe. */
+export const STEP_MARK: Record<TraceStepState, { sym: string; tone: Tone }> = {
+  "erfüllt": { sym: "✓", tone: "ok" }, "nicht erfüllt": { sym: "✕", tone: "stop" }, "offen": { sym: "…", tone: "wait" }, "nicht auswertbar": { sym: "?", tone: "warn" },
+};
+export const SETUP_TONE: Record<DemoTraceSetup["state"], Tone> = { Signal: "ok", "kein Signal": "off", wartet: "wait", aus: "warn" };
+
+/** Abstand des letzten Kurses zur NY-POC-Zone in Punkten (0 = in der Zone; null = unbekannt). */
+export function pocDistance(s: Pick<DemoTraceSession, "lastClose" | "pocLower" | "pocUpper">): number | null {
+  if (s.lastClose == null || s.pocLower == null || s.pocUpper == null) return null;
+  if (s.lastClose > s.pocUpper) return +(s.lastClose - s.pocUpper).toFixed(2);
+  if (s.lastClose < s.pocLower) return +(s.lastClose - s.pocLower).toFixed(2);
+  return 0;
+}
+
+/** Aktuell relevante Triggerpreise der laufenden (sonst der nächsten geplanten) Session, nach Nähe zum letzten Kurs sortiert. */
+export function activeTriggers(t: Pick<DemoDayTrace, "sessions">): { session: string; kind: string; label: string; price: number; text: string; dist: number | null }[] {
+  const s = t.sessions.find((x) => x.phase === "läuft") ?? t.sessions.find((x) => x.phase === "geplant");
+  if (!s) return [];
+  const last = s.lastClose;
+  return s.setups.flatMap((st) => st.triggers.map((g) => ({ session: s.label, kind: st.kind, label: g.label, price: g.price, text: g.text, dist: last == null ? null : +(g.price - last).toFixed(2) })))
+    .sort((a, b) => (a.dist == null || b.dist == null ? 0 : Math.abs(a.dist) - Math.abs(b.dist)));
 }

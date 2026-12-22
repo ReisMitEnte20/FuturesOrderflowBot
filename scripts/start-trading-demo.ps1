@@ -108,6 +108,22 @@ try {
 $old = Join-Path $env:USERPROFILE 'FOB-Ticks'
 if ((Test-Path $old) -and ($old.TrimEnd('\') -ne $root.TrimEnd('\'))) { Info "Ältere Aufnahmen in $old bleiben unverändert dort (nichts wird verschoben oder gelöscht)." }
 
+# ---------------------------------------------------------------- 2a. Vorwärtsregister: Bridge-Mitschnitte + zentrales Register (docs/FORWARD_OPERATIONS.md)
+$fwdFile = Join-Path $env:APPDATA 'FOB\forward-register.json'
+$capRoot = Join-Path $repo 'artifacts\atas-capture'
+$fwd = $null
+if (Test-Path $fwdFile) {
+    try { $fwd = Get-Content $fwdFile -Raw -Encoding UTF8 | ConvertFrom-Json; if ($fwd.captureRoot) { $capRoot = $fwd.captureRoot } } catch { Warn "forward-register.json unlesbar: $($_.Exception.Message)" }
+    if ($fwd -and $fwd.registerDir -and -not ($fwd.registerDir.TrimEnd('\') -like "$($repo.TrimEnd('\'))\*")) { Warn "Zentrales Vorwärtsregister liegt in einem anderen Ordner ($($fwd.registerDir)) – dieses Backend importiert NICHT automatisch." }
+    elseif ($fwd) { Ok 'Vorwärtsregister: zentral in diesem Ordner – automatischer Import nach jedem Sessionende.' }
+} else { Info 'Keine Festlegung des Vorwärtsregisters (%APPDATA%\FOB\forward-register.json) – Import nur per Knopf „Neue Sessions einlesen“.' }
+try {
+    $cfree = (New-Object IO.DriveInfo((Split-Path -Qualifier $capRoot))).AvailableFreeSpace / $GB
+    if ($cfree -lt 5) { Fail ("Bridge-Mitschnitte {0}: nur {1:N1} GB frei – Platz schaffen!" -f $capRoot, $cfree) }
+    elseif ($cfree -lt 20) { Warn ("Bridge-Mitschnitte {0}: nur {1:N1} GB frei (die Bridge schreibt je Handelstag etwa 1–3 GB)." -f $capRoot, $cfree) }
+    else { Ok ("Bridge-Mitschnitte: {0} ({1:N1} GB frei)" -f $capRoot, $cfree) }
+} catch { Warn "Laufwerk der Bridge-Mitschnitte ($capRoot) nicht lesbar." }
+
 # ---------------------------------------------------------------- 2b. Front-Kontrakt aus dem CME-Rollkalender (dieselbe Datei wie Adapter, Recorder, Dashboard)
 $front = $null
 try {

@@ -39,6 +39,25 @@ export interface FwdTick { t: number; p: number; v: number; s: number }
 export interface FwdReplay { session: string; day: string; startUtc: string; endUtc: string; closeOutUtc: string; source: string; probe: boolean; tickData: boolean; ticks: FwdTick[];
   signals: FwdSignal[]; decisions: FwdDecision[]; note: string | null }
 export interface FwdRecorder { root: string; captureId: string | null; file: string | null; bytes: number; lastWriteUtc: string | null; ageSeconds: number | null; note: string }
+/** Automatischer Import (nur im zentralen Register): ruft nach jedem Sessionende den unveränderten Import auf, rechnet P1 nach, sichert. */
+export interface ForwardAutoRun { utc: string; trigger: string; new: number; unchanged: number; rejected: number; running: number; results: string[]; shadow: string | null; backup: string | null; error: string | null }
+export interface ForwardAutoStatus {
+  enabled: boolean; state: string; reason: string; registerDir: string; centralDir: string | null; captureRoot: string; markerPath: string; backupDir: string | null;
+  nextRunUtc: string | null; nextTrigger: string | null; last: ForwardAutoRun | null; recent: ForwardAutoRun[]; logPath: string;
+}
+
+/** Eine Zeile Klartext zum automatischen Import (ehrlich: aus → Grund; Fehler → Fehler; sonst letzter und nächster Lauf). */
+export function autoLine(a: ForwardAutoStatus | null): { tone: "ok" | "warn" | "bad"; text: string } {
+  if (!a) return { tone: "warn", text: "Automatischer Import: Status nicht abrufbar" };
+  if (!a.enabled) return { tone: "warn", text: `Automatischer Import aus – ${a.reason}` };
+  const hm = (iso: string | null) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}. ${iso.slice(11, 16)} UTC` : "–");
+  const next = a.nextRunUtc ? ` · nächster ${hm(a.nextRunUtc)} (${a.nextTrigger})` : "";
+  const l = a.last;
+  if (!l) return { tone: "ok", text: `Automatischer Import aktiv – noch kein Lauf seit Backend-Start${next}` };
+  if (l.error) return { tone: "bad", text: `Automatischer Import: letzter Lauf ${hm(l.utc)} fehlgeschlagen – ${l.error}${next}` };
+  const counts = `${l.new} neu · ${l.unchanged} unverändert · ${l.rejected} abgelehnt`;
+  return { tone: l.rejected > 0 ? "warn" : "ok", text: `Automatischer Import aktiv – zuletzt ${hm(l.utc)}: ${counts}${l.shadow ? ` · ${l.shadow}` : ""}${next}` };
+}
 export interface FwdDecisionRequest { session: string; day: string; marketTime: string; mode: string | null; verdict: FwdVerdict; trigger: number | null; stop: number | null;
   reason: string | null; amends: string | null; botVisible: boolean; seenUntil: string | null; probe: boolean; source: string | null }
 export interface LiveCounters { linesReceived: number; trades: number }
@@ -83,6 +102,7 @@ export const forwardApi = {
   shadowSession: (day: string, session: string, signal?: AbortSignal) =>
     j<import("./alphaApi").Alpha3Session>(`/api/backtest/ofv2/forward/shadow/session?day=${encodeURIComponent(day)}&session=${encodeURIComponent(session)}`, { signal }),
   ingest: () => j<{ results: string[]; view: FwdView }>("/api/backtest/ofv2/forward/ingest", { method: "POST" }),
+  auto: (signal?: AbortSignal) => j<ForwardAutoStatus>("/api/backtest/ofv2/forward/auto", { signal }),
   recorder: (signal?: AbortSignal) => j<FwdRecorder>("/api/backtest/ofv2/forward/recorder", { signal }),
   live: (signal?: AbortSignal) => j<LiveState>("/api/marketdata/live/state", { signal }),
   session: (key: string, day: string, probe: boolean, signal?: AbortSignal) =>

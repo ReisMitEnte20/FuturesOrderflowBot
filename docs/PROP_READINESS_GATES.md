@@ -23,6 +23,14 @@ Alle Punkte müssen erfüllt sein:
 | T7 | Mittlere Einstiegs-Slippage ATAS-Fill gegen Modell-Fill | ≤ 2 Ticks |
 | T8 | Unerklärte Abbrüche, Ausnahmen oder Neustarts mit offener Position | 0 |
 
+**Präzisierung T1 (21.12.2026, vor dem ersten gezählten Forward-Tag, Schwelle unverändert ≥ 10):**
+- Ein Tag zählt nur, wenn **jede** geplante Session (London, New York) von Sessionbeginn bis Close-out zu **≥ 95 %** orderfähig überwacht war.
+- Orderfähig heißt: Gate-Ereignis „Orders erlaubt“, gültig bis zum nächsten Sperr-, Stopp-, Laufende- oder Halt-Ereignis.
+- Zeitfenster technischer Tests zählen nicht.
+- Eine vollständige Tick- oder Bridge-Aufnahme allein ist keine überwachte Session. Daten verfügbar, Strategie geladen, gestartet, scharf und orderfähig sind getrennte Zustände.
+- Das Dashboard zeigt je Tag den Anteil pro Session und die Lücken ohne Orderfähigkeit.
+- Anlass: 21.12. London nur zu 81 % orderfähig (Lücken u. a. 08:00:00–08:23:50 und 08:39:24–08:46:52), NY 104 s ohne Orderfähigkeit durch einen ATAS-Neustart (98 %).
+
 Gate T sagt **nichts** über die Rentabilität. Es prüft nur, ob die Kette Signal → Order → Schutz → Ausstieg → Journal zuverlässig arbeitet.
 
 ## Gate R – Kontoschutz (muss vor der ersten Eval-Order eingebaut und getestet sein)

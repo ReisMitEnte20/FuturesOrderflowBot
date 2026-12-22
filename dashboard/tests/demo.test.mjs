@@ -93,3 +93,39 @@ test("Kontrollzentrale: rote Punkte zuerst, Zeichen statt nur Farbe", async () =
   assert.equal(checkSummary([]).first, null);
   for (const k of ["ok", "warn", "bad", "info"]) assert.ok(CHECK_MARK[k].sym && CHECK_MARK[k].word);
 });
+
+test("Gate T: Fortschritt zählt erfüllte Kriterien, verletzte werden benannt, jedes Wort ohne Farbe lesbar", async () => {
+  const { gateProgress, GATE_MARK } = await import("../src/lib/demoApi.ts");
+  const c = (key, state) => ({ key, label: key, state, value: "", rule: "", details: [] });
+  const p = gateProgress({ checks: [c("T1", "offen"), c("T2", "ok"), c("T3", "verletzt"), c("T4", "ok")] });
+  assert.deepEqual(p, { ok: 2, total: 4, violated: ["T3"] });
+  for (const k of ["ok", "offen", "verletzt"]) assert.ok(GATE_MARK[k].word.length > 0);
+});
+
+import { pocDistance, activeTriggers, STEP_MARK } from "../src/lib/demoApi.ts";
+test("Tagesprotokoll: Abstand zur NY-POC-Zone und relevante Trigger der laufenden Session", () => {
+  assert.equal(pocDistance({ lastClose: 28019, pocLower: 27629.75, pocUpper: 27630.25 }), 388.75);
+  assert.equal(pocDistance({ lastClose: 27630, pocLower: 27629.75, pocUpper: 27630.25 }), 0);
+  assert.equal(pocDistance({ lastClose: 27600, pocLower: 27629.75, pocUpper: 27630.25 }), -29.75);
+  assert.equal(pocDistance({ lastClose: null, pocLower: 1, pocUpper: 2 }), null);
+  const mk = (phase, last, trig) => ({ key: phase, label: phase, phase, lastClose: last, setups: [{ kind: "OIP-P", triggers: trig }] });
+  const t = { sessions: [mk("beendet", 1, [{ label: "alt", price: 5, text: "" }]), mk("läuft", 100, [{ label: "weit", price: 130, text: "" }, { label: "nah", price: 95, text: "" }])] };
+  const r = activeTriggers(t);
+  assert.deepEqual(r.map((x) => x.label), ["nah", "weit"]);
+  assert.equal(r[0].dist, -5);
+  assert.deepEqual(activeTriggers({ sessions: [mk("beendet", 1, [{ label: "alt", price: 5, text: "" }])] }), []);
+  for (const k of ["erfüllt", "nicht erfüllt", "offen", "nicht auswertbar"]) assert.ok(STEP_MARK[k].sym.length > 0);
+});
+
+import { quoteLine } from "../src/lib/demoApi.ts";
+test("Geld/Brief: Alter sichtbar, alte Kurse nie ok, fehlende Kurse ehrlich benannt", () => {
+  assert.equal(quoteLine(null, "1.3.4").ok, null);
+  assert.match(quoteLine(null, "1.3.4").sub, /ab Adapter 1\.3\.5/);
+  const fresh = quoteLine({ bid: 100, ask: 100.25, bidSource: "BBO-Ereignis", askSource: "BBO-Ereignis", bidAgeMs: 400, askAgeMs: 900, maxAgeSeconds: 30, statusAgeSeconds: 1 }, "1.3.5");
+  assert.equal(fresh.ok, true);
+  assert.match(fresh.text, /Spread 0,25/);
+  assert.match(fresh.sub, /Brief: 1\.9 s alt/);
+  const stale = quoteLine({ bid: 100, ask: 100.25, bidSource: "BBO-Ereignis", askSource: "BBO-Ereignis", bidAgeMs: 400, askAgeMs: 900, maxAgeSeconds: 30, statusAgeSeconds: 45 }, "1.3.5");
+  assert.equal(stale.ok, false);                                  // Status selbst ist alt → nicht grün
+  assert.equal(quoteLine({ bid: null, ask: null, bidSource: "kein Kurs", askSource: "kein Kurs", bidAgeMs: null, askAgeMs: null, maxAgeSeconds: 30, statusAgeSeconds: 1 }, "1.3.5").ok, false);
+});
