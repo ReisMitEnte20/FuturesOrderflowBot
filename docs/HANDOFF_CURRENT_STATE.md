@@ -1,6 +1,22 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-20** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-22** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## PROJECT PULSE 24 – Tranche 1 (2026-12-22)
+
+- **Ort:** Worktree `A:\Projects\FOB-pulse24`, Branch `feature/pulse24-multistrategy` (Basis `origin/main` 5471c9ad; lokales `main` ist veraltet). Nicht gepusht, nicht gemergt.
+- **Ergebnis: kein Edge.** Register PULSE24-R1 (vor dem Lauf committet): 5 testbare Familien S1/S2/S4/S5/S6 auf NQ 1m 24h (Kaggle, Klasse D),
+  DEV 03.01.2023–28.06.2024 (386 Börsentage). Alle Familien schon **brutto** negativ (−0,55 … −1,82 USD/Trade), netto −1.833 … −3.474 USD, PF 0,72–0,87,
+  Holm-p 1,0. **VAL und Holdout bleiben versiegelt** (Lab erzwingt die Sperre). S3 (Absorption, echter Orderflow) nicht testbar: nur 1 echter Forschungs-Ticktag (03.12.).
+  BE +30 und Trailing machen keine Familie positiv. Details `docs/pulse24/PULSE24_RESULTS.md`.
+- **Gebaut:** `src/TradingBot.Pulse24` (abhängigkeitsfreier kausaler Kern S1–S6, CME-Kalender America/Chicago mit Feiertagen 2023–2027 + Quellen,
+  fail-closed Gate mit persistentem Tageszähler, konservative Simulation, Statistik), `src/TradingBot.Pulse24Lab` (Phasen-/Forward-Sperre),
+  `config/strategies/pulse24.json`, `config/calendars/cme-equity-holidays.json`, `research/pulse24/{data_audit,export_bars}.py`.
+- **Daten-Audit:** Klasse A 0 Forschungstage (18.12. vollständig, aber Forward-Reserve), B 1 Tag (03.12., PARTIAL), C 448 Sessions (vorbelastet), D 767 NQ-Tage 24h.
+- **Tests:** `dotnet test` 1338/1338 (davon 21 neu `Pulse24Tests`), Build 0 Fehler (11 vorbestehende Warnungen, keine aus PULSE 24). Kein npm-Lauf (kein Frontend geändert).
+- **Nicht in Tranche 1:** Multi-Strategy-Umbau, ATAS-Strategie, Dashboard (nur Entwurf `docs/pulse24/MULTI_STRATEGY_ARCHITECTURE.md`). Keine ATAS-Interaktion, keine Orders.
+- **Nächster Schritt:** echte MNQ-Tick-Historie (ATAS-Replay-Jahreslauf, Nutzerentscheidung) für S3/Orderflow; PULSE-24-Shadow ohne Orders auf Forward-Daten;
+  Live-Decision-Dashboard (Ports 5134/5999).
 
 ## PROJECT ALPHA IV – Phase 2: Research Completion (2026-12-20)
 
