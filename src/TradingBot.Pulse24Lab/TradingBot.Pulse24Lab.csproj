@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- PULSE 24 Lab – lokales Forschungsprogramm (Register PULSE24-R1). Liest nur lokale Bar-Dateien, schreibt Ergebnisse in einen privaten Ordner.
+       Keine Execution-, Broker- oder Netzwerk-Referenz. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TradingBot.Pulse24\TradingBot.Pulse24.csproj" />
+  </ItemGroup>
+
+</Project>

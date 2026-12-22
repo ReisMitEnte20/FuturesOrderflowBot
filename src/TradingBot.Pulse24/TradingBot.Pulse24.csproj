@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- PULSE 24 – kausaler Signal-Kern (eine Implementierung fuer Backtest, Replay, Shadow und spaeter ATAS).
+       Bewusst OHNE Projekt-/Paketabhaengigkeiten: keine Execution-, Broker-, Netzwerk- oder ATAS-Referenz.
+       Die Strategie erzeugt nur Signale; die Simulation ist reine Forschung (Register docs/pulse24/PULSE24_REGISTER.md). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+</Project>
