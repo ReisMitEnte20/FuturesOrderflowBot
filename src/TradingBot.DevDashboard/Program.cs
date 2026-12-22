@@ -11,6 +11,9 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Read-only API-Services (keine Order-/Broker-/Execution-Referenz).
 var repoRoot = RepoLocator.FindRoot(builder.Environment.ContentRootPath);
+// Ablage für Läufe, Register und Mitschnitte. Standard: <Repo>/artifacts. Artifacts:Root erlaubt, neuen Code gegen das bestehende,
+// zentrale Register laufen zu lassen (z. B. A:\Projects\FOB-prop-ready\artifacts), ohne Daten zu kopieren oder zu verschieben.
+var artifactsRoot = builder.Configuration["Artifacts:Root"] is { Length: > 0 } arRoot ? Path.GetFullPath(arRoot) : Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts");
 // Lokale Rithmic-Einstellungen (AppName, weitere Gateways) – gitignored, keine Passwörter hier ablegen.
 if (repoRoot is not null)
 {
@@ -32,7 +35,7 @@ builder.Services.AddSingleton(backtestApi); // OHLC-BACKTEST (Simulation-only, k
 var tickReplayCollection = builder.Configuration["TickReplay:CollectionDir"];
 var tickReplayRoot = builder.Configuration["TickReplay:CollectionsRoot"] ?? @"F:\ATAS_Data\ATAS_Data Collection\Collections";
 var tickReplayCache = builder.Configuration["TickReplay:CacheDir"]
-    ?? Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "tickreplay-cache");
+    ?? Path.Combine(artifactsRoot, "tickreplay-cache");
 // London liegt in einem EIGENEN Datenordner (TickReplay:LondonCollectionsRoot); beide Ordner werden nur gelesen, keine CSV wird
 // kopiert. Welche Sessions angeboten werden, steht im Sessionplan config/sessions/london-newyork*.json.
 var tickReplayLondonRoot = builder.Configuration["TickReplay:LondonCollectionsRoot"] ?? @"F:\ATAS_Data\ATAS_Data Collection(London)\Collections";
@@ -57,14 +60,14 @@ builder.Services.AddSingleton<TradingBot.DevDashboard.Services.Demo.PropGateServ
 // liegen lokal unter artifacts/sessions-runs (gitignored).
 builder.Services.AddSingleton(new SessionPlanService(tickReplay, repoRoot ?? AppContext.BaseDirectory));
 builder.Services.AddSingleton(sp => new SessionRunService(sp.GetRequiredService<SessionPlanService>(), backtestApi,
-    Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "sessions-runs")));
+    Path.Combine(artifactsRoot, "sessions-runs")));
 // Tick-Datenquelle im Backtesting (je Handelstag; manifest-geprüfter Import, nur lesend): nur wenn eine einzelne
 // Collection ausdruecklich konfiguriert ist (TickReplay:CollectionDir).
 if (!string.IsNullOrWhiteSpace(tickReplayCollection))
     backtestApi.Ticks.CollectionManifest = Path.Combine(tickReplayCollection, "collection_manifest.json");
 // QUANT-RESEARCH (Auswertung, Validierung, Monte Carlo, Overfitting) — rechnet ausschließlich lokal
 // auf den Ergebnissen der OHLC-Engine. Keine Broker-/Marktdaten-Calls, keine Orders.
-builder.Services.AddSingleton(new QuantApiService(backtestApi, repoRoot));
+builder.Services.AddSingleton(new QuantApiService(backtestApi, repoRoot, artifactsRoot));
 builder.Services.AddSingleton<QuantJobManager>();
 // RESEARCH-ORCHESTRIERUNG — kettet die vorhandenen Quant-Schritte zu EINEM Lauf; Ergebnisse werden dauerhaft
 // unter artifacts/quant/registry/research abgelegt. Kein automatischer Holdout-Verbrauch, keine Broker-Calls.
@@ -88,7 +91,7 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 const string ReactCors = "react-dashboard";
 builder.Services.AddCors(o => o.AddPolicy(ReactCors, p => p
     // 5900 = zweite lokale Vite-Instanz (z. B. Prüfung eines Worktrees neben dem laufenden Dashboard auf 5899).
-    .WithOrigins("http://127.0.0.1:5899", "http://localhost:5899", "http://127.0.0.1:5900", "http://localhost:5900", "http://127.0.0.1:4173", "http://localhost:4173")
+    .WithOrigins("http://127.0.0.1:5899", "http://localhost:5899", "http://127.0.0.1:5900", "http://localhost:5900", "http://127.0.0.1:4173", "http://localhost:4173", "http://127.0.0.1:5999", "http://localhost:5999")
     .AllowAnyHeader().AllowAnyMethod()));
 
 // MARKTDATEN (nur lesend): ATAS → lokale Bridge (TCP 127.0.0.1) → AtasLiveFeed → /api/marketdata. Keine Orders, keine Broker-API.
@@ -107,7 +110,7 @@ var atasLivePort = int.TryParse(builder.Configuration["AtasLive:Port"], out var 
 // Gleicher Rohstrom, nur ein anderes Verzeichnis (Datenlaufwerk statt Repo-Laufwerk); Einlesen und Shadow-Diagnose lesen denselben Ort.
 var forwardMarkerPath = builder.Configuration["ForwardAutoIngest:Marker"] is { Length: > 0 } fmp ? fmp : TradingBot.DevDashboard.Services.Research.ForwardAuto.DefaultMarkerPath();
 var forwardSetup = TradingBot.DevDashboard.Services.Research.ForwardAuto.LoadSetup(forwardMarkerPath);
-var atasCaptureRootDefault = Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "atas-capture");
+var atasCaptureRootDefault = Path.Combine(artifactsRoot, "atas-capture");
 var atasCaptureRoot = TradingBot.DevDashboard.Services.Research.ForwardAuto.CaptureRoot(builder.Configuration["AtasLive:CaptureRoot"], forwardSetup, atasCaptureRootDefault);
 var chartSources = new TradingBot.DevDashboard.Services.Live.ChartSourceRegistry(atasLiveFeed)
     { Capture = new TradingBot.DevDashboard.Services.Live.AtasCaptureWriter(atasCaptureRoot) };
@@ -117,81 +120,81 @@ builder.Services.AddSingleton(chartSources);
 builder.Services.AddSingleton(atasLiveListener);
 builder.Services.AddHostedService(_ => atasLiveListener);
 builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Live.RecordingProvenanceService(
-    builder.Configuration["DataAudit:Root"] ?? Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "data-audit")));
+    builder.Configuration["DataAudit:Root"] ?? Path.Combine(artifactsRoot, "data-audit")));
 
 // MULTI-TIMEFRAME-LAUF (5m/1m/rangeXV) über die bestehende Tick-Engine + Entscheidungsspur + Trade-Rewind (artifacts/mtf-runs, gitignored).
 builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Mtf.MtfRunService(backtestApi, tickReplay,
     sp.GetRequiredService<TradingBot.DevDashboard.Services.Live.RecordingProvenanceService>(),
-    Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "mtf-runs"))
+    Path.Combine(artifactsRoot, "mtf-runs"))
 {
     CaptureRoot = atasCaptureRoot,
     RangeScaleBySession = sessionSchedule?.Sessions.Where(s => s.RangeXvScale is > 0).ToDictionary(s => s.Key, s => s.RangeXvScale!.Value) ?? new Dictionary<string, int>(),
     ContextChartScales = sessionSchedule?.ContextChartScales ?? new Dictionary<string, int>(),
     // Paper: Mitschrift je Paper-Lauf (artifacts/paper-runs, gitignored) und Sessionplan für die durchgehende Sessionregel.
-    PaperRoot = Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "paper-runs"),
+    PaperRoot = Path.Combine(artifactsRoot, "paper-runs"),
     Schedule = liveSchedule,
-    InventoryCacheDir = Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "tick-sessions"),
+    InventoryCacheDir = Path.Combine(artifactsRoot, "tick-sessions"),
 });
 // PAPER (nur lokale simulierte Fills über die bestehende Engine; liest den laufenden ATAS-Mitschnitt nur, kein Broker, keine Orders nach außen).
 builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Paper.PaperService(sp.GetRequiredService<TradingBot.DevDashboard.Services.Mtf.MtfRunService>(),
-    atasCaptureRoot, Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "paper-runs"), liveSchedule));
+    atasCaptureRoot, Path.Combine(artifactsRoot, "paper-runs"), liveSchedule));
 // ATAS-Paritätsabnahme: Referenzmitschnitt (artifacts/atas-capture) gegen Strategieeingang; Berichte getrennt von der Ergebnisliste.
 builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Mtf.AtasParityService(sp.GetRequiredService<TradingBot.DevDashboard.Services.Mtf.MtfRunService>(),
-    atasCaptureRoot, Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "atas-parity")));
+    atasCaptureRoot, Path.Combine(artifactsRoot, "atas-parity")));
 
 // STRATEGIESUCHE V2 (Kerzenvarianten A/B/C, nur Simulation; Regeln: docs/STRATEGY_RESEARCH_V2_FREEZE.md)
 if (liveSchedule is not null)
     builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Research.StrategySearchService(backtestApi, liveSchedule,
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles"),
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "runs")));
+        Path.Combine(artifactsRoot, "strategy-research", "candles"),
+        Path.Combine(artifactsRoot, "strategy-research", "runs")));
 // FEHLAUSBRUCH – ORDERFLOW AM 1M-SCHLUSS (Regel vorab: docs/ORDERFLOW_1M_VARIANTS.md; Daten: docs/SESSION_DATA_INVENTORY.md). Nur Simulation.
 if (liveSchedule is not null)
     builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Research.OrderflowVariantService(backtestApi, liveSchedule,
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles"),
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "footprint1m"),
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "orderflow-runs"),
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "runs"),
+        Path.Combine(artifactsRoot, "strategy-research", "candles"),
+        Path.Combine(artifactsRoot, "strategy-research", "footprint1m"),
+        Path.Combine(artifactsRoot, "strategy-research", "orderflow-runs"),
+        Path.Combine(artifactsRoot, "strategy-research", "runs"),
         sessionSchedule?.ContextChartScales.GetValueOrDefault("1m") ?? 4));
 // MOMENTUM AM PREISLEVEL (POI): Regeln vorab docs/POI_MOMENTUM_RULES.md; 448 Sessions + Tick-Studie London 03.12. Nur Simulation, keine Orders.
 if (liveSchedule is not null)
     builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Research.PoiMomentumService(backtestApi, liveSchedule,
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles"),
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles-fresh"),
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "footprint1m"),
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "poi-runs"),
-        atasCaptureRoot, Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "tick-sessions"),
+        Path.Combine(artifactsRoot, "strategy-research", "candles"),
+        Path.Combine(artifactsRoot, "strategy-research", "candles-fresh"),
+        Path.Combine(artifactsRoot, "strategy-research", "footprint1m"),
+        Path.Combine(artifactsRoot, "strategy-research", "poi-runs"),
+        atasCaptureRoot, Path.Combine(artifactsRoot, "tick-sessions"),
         sessionSchedule?.ContextChartScales.GetValueOrDefault("1m") ?? 4));
 // NY POC REACTION V1: eingefrorene Einzelstrategie (docs/NY_POC_REACTION_V1.md) – Backtest, Kennzahlen, Monte Carlo, Auswahlbias. Nur Simulation.
 if (liveSchedule is not null)
     builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Research.NyPocV1Service(backtestApi, liveSchedule,
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles"),
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles-fresh"),
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "footprint1m"),
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "poi-runs"),
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "nypoc-runs"),
+        Path.Combine(artifactsRoot, "strategy-research", "candles"),
+        Path.Combine(artifactsRoot, "strategy-research", "candles-fresh"),
+        Path.Combine(artifactsRoot, "strategy-research", "footprint1m"),
+        Path.Combine(artifactsRoot, "strategy-research", "poi-runs"),
+        Path.Combine(artifactsRoot, "strategy-research", "nypoc-runs"),
         sessionSchedule?.ContextChartScales.GetValueOrDefault("1m") ?? 4));
 // MNQ ORDERFLOW SCALPER (docs/SCALPER_RULES.md): S1–S6 + Kombi, Management-Pläne, Vergleich mit NY POC V1. Nur Simulation – keine Orders.
 if (liveSchedule is not null)
     builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Research.ScalperService(backtestApi, liveSchedule,
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles"),
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "footprint1m"),
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "nypoc-runs"),
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "scalp-runs"),
+        Path.Combine(artifactsRoot, "strategy-research", "candles"),
+        Path.Combine(artifactsRoot, "strategy-research", "footprint1m"),
+        Path.Combine(artifactsRoot, "strategy-research", "nypoc-runs"),
+        Path.Combine(artifactsRoot, "strategy-research", "scalp-runs"),
         sessionSchedule?.ContextChartScales.GetValueOrDefault("1m") ?? 4));
 // SMART POI ORDERFLOW SCALPER (docs/SMART_POI_RULES.md): Zonen, Bestätigungen, Strategien A–E, Ablation, Vergleich mit NY POC V1. Nur Simulation – keine Orders.
 if (liveSchedule is not null)
     builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Research.SmartPoiService(backtestApi, liveSchedule,
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles"),
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "footprint1m"),
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "nypoc-runs"),
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "smartpoi-runs"),
+        Path.Combine(artifactsRoot, "strategy-research", "candles"),
+        Path.Combine(artifactsRoot, "strategy-research", "footprint1m"),
+        Path.Combine(artifactsRoot, "strategy-research", "nypoc-runs"),
+        Path.Combine(artifactsRoot, "strategy-research", "smartpoi-runs"),
         sessionSchedule?.ContextChartScales.GetValueOrDefault("1m") ?? 4));
 // SMART ORDERFLOW V2 (docs/SMART_ORDERFLOW_V2_RULES.md): Regime, POI-Prioritäten, Strategien S1–S4, Router, Ausstiege, Risiko-Simulation. Nur Simulation – keine Orders.
 if (liveSchedule is not null)
     builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Research.OrderflowV2Service(backtestApi, liveSchedule,
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles"),
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "footprint1m"),
-        Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "ofv2-runs"),
+        Path.Combine(artifactsRoot, "strategy-research", "candles"),
+        Path.Combine(artifactsRoot, "strategy-research", "footprint1m"),
+        Path.Combine(artifactsRoot, "strategy-research", "ofv2-runs"),
         sessionSchedule?.ContextChartScales.GetValueOrDefault("1m") ?? 4)
         { CaptureRootOverride = TradingBot.DevDashboard.Services.Research.ForwardAuto.SamePath(atasCaptureRoot, atasCaptureRootDefault) ? null : atasCaptureRoot });
 // VORWÄRTSREGISTER-BETRIEB (docs/FORWARD_OPERATIONS.md): nach jedem Sessionende beendete Sessions einlesen (unveränderter ForwardIngest), P1 nachrechnen, sichern.
@@ -219,14 +222,31 @@ if (ccEnabled)
         sp.GetRequiredService<TradingBot.DevDashboard.Services.Demo.DemoJournalService>(), sp.GetService<TradingBot.DevDashboard.Services.Demo.DemoDayTraceService>(),
         sp.GetRequiredService<TradingBot.DevDashboard.Services.Demo.TickDbService>(), sp.GetRequiredService<TradingBot.DevDashboard.Services.CommandCenter.MarketHub>(),
         sp.GetRequiredService<TradingBot.DevDashboard.Services.CommandCenter.PulseGuardShadow>(),
-        () => sp.GetService<TradingBot.DevDashboard.Services.Research.OrderflowV2Service>(), liveSchedule));
+        () => sp.GetService<TradingBot.DevDashboard.Services.Research.OrderflowV2Service>(), liveSchedule)
+    {
+        Watchdog = sp.GetRequiredService<TradingBot.DevDashboard.Services.CommandCenter.RecorderWatchdog>(),
+        PulseStudyDir = builder.Configuration["CommandCenter:PulseStudyDir"] is { Length: > 0 } psd ? psd : @"F:\FOB-Alpha\pulse-guard-parity\study-rerun",
+    });
+    builder.Services.AddSingleton(sp =>
+    {
+        var journal = sp.GetRequiredService<TradingBot.DevDashboard.Services.Demo.DemoJournalService>();
+        return new TradingBot.DevDashboard.Services.CommandCenter.RecorderWatchdog(() => sp.GetRequiredService<TradingBot.DevDashboard.Services.Demo.TickDbService>().Root,
+            sp.GetRequiredService<TradingBot.DevDashboard.Services.CommandCenter.MarketHub>(), now =>
+            {
+                if (journal.RawStatus(now) is not { } st || !st.Status.TryGetProperty("feed", out var f) || f.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
+                DateTimeOffset? w = f.TryGetProperty("lastTradeWallUtc", out var a) && a.ValueKind == System.Text.Json.JsonValueKind.String
+                    && DateTimeOffset.TryParse(a.GetString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var t) ? t : null;
+                return st.AgeSeconds <= 30 ? (w, f.TryGetProperty("connected", out var c) && c.ValueKind == System.Text.Json.JsonValueKind.True) : null;   // veralteter Adapter-Status zählt nicht
+            });
+    });
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<TradingBot.DevDashboard.Services.CommandCenter.RecorderWatchdog>());
 }
 // ROBUSTHEIT für Tick-/Session-Läufe und Strategiesuche: Monte Carlo auf GESPEICHERTEN Trades (dieselbe Berechnung wie im Bericht),
 // Ergebnisse unter artifacts/robustness (gitignored). Keine neuen Backtests, keine Orders.
 builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Research.RobustnessService(
     sp.GetService<TradingBot.DevDashboard.Services.Mtf.MtfRunService>(), sp.GetService<SessionRunService>(),
-    Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "runs"),
-    Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "robustness")) { Ofv = sp.GetService<TradingBot.DevDashboard.Services.Research.OrderflowVariantService>() });
+    Path.Combine(artifactsRoot, "strategy-research", "runs"),
+    Path.Combine(artifactsRoot, "robustness")) { Ofv = sp.GetService<TradingBot.DevDashboard.Services.Research.OrderflowVariantService>() });
 // LOKALE KI (Qwen 3.5 o. Ä. über Ollama/LM Studio/llama.cpp/vLLM, OpenAI-kompatibel): reiner Text-Assistent unter /api/llm.
 // Keine Tools/Function-Calls, keine Execution-/Order-/Broker-Referenz. Standardmäßig nur Loopback-Adressen (fail-closed).
 var localLlmOptions = builder.Configuration.GetSection(TradingBot.DevDashboard.Services.Llm.LocalLlmOptions.Section)
@@ -625,7 +645,7 @@ md.MapGet("/live/indicator-compare", (int? rows, TradingBot.DevDashboard.Service
 md.MapPost("/live/indicator-checkpoint", async (LiveCheckpointRequest r, TradingBot.DevDashboard.Services.Live.AtasLiveFeed f) =>
 {
     var cp = f.IndicatorCheckpoint(string.IsNullOrWhiteSpace(r.Label) ? "Abgleichpunkt" : r.Label.Trim(), r.OriginalReading);
-    var dir = Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "live-compare");
+    var dir = Path.Combine(artifactsRoot, "live-compare");
     Directory.CreateDirectory(dir);
     await File.AppendAllTextAsync(Path.Combine(dir, "checkpoints.jsonl"), System.Text.Json.JsonSerializer.Serialize(cp) + "\n");
     return Results.Ok(cp);
@@ -686,7 +706,7 @@ mtf.MapGet("/parity/range-xv", async (string capture, string sources, TradingBot
     {
         var ids = sources.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(int.Parse).ToList();
         var rep = TradingBot.DevDashboard.Services.Mtf.RangeXvParity.Run(atasCaptureRoot, capture, ids, await m.InstrumentTickAsync(ct));
-        var dir = Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "atas-parity"); Directory.CreateDirectory(dir);
+        var dir = Path.Combine(artifactsRoot, "atas-parity"); Directory.CreateDirectory(dir);
         await File.WriteAllTextAsync(Path.Combine(dir, $"rangexv-{capture}-{string.Join("_", ids)}.json"),
             System.Text.Json.JsonSerializer.Serialize(rep, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }), ct);
         return Results.Ok(rep);
@@ -856,7 +876,7 @@ ofv.MapPost("/run", async (string? dataset, IServiceProvider sp, CancellationTok
     // Nur feste, vorab dokumentierte Datensätze: "ungenutzt" = Tage außerhalb der 448 (docs/OR15_FRESH_DAYS_FREEZE.md).
     TradingBot.DevDashboard.Services.Research.OfDataSet? ds = null;
     if (dataset == "ungenutzt")
-        ds = new("ungenutzt", Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "strategy-research", "candles-fresh"),
+        ds = new("ungenutzt", Path.Combine(artifactsRoot, "strategy-research", "candles-fresh"),
             "Ungenutzte Tage (nicht in den 448)",
             "1m-OHLC aus der ATAS-1m-Chart-Historie der Live-Mitschnitte (Rohpreise, Raster 0,25), Auswahl nach docs/OR15_FRESH_DAYS_FREEZE.md. Kein Footprint, daher Filtervarianten „Daten fehlen“.",
             "docs/OR15_FRESH_DAYS_FREEZE.md",
@@ -1238,7 +1258,7 @@ ofv2.MapGet("/pp1/runs/{id}/session", (string id, string day, string session, IS
 // Datenbestand der Session-Tage (docs/SESSION_DATA_INVENTORY.md) – Zusammenfassung für „X von 448 Sessions auswertbar“.
 app.MapGet("/api/backtest/data-inventory", () =>
 {
-    var p = Path.Combine(repoRoot ?? AppContext.BaseDirectory, "artifacts", "data-audit", "2026-12-04", "session_inventory.json");
+    var p = Path.Combine(artifactsRoot, "data-audit", "2026-12-04", "session_inventory.json");
     if (!File.Exists(p)) return Results.NotFound(new { error = "Inventar fehlt – research/data-audit/session_inventory.py ausführen." });
     using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(p));
     var z = doc.RootElement.GetProperty("zusammenfassung");
@@ -1366,6 +1386,8 @@ if (ccEnabled)
         return Results.Ok(new { st.Contract, st.Day, st.Seq, st.Bars, st.Duplicates, st.Late, st.BadLines, st.Files, st.LastTickUtc, st.TicksPerSecond, st.Last, st.Error, st.Backfilling,
             gaps = st.Gaps.Select(g => new { fromUtc = g.From, toUtc = g.To, seconds = (g.To - g.From).TotalSeconds }) });
     });
+    cc.MapGet("/recorder", (TradingBot.DevDashboard.Services.CommandCenter.RecorderWatchdog w) => Results.Ok(w.Current(DateTimeOffset.UtcNow)));
+    cc.MapGet("/compare", (string? from, string? to, TradingBot.DevDashboard.Services.CommandCenter.CommandCenterService s) => Results.Ok(s.Compare(DateTimeOffset.UtcNow, from, to)));
     cc.MapGet("/stream", (HttpContext ctx, int? ticks, TradingBot.DevDashboard.Services.CommandCenter.MarketHub h) => h.Stream(ctx, Math.Clamp(ticks ?? 5000, 0, 50000)));
 }
 

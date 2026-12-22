@@ -31,6 +31,10 @@ public sealed class CommandCenterService
     (DateTimeOffset At, ShadowReadiness? V, string? Err)? _p1Cache;
     (DateTimeOffset At, DemoDayTrace? V)? _traceCache;
     (DateTime Mtime, JsonDocument Doc)? _registry;
+    /// <summary>Recorder-Watchdog (6 Stufen); ersetzt in der Infrastruktur die reine Altersprüfung des Recorder-Status.</summary>
+    public RecorderWatchdog? Watchdog { get; init; }
+    /// <summary>Ordner der PULSE-R5-Studienläufe (Guard-125-&lt;slip&gt;.json, days.txt) – privat, nicht im Repo. Fehlt er, bleibt der Backtest leer.</summary>
+    public string? PulseStudyDir { get; init; }
 
     public CommandCenterService(string repoRoot, DemoJournalService br0, DemoDayTraceService? trace, TickDbService tickDb, MarketHub hub, PulseGuardShadow shadow,
         Func<OrderflowV2Service?> ofv2, TradingSessionSchedule? plan, string? pulseRoot = null, string? strategiesDir = null)
@@ -144,7 +148,7 @@ public sealed class CommandCenterService
         return new Built(s, Logic(e), new(), new(), null, new(), new(), Config(e), diag, null, null, new());
     }
 
-    static string Detail(string id) => "/command-center/strategies/" + Uri.EscapeDataString(id);
+    static string Detail(string id) => "/strategies/" + Uri.EscapeDataString(id);   // Route im Dashboard (src/router.tsx)
 
     // ======================================================================= B/R0 (ATAS-Simulator, Adapter 1.3.x)
     Built Br0(JsonElement e, DateTimeOffset now)
@@ -521,6 +525,66 @@ public sealed class CommandCenterService
             new() { new("Status", Str(e, "statusText") ?? "Research") }, "research");
     }
 
+    // ======================================================================= Vergleich (Trades je Strategie und Quelle, nie zusammengerechnet)
+    public CcCompare Compare(DateTimeOffset now, string? from, string? to)
+    {
+        bool In(string? day) => day is not null && (from is null || string.CompareOrdinal(day, from) >= 0) && (to is null || string.CompareOrdinal(day, to) <= 0);
+        var list = new List<CcCompareStrategy>();
+        var built = BuildAll(now).ToDictionary(b => b.S.Id);
+        // B/R0: Sim-Fills aus dem Journal
+        if (built.TryGetValue("br0", out var b0))
+        {
+            var t = b0.Trades.Where(x => In(x.Day)).ToList();
+            list.Add(new("br0", b0.S.Name, "atas-sim", "ticks", "ATAS-Simulator-Fills aus dem Demo-Journal (netto nach Gebührenannahme). Backtest-Referenz: docs/pulse24/PULSE24_RESULTS.md §6 (172 Trades 2026, +4.386 USD bei 1 Tick).",
+                t.Select(x => x.Day).Distinct().OrderBy(x => x).ToList(), t));
+        }
+        // PULSE R5 Guard 125: Studie (Backtest, M1-Footprints) + Shadow heute
+        if (built.TryGetValue(PulseGuardShadow.Id, out var bp))
+        {
+            var (bt, days, note) = PulseStudy(In);
+            list.Add(new(PulseGuardShadow.Id, bp.S.Name + " · Studie", "backtest", "m1", note, days, bt));
+            var sh = bp.Trades.Where(x => x.Source == "shadow" && In(x.Day)).ToList();
+            list.Add(new(PulseGuardShadow.Id + ":shadow", bp.S.Name + " · Shadow", "shadow", "ticks", "Backend-Shadow auf Recorder-Ticks (Modell-Fills ±2 Ticks, 1 USD Roundturn); nur der laufende Handelstag",
+                sh.Select(x => x.Day).Distinct().ToList(), sh));
+            var sim = bp.Trades.Where(x => x.Source == "atas-sim" && In(x.Day)).ToList();
+            list.Add(new(PulseGuardShadow.Id + ":sim", bp.S.Name + " · ATAS-Sim", "atas-sim", "m1", "Sim-Fills aus dem PULSE-Kontojournal", sim.Select(x => x.Day).Distinct().ToList(), sim));
+        }
+        if (built.TryGetValue("p1-short-shadow", out var p1))
+            list.Add(new("p1-short-shadow", p1.S.Name, "shadow", "m1", "Shadow im eingefrorenen Forward-Register; Trades je Session im Register (keine Trade-Liste über diese Schnittstelle). Backtest-Referenz: 86 Trades 2026, +4.553 USD (1 Tick).",
+                new(), new()));
+        if (built.TryGetValue("pulse24", out var p24))
+            list.Add(new("pulse24", p24.S.Name, "backtest", "m1", "Research, Tranche 1 ohne Edge (DEV PF Portfolio 0,76, alle Familien netto negativ) – Trades privat unter F:\\FOB-Alpha\\pulse24\\runs\\R1, nicht ausgeliefert.",
+                new(), new()));
+        return new CcCompare(Iso(now), list);
+    }
+
+    (List<CcTrade> Trades, List<string> Days, string Note) PulseStudy(Func<string?, bool> inRange)
+    {
+        string dir = PulseStudyDir ?? "";
+        string f = Path.Combine(dir, "Guard-125-2.json");
+        if (dir == "" || !File.Exists(f)) return (new(), new(), "Studienläufe nicht gefunden (CommandCenter:PulseStudyDir) – Kennzahlen siehe docs/PULSE_GUARD_ATAS.md");
+        var trades = new List<CcTrade>();
+        using (var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (var d = JsonDocument.Parse(fs))
+            foreach (var t in d.RootElement.EnumerateArray())
+            {
+                string day = Str(t, "Day") ?? ""; if (!inRange(day)) continue;
+                var su = t.GetProperty("Setup"); int side = su.GetProperty("Side").GetInt32(); int q = t.GetProperty("Qty").GetInt32();
+                decimal P(string k) => t.GetProperty(k).GetInt64() / 4m;
+                decimal net = t.GetProperty("Net").GetDecimal(), fill = P("Fill"), stop = P("Stop");
+                decimal risk = Math.Abs(fill - stop) * 2m * q;
+                string Ts(long u) => Iso(DateTimeOffset.FromUnixTimeSeconds(u));
+                trades.Add(new($"study-{t.GetProperty("Start").GetInt64()}", PulseGuardShadow.Id, "backtest", day, Str(t, "Session"), side > 0 ? "Long" : "Short", q,
+                    Ts(su.GetProperty("Time").GetInt64()), Ts(t.GetProperty("Start").GetInt64()), Ts(t.GetProperty("End").GetInt64()), P("Open"), null, fill, P("Exit"), stop, P("Target"),
+                    q * PulseSim.Risk.FeePerRoundturn, net + q * PulseSim.Risk.FeePerRoundturn, net, risk > 0 ? Math.Round(net / risk, 2) : null, null, null, Str(t, "Reason"),
+                    "V " + (Str(su, "Why") ?? ""), null, "m1"));
+            }
+        var days = new List<string>();
+        var df = Path.Combine(dir, "days.txt");
+        if (File.Exists(df)) foreach (var l in File.ReadLines(df)) { var x = l.Trim(); if (x.Length == 10 && inRange(x)) days.Add(x); }
+        return (trades, days, "R5-Studie Guard 125, 2 Ticks Slippage, 1 USD Roundturn, M1-Footprints Jan–Nov 2026 (206 Tage, bereits verwendete Forschungsdaten – kein Out-of-Sample)");
+    }
+
     // ======================================================================= Infrastruktur + Session
     static CcLayer AtasLayer(DateTimeOffset now)
     {
@@ -554,8 +618,12 @@ public sealed class CommandCenterService
         double? liveAge = liveLast is not null && DateTimeOffset.TryParse(liveLast, Inv, DateTimeStyles.AssumeUniversal, out var lt) ? Math.Max(0, Math.Round((now - lt).TotalSeconds, 1)) : null;
         list.Add(new("bridge", "ATAS-Bridge", liveAge is null ? "unknown" : liveAge <= 30 ? "ok" : liveAge <= 300 ? "warn" : "error",
             liveAge is null ? "kein Live-Tick" : $"letzter Live-Tick vor {FmtAge(liveAge)}", liveAge > 30 ? "ruhiger Markt oder Bridge unterbrochen" : null, liveAge, "recorder-status.json · live.lastUtc"));
-        list.Add(new("recorder", "Tick-Recorder", recAge is null ? "error" : recAge <= 30 ? "ok" : "error", recAge is null ? "kein Status" : $"{Str(rec, "version")} · meldet vor {FmtAge(recAge)}",
-            db?.RecorderRoot, recAge, "recorder-status.json"));
+        if (Watchdog?.Current(now) is { } wd)
+            list.Add(new("recorder", "Tick-Recorder", wd.Overall switch { "ok" => "ok", "idle" => "off", "warn" => "warn", _ => "error" },
+                $"{wd.RecorderVersion ?? "?"} · {wd.Headline}", string.Join(" · ", wd.Levels.Select(l => $"{l.N} {l.Label}: {l.State}")), recAge, "Recorder-Watchdog (6 Stufen, /api/cc/recorder)"));
+        else
+            list.Add(new("recorder", "Tick-Recorder", recAge is null ? "error" : recAge <= 30 ? "warn" : "error", recAge is null ? "kein Status" : $"{Str(rec, "version")} · meldet vor {FmtAge(recAge)} (nur Status, Datei ungeprüft)",
+                db?.RecorderRoot, recAge, "recorder-status.json"));
         // Recorder schreibt frisch, aber der Hub sieht seit Minuten nichts: Live-Datei fehlt (Recorder 1.3.0 löscht sie beim Zusammenführen nach dem Nachladen)
         double? hubAge = hub.LastTickUtc is { } hl ? Math.Max(0, (now - hl).TotalSeconds) : null;
         if (liveAge is <= 30 && (hubAge is null || hubAge > 120))

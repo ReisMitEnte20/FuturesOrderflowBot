@@ -57,3 +57,6 @@ public sealed record CcMarket(decimal? Last, string? LastTickUtc, double? TickAg
 public sealed record CcBots(int Total, int Started, int Armed, int OrderCapable);
 
 public sealed record CcOverview(string GeneratedUtc, List<CcInfra> Infra, CcSession Session, CcContract Contract, CcMarket Market, CcBots Bots, List<CcPnl> Pnl, List<CcStrategySummary> Strategies);
+
+public sealed record CcCompareStrategy(string Id, string Name, string Source, string DataKind, string Note, List<string> Days, List<CcTrade> Trades);
+public sealed record CcCompare(string GeneratedUtc, List<CcCompareStrategy> Strategies);

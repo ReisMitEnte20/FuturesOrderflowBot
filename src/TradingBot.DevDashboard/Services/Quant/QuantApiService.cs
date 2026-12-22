@@ -36,14 +36,15 @@ public sealed class QuantApiService
     /// damit parallele finale Starts (auch verschiedener Kampagnen/Gruppen auf denselben Daten) atomar bleiben.</summary>
     private static readonly SemaphoreSlim _holdoutReserveGate = new(1, 1);
 
-    public QuantApiService(BacktestApiService backtest, string repoRoot)
+    public QuantApiService(BacktestApiService backtest, string repoRoot, string? artifactsRoot = null)
     {
         _backtest = backtest ?? throw new ArgumentNullException(nameof(backtest));
         _repoRoot = repoRoot;
-        _registryDir = Path.Combine(repoRoot, "artifacts", "quant", "registry");
+        var art = artifactsRoot ?? Path.Combine(repoRoot, "artifacts");
+        _registryDir = Path.Combine(art, "quant", "registry");
         _benchmarkDir = Path.Combine(repoRoot, "data", "benchmarks");
         _store = new JsonExperimentStore(_registryDir);
-        _papers = new JsonPaperResearchStore(Path.Combine(repoRoot, "artifacts", "quant", "papers"));
+        _papers = new JsonPaperResearchStore(Path.Combine(art, "quant", "papers"));
         // assumeTotalReturn bleibt false: ob eine Datei eine Total-Return-Reihe ist, muss der
         // Nutzer belegen. Solange das nicht bestätigt ist, warnt der Vergleich ausdrücklich.
         _benchmarks = new CsvBenchmarkDataSource(_benchmarkDir);
