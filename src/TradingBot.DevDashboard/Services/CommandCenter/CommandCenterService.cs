@@ -382,7 +382,8 @@ public sealed class CommandCenterService
         var lastDec = decisions.OrderByDescending(d => d.TimeUtc, StringComparer.Ordinal).FirstOrDefault();
         var shadowClosed = sh.Trades.Where(t => t.Day == PulseSim.Engine.Day(now).ToString("O")).ToList();
         decimal? atasNet = !stale ? Dec(st, "net") : null;
-        var s = new CcStrategySummary(id, Str(e, "name")!, ver is null ? (has ? "Adapter 1.0.0 (Codex) – installiert" : Str(e, "version") ?? "") : $"Adapter {ver}", Str(st, "contract") ?? sh.Contract ?? "MNQ",
+        var inst = PulseInstalled();
+        var s = new CcStrategySummary(id, Str(e, "name")!, ver is not null ? $"Adapter {ver}" : inst ?? (has ? "Adapter 1.0.0 (Codex) – letzter Lauf" : Str(e, "version") ?? ""), Str(st, "contract") ?? sh.Contract ?? "MNQ",
             "atas-sim", Str(e, "origin") ?? "", status, text, stale, age, orderCapable, layers, lastDec, pos,
             atasNet ?? (shadowClosed.Count > 0 ? shadowClosed.Sum(t => t.Net ?? 0) : null), atasNet is not null ? "ATAS-Sim (Adapter-Tagesbuch)" : shadowClosed.Count > 0 ? "Shadow-Modell (keine echten Fills)" : null,
             atasNet is not null ? (int?)Int(st, "trades") : shadowClosed.Count, new CcPassed(req.Count(c => c.State == "PASSED"), req.Count), Detail(id));
@@ -396,7 +397,7 @@ public sealed class CommandCenterService
         var diag = new List<CcDiag>
         {
             new("ATAS-Status-Datei", ps is { } pp ? Path.GetFileName(pp.File) : "keine", has ? "ok" : "warn"), new("Status-Alter", FmtAge(age), stale ? "error" : "ok"),
-            new("Adapter", ver ?? (has ? "1.0.0 (Codex)" : "-")), new("Bedingungen aus", condSrc),
+            new("Adapter (letzter Lauf)", ver ?? (has ? "1.0.0 (Codex)" : "-")), new("Adapter installiert", inst ?? "unbekannt"), new("Bedingungen aus", condSrc),
             new("Shadow", $"{sh.Contract ?? "-"} · Handelstag {sh.Day ?? "-"} · Profil {sh.ProfileSource}"), new("Shadow-POC", sh.Poc > 0 ? sh.Poc.ToString("#,0.00", De) + " (" + sh.PocReason + ")" : sh.PocReason),
             new("Shadow letzter Tick", sh.LastTickUtc ?? "-"), new("ATAS-POC", has && Dec(st, "poc") is decimal ap ? ap.ToString("#,0.00", De) : "-"),
             new("Footprint-Abweichungen (ATAS)", has && Int(st, "fpMismatch") is int fm ? fm.ToString(Inv) : "-", has && Int(st, "fpMismatch") is > 0 ? "warn" : null),
@@ -415,6 +416,29 @@ public sealed class CommandCenterService
     }
 
     static string Prot(string? s) => s switch { "Active" or "bestätigt" => "bestätigt", "Placed" or "gesendet" => "gesendet", "Canceled" or "Rejected" or "abgelehnt" => "abgelehnt", "geplant" => "geplant", _ => "-" };
+
+    (DateTime Stamp, string? Text) _pulseInst;
+    /// <summary>Installierte PULSE-DLL: entspricht sie dem Repo-Build, wird dessen Version (AdapterVersion im Quelltext) gemeldet,
+    /// sonst nur „installiert, nicht der Repo-Build“. Nur lesend, Ergebnis je Dateistand zwischengespeichert.</summary>
+    string? PulseInstalled()
+    {
+        try
+        {
+            var dll = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ATAS", "Strategies", "FobPulseGuard.dll");
+            if (!File.Exists(dll)) return null;
+            var stamp = File.GetLastWriteTimeUtc(dll);
+            if (_pulseInst.Stamp == stamp) return _pulseInst.Text;
+            var build = Path.Combine(_repo, "research", "atas-pulse-guard", "out", "FobPulseGuard.dll");
+            var src = Path.Combine(_repo, "research", "atas-pulse-guard", "Adapter", "FobPulseGuard.cs");
+            static string H(string f) { using var fs = File.OpenRead(f); return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(fs)); }
+            string? v = File.Exists(src) ? System.Text.RegularExpressions.Regex.Match(File.ReadAllText(src), "AdapterVersion\\s*=\\s*\"([^\"]+)\"").Groups[1].Value : null;
+            string text = File.Exists(build) && H(build) == H(dll) && !string.IsNullOrEmpty(v) ? $"Adapter {v} – installiert" : "Adapter installiert – nicht der Repo-Build";
+            _pulseInst = (stamp, text);
+            return text;
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
 
     IEnumerable<CcDecision> ObserveEvents(JsonElement st, bool has)
     {
