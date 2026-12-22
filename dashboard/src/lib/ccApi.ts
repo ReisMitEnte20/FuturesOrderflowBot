@@ -258,6 +258,24 @@ export interface MarketSnapshot {
   error?: string | null;
 }
 
+/** Vergleich: je Strategie eigene Trades und beobachtete Tage. Kennzahlen rechnet das Dashboard (src/lib/cc/metrics.ts). */
+export interface CompareStrategy {
+  id: string;
+  name: string;
+  /** Herkunft der Trades – nie mit anderen Quellen zusammenrechnen */
+  source: "atas-sim" | "shadow" | "backtest";
+  dataKind: "ticks" | "m1" | string;
+  /** Hinweis zur Stichprobe (z. B. „Backtest 2024–2026, Minutendaten“) */
+  note: string;
+  /** Tage, an denen die Strategie beobachtet wurde (auch ohne Trade) – Grundlage für „gleiche Tage“ */
+  days: string[];
+  trades: TradeRow[];
+}
+export interface CompareResponse {
+  generatedUtc?: string;
+  strategies: CompareStrategy[];
+}
+
 async function get<T>(path: string): Promise<T> {
   const r = await fetch(apiUrl(path), { cache: "no-store" });
   if (!r.ok) throw new Error(`${r.status} ${path}`);
@@ -271,6 +289,9 @@ export const ccApi = {
   feed: (since?: string, strategy?: string) =>
     get<Decision[]>(`/api/cc/feed?${new URLSearchParams({ ...(since ? { since } : {}), ...(strategy ? { strategy } : {}) })}`),
   market: (ticks = 20000) => get<MarketSnapshot>(`/api/cc/market?ticks=${ticks}`),
+  /** Vergleich (Ergänzung): Trades je Strategie im Zeitraum [from, to] (YYYY-MM-DD, beide optional). */
+  compare: (from?: string, to?: string) =>
+    get<CompareResponse>(`/api/cc/compare?${new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) })}`),
   /** Server-Sent Events: "snapshot" (MarketSnapshot), "ticks" ({seq, ticks}), "bar" (Bar, geschlossen), "resync" ({}) */
   streamUrl: () => apiUrl("/api/cc/stream"),
 };
