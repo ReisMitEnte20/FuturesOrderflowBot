@@ -289,7 +289,7 @@ namespace FOB.AtasDemo
     [Description("B/R0: NY-POC V1 + OIP-P, 3 MNQ, Market-Einstieg, Stop + Ziel 2R (OCO), Close-out. Orders nur an ATAS-Simulator + freigegebenes Sim-Portfolio. Standard: AUS.")]
     public class FobBr0DemoStrategy : ChartStrategy
     {
-        public const string AdapterVersion = "1.3.5";
+        public const string AdapterVersion = "1.3.6";
         /// <summary>Kennung technischer Simulator-Tests: eigene Signal-Art, im Dashboard getrennt, nie in der B/R0-Statistik.</summary>
         public const string TechKind = DemoTechGuard.Kind;
         private const string Cat = "FOB Demo";
