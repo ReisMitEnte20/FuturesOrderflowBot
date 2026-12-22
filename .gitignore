@@ -68,3 +68,6 @@ dashboard/dist-demo/
 
 # Vite-Cache im Repo-Wurzelordner (lokal)
 .vite/
+
+# PULSE 24: lokaler Build-Ausgabeordner (dotnet --artifacts-path)
+.artifacts/
