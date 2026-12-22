@@ -23,13 +23,29 @@
   - Backend (:5034 / Bridge :5036) und Dashboard (:5899) laufen aus `A:\Projects\FOB-command-center` mit
     `Artifacts__Root=A:\Projects\FOB-prop-ready\artifacts` (zentrales Register; P1 läuft).
   - Start: `A:\Projects\FOB-command-center\START-TRADING-DEMO.cmd`.
-- **Tests:** C# 1407/1407, npm 320/320, Build ok.
-- **Nach dem ATAS-Neustart zu prüfen:**
-  1. Holt das Nachladen aus der ATAS-Historie 18:14:56→20:14:21? Vergleich mit `tools/recover_compare.py` gegen die gerettete
-     Datei und die Bridge.
-  2. Recorder-Watchdog (/health): alle sechs Stufen grün, Live-Datei wächst.
-  3. Übergang Historie → live ohne Lücke und ohne Doppelte.
-- **Bekannte Lücke:** ab 20:14:21,6Z bis zum Neustart (ATAS geschlossen). Holt sie das Nachladen, ist sie geschlossen.
+- **Tests:** C# 1409/1409 (5 Läufe grün; ein einmaliger, nicht reproduzierbarer Fehlschlag im ersten Lauf, Test unbekannt), npm 320/320, Build ok.
+- **Nach dem ATAS-Neustart geprüft** (Start 20:27:04Z, Recorder 1.3.1):
+  - **Nachladen aus der ATAS-Historie, verglichen mit der Bridge (18:14:42–20:14:21,6Z):**
+    - Anzahl: 266.661 gegen 266.660 Ticks.
+    - Je Minute gleich in Preis, Menge und Seite: 100 %. Auf die Sekunde gleich: 99,996 %.
+    - Die Historie hat ms-Zeitstempel mit Versatz um ca. 1 ms (Median 0, p99 0,8 ms).
+    - Damit ist der Inhalt vollständig wiederhergestellt; die Zeitstempel sind nicht bit-identisch.
+  - **20:14:29–20:27:04Z (ATAS geschlossen):** über die Historie nachgeladen, jede Minute mit Ticks. Meta: keine Lücken,
+    0 Konflikte. Ohne unabhängige Referenz.
+  - **Übergang Historie → live:**
+    - Die Live-Datei beginnt bei 20:27:29,6, die Historie endet bei 20:27:37.
+    - Die Überlappung ist dedupliziert (181 Duplikate, 0 Konflikte).
+    - Die Live-Datei bleibt nach dem Zusammenführen bestehen und wächst (Fix 1.3.1 bestätigt).
+  - **Watchdog:** alle sechs Stufen ok (Datei sichtbar, lesbar, +130 KB/min, Dashboard aktuell).
+  - **Ergebnis:** Tagesdatei 22.12.: 2.336.233 Ticks, Abdeckung London 100 %, NY 91,8 %. Die Rettungsdatei wird für den
+    Bestand nicht gebraucht und bleibt als Sicherung liegen.
+- **Fixes nach der Live-Prüfung** (649e640d):
+  - PULSE-Tagesverlust: Das Vorzeichen war falsch (`DayLoss` ist bereits −250). Folge: Anzeige „Tagesverlustgrenze erreicht“
+    bei 0 USD und Restbudget −250.
+  - MarketHub lädt die Tagesdatei nach dem Nachladen neu.
+  - Das laufende Backend hat diese Fixes noch nicht: Neustart offen (kurze Pause im Bridge-Mitschnitt, nur außerhalb der Sessions).
+- **Uhr:** Der Marktdaten-Hub meldet ein Tick-Alter von ca. −5 s. Die PC-Uhr geht vermutlich ca. 5 s gegenüber der Börsenzeit
+  nach; das ist ungeprüft. Betrifft STALE-Grenzen (10 s); Windows-Zeitsync prüfen.
 
 ## Command Center + PULSE R5 Guard 125 (2026-12-22, ~19:15Z) – Branch `feature/pulse-command-center`
 
