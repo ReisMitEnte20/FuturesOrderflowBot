@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace TradingBot.DevDashboard.Services.DataCenter;
@@ -24,7 +24,11 @@ public sealed partial class DataCenterService
         double? SecondsPerDayAvg, int OpenDays, double? HoursRemaining);
 
     public sealed record View(bool Configured, string? Root, string RootSource, string? StateDir, IReadOnlyList<DayRow> Days,
-        IReadOnlyDictionary<string, int> ByStatus, long TotalBytes, long TotalTrades, long? FreeBytes, Progress? Download, string? Note);
+        IReadOnlyDictionary<string, int> ByStatus, long TotalBytes, long TotalTrades, long? FreeBytes, Progress? Download, string? Note,
+        string ForwardFrom = ForwardFromDefault, IReadOnlyList<string>? StateDirs = null, long? CacheFreeBytes = null, string? CacheDir = null);
+
+    /// <summary>Ab hier gehören Tage dem Live-Recorder (Forward), nie der historischen Datenbank (wie dlm.py „forwardFrom“).</summary>
+    public const string ForwardFromDefault = "2026-12-14";
 
     private (string? root, string source) ResolveRoot()
     {
@@ -38,6 +42,7 @@ public sealed partial class DataCenterService
     private string? ResolveState(string? root)
     {
         if (_fixedState is not null) return _fixedState;
+        if (_fixedRoot is not null) return root is null ? null : Path.Combine(root, "_state");   // Test: nie die Maschinen-Konfiguration lesen
         var env = Environment.GetEnvironmentVariable("FOB_TICKDB_STATE");
         if (!string.IsNullOrWhiteSpace(env)) return env;
         return LocalJson("tickdbState") ?? (root is null ? null : Path.Combine(root, "_state"));
@@ -91,9 +96,17 @@ public sealed partial class DataCenterService
                     Str(d, "firstTradeUtc"), Str(d, "lastTradeUtc"), true, null);
             }
         }
-        Progress? prog = null;
-        if (stateDir is not null && ReadJson(Path.Combine(stateDir, "download_state.json")) is { } st)
+        // Mehrere Zustandsordner (z. B. _state = Jahresplan, _state_probe = Probetag): Tage zusammenführen; Fortschritt = zuletzt aktualisierter.
+        var stateDirs = new List<string>();
+        if (stateDir is not null) stateDirs.Add(stateDir);
+        if (_fixedState is null && Directory.Exists(root))
+            foreach (var extra in Directory.GetDirectories(root, "_state*").OrderBy(x => x, StringComparer.Ordinal))
+                if (!stateDirs.Any(x => string.Equals(Path.GetFullPath(x), Path.GetFullPath(extra), StringComparison.OrdinalIgnoreCase))) stateDirs.Add(extra);
+        Progress? prog = null; DateTimeOffset progAt = DateTimeOffset.MinValue;
+        var mergedFromState = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var sdir in stateDirs)
         {
+            if (ReadJson(Path.Combine(sdir, "download_state.json")) is not { } st) continue;
             string? current = null; var secs = new List<double>(); int open = 0;
             if (st.TryGetProperty("days", out var sd) && sd.ValueKind == JsonValueKind.Object)
             {
@@ -107,27 +120,44 @@ public sealed partial class DataCenterService
                     if (rows.TryGetValue(p.Name, out var have))
                     {
                         // Manifest = Wahrheit über die Daten; nur „läuft gerade“ und Fehlertext kommen aus dem Zustand.
-                        rows[p.Name] = have with { Status = status == "DOWNLOADING" ? "DOWNLOADING" : have.Status, Kind = Str(e, "kind"), LastError = err };
+                        bool fromManifest = have.HasManifest;
+                        var st2 = status == "DOWNLOADING" ? "DOWNLOADING" : fromManifest ? have.Status : Better(have.Status, status);
+                        rows[p.Name] = have with { Status = st2, Kind = Str(e, "kind") ?? have.Kind, LastError = err ?? have.LastError };
                     }
                     else
                     {
                         rows[p.Name] = new DayRow(p.Name, Str(e, "contract"), status, Str(e, "kind"), null, null, null, null, null, null, null,
                             Str(e, "why") is { } w ? new[] { w } : Array.Empty<string>(), null, null, false, err);
                     }
+                    mergedFromState.Add(p.Name);
                 }
             }
             var updated = Str(st, "updatedUtc");
-            bool running = current is not null && updated is not null && DateTimeOffset.TryParse(updated, out var u) && (now - u).TotalMinutes < 120;
+            var at = updated is not null && DateTimeOffset.TryParse(updated, out var u) ? u : DateTimeOffset.MinValue;
+            bool running = current is not null && at != DateTimeOffset.MinValue && (now - at).TotalMinutes < 120;
             var ev = st.TryGetProperty("events", out var evs) && evs.ValueKind == JsonValueKind.Array ? evs.EnumerateArray().TakeLast(12).ToList() : new List<JsonElement>();
             double? avg = secs.Count > 0 ? Math.Round(secs.Average()) : null;
-            prog = new Progress(running, Str(st, "paused"), current, updated, ev, avg, open, avg is null ? null : Math.Round(open * avg.Value / 3600.0, 1));
+            var pr = new Progress(running, Str(st, "paused"), current, updated, ev, avg, open, avg is null ? null : Math.Round(open * avg.Value / 3600.0, 1));
+            if (prog is null || (running && !prog.Running) || (running == prog.Running && at > progAt)) { prog = pr; progAt = at; }
         }
         var list = rows.Values.OrderBy(r => r.Day, StringComparer.Ordinal).ToList();
         var by = Statuses.ToDictionary(s => s, s => list.Count(r => r.Status == s));
         long? free = null;
         try { var full = Path.GetFullPath(root); var drive = new DriveInfo(Path.GetPathRoot(full)!); if (drive.IsReady) free = drive.AvailableFreeSpace; } catch (Exception) { }
+        string? cacheDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ATAS", "Cache_v2");
+        long? cacheFree = null;
+        try { if (Directory.Exists(cacheDir)) { var target = new DirectoryInfo(cacheDir).LinkTarget ?? cacheDir; var dr = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(target))!); if (dr.IsReady) cacheFree = dr.AvailableFreeSpace; } else cacheDir = null; }
+        catch (Exception) { }
         return new View(true, root, src, stateDir, list, by, list.Sum(r => r.Bytes ?? 0), list.Sum(r => r.Trades ?? 0), free, prog,
-            Directory.Exists(root) ? null : "Ordner existiert (noch) nicht – es wurden noch keine Tage gespeichert.");
+            Directory.Exists(root) ? null : "Ordner existiert (noch) nicht – es wurden noch keine Tage gespeichert.",
+            ForwardFromDefault, stateDirs, cacheFree, cacheDir);
+    }
+
+    // Zwei Zustände desselben Tages ohne Manifest: der „weitere“ gewinnt (DOWNLOADING > PARTIAL > MISSING …).
+    private static string Better(string a, string b)
+    {
+        static int R(string s) => s switch { "DOWNLOADING" => 6, "COMPLETE" => 5, "PARTIAL" => 4, "UNVERIFIED" => 3, "CORRUPT" => 2, "MARKET_CLOSED" => 1, "UNAVAILABLE" => 1, _ => 0 };
+        return R(b) > R(a) ? b : a;
     }
 
     [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}$")] private static partial Regex DayRx();

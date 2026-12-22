@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics;
 using System.Globalization;
@@ -25,16 +25,19 @@ namespace FobApiProbe
     [DisplayName("FOB API-Probe (nur lesend)")]
     public class FobApiProbe : Indicator
     {
-        public const string ProbeVersion = "1.0.0";
+        public const string ProbeVersion = "1.1.0";
 
         [Display(Name = "Ausgabeordner (leer = ticksRoot aus %APPDATA%\\FOB\\fob-local.json + \\_api_probe)")]
         public string OutDir { get; set; } = "";
 
-        [Display(Name = "Stufen relativ zu jetzt (z. B. 5m,1h,1d,5d,30d)")]
-        public string Plan { get; set; } = "5m,1h,1d,5d,30d";
+        [Display(Name = "Stufen relativ zu jetzt (z. B. 5m,1h,8d)")]
+        public string Plan { get; set; } = "5m,1h,8d";
 
         [Display(Name = "Referenzfenster UTC (start/ende; mehrere mit ';')")]
         public string RefWindows { get; set; } = "";
+
+        [Display(Name = "Kurzfenster weit zurück: Tage (10 min um 15:00 UTC, Wochenende -> Freitag)")]
+        public string OldWindowDays { get; set; } = "8,10,14,30,60,120,240,365,730";
 
         [Display(Name = "Zeitlimit je Anfrage (Sekunden)")]
         public int TimeoutSeconds { get; set; } = 300;
@@ -153,6 +156,16 @@ namespace FobApiProbe
                         || !DateTime.TryParse(parts[1], CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var b) || b <= a)
                     { AddError("Referenzfenster nicht lesbar: " + w); continue; }
                     Execute(new Step { Name = $"ref {a:yyyy-MM-ddTHH:mm}Z..{b:HH:mm}Z", Kind = "ref", From = a, To = b, SaveTicks = true });
+                    if (_stop) return;
+                }
+                // 1.1.0: kurze Fenster weit zurück. Trennt „Abfrage höchstens 7 Tage lang“ von „Historie höchstens 7 Tage tief“.
+                foreach (var tok in (OldWindowDays ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (!int.TryParse(tok, NumberStyles.Integer, CultureInfo.InvariantCulture, out var back) || back < 1) { AddError("Tage nicht lesbar: " + tok); continue; }
+                    var day = now.Date.AddDays(-back);
+                    while (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) day = day.AddDays(-1);
+                    var a = day.AddHours(15);
+                    Execute(new Step { Name = $"alt -{back}d {a:yyyy-MM-ddTHH:mm}Z+10m", Kind = "old", From = a, To = a.AddMinutes(10), SaveTicks = true });
                     if (_stop) return;
                 }
                 foreach (var tok in (Plan ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))

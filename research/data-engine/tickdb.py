@@ -152,11 +152,70 @@ def analyze(ts: list[int], sess: globex.Session) -> dict:
     }
 
 
-def decide_status(trades: int, a: dict, ev: dict) -> tuple[str, list[str]]:
+SEGMENTS_ET = (("Asien", (18, 0), (3, 0)), ("London", (3, 0), (9, 30)), ("New York", (9, 30), (16, 0)), ("Spaet", (16, 0), (17, 0)))
+GENERATED_SHARE = 0.5           # Anteil Minuten, die exakt auf :00.0000000 beginnen -> Verdacht auf generierte Ticks
+
+
+def quality(cols: dict, sess: globex.Session, day: date) -> dict:
+    """Zusaetzliche Pruefungen (2026-12-22, PULSE GLOBAL): Abdeckung je Sitzungsabschnitt, Recorder-Sequenz, identische
+    Nachbarzeilen, Aggressorseite, Signatur generierter Ticks (ATAS CandlesAndGeneratedBestPrices: jede Minute beginnt
+    exakt auf :00.0000000, Abstaende 60/N) sowie 1-Minuten-Balken fuer Chart/Replay im Dashboard (aus denselben Trades)."""
+    from datetime import time as dtime, timedelta as td
+    ts, prices, vols, sides, seqs = cols["ts"], cols["price"], cols["vol"], cols["side"], cols["seq"]
+    s_min = int(sess.start_utc.timestamp()) // 60
+    e_min = int(sess.end_utc.timestamp()) // 60
+    minutes = set(t // 60_000_000_000 for t in ts)
+    cov = {}
+    for name, (h0, m0), (h1, m1) in SEGMENTS_ET:
+        d0 = day - td(days=1) if name == "Asien" else day
+        a = int(globex.to_utc(d0, dtime(h0, m0)).timestamp()) // 60
+        b = int(globex.to_utc(day, dtime(h1, m1)).timestamp()) // 60
+        a, b = max(a, s_min), min(b, e_min)
+        cov[name] = None if b <= a else round(100.0 * sum(1 for m in range(a, b) if m in minutes) / (b - a), 1)
+    seen, dup_seq = set(), 0
+    for q in seqs:
+        if q in seen:
+            dup_seq += 1
+        seen.add(q)
+    same_rows = sum(1 for i in range(1, len(ts)) if ts[i] == ts[i - 1] and prices[i] == prices[i - 1]
+                    and vols[i] == vols[i - 1] and sides[i] == sides[i - 1])
+    no_side = sum(1 for x in sides if x is None)
+    first_of_min, on_zero = {}, 0
+    for t in ts:
+        m = t // 60_000_000_000
+        if m not in first_of_min:
+            first_of_min[m] = t
+    on_zero = sum(1 for m, t in first_of_min.items() if t == m * 60_000_000_000)
+    gen_share = round(on_zero / len(first_of_min), 4) if first_of_min else 0.0
+    bars, cur = [], None
+    for t, p, v, sd in zip(ts, prices, vols, sides):
+        m = t // 60_000_000_000
+        if cur is None or cur[0] != m:
+            if cur is not None:
+                bars.append(cur)
+            cur = [m, p, p, p, p, 0, 0]
+        cur[2] = max(cur[2], p); cur[3] = min(cur[3], p); cur[4] = p; cur[5] += v
+        cur[6] += v if sd == "Buy" else (-v if sd == "Sell" else 0)
+    if cur is not None:
+        bars.append(cur)
+    return {
+        "sessionCoveragePct": cov,
+        "recorderSequence": {"duplicates": dup_seq, "ascending": all(b > a for a, b in zip(seqs, seqs[1:]))},
+        "identicalNeighbourRows": same_rows,
+        "tradesWithoutAggressor": no_side,
+        "generatedTicks": {"minutesStartingExactlyOnZero": on_zero, "minutesWithTrades": len(first_of_min), "share": gen_share,
+                           "suspected": len(first_of_min) >= 10 and gen_share >= GENERATED_SHARE},
+        "minuteBars": {"fields": ["minuteUtcEpoch", "open", "high", "low", "close", "volume", "delta"], "rows": bars},
+    }
+
+
+def decide_status(trades: int, a: dict, ev: dict, qa: dict | None = None) -> tuple[str, list[str]]:
     why = []
     if not ev.get("contractVerified") or not ev.get("dataTypeVerified"):
         why.append("Kontrakt oder Datentyp nicht belegt")
         return "UNVERIFIED", why
+    if qa and qa["generatedTicks"]["suspected"]:
+        return "UNVERIFIED", [f"Verdacht auf generierte Ticks: {qa['generatedTicks']['share']:.0%} der Minuten beginnen exakt auf :00.0000000"]
     if trades == 0:
         return "MISSING", ["keine Trades im Fenster"]
     if ev.get("recorderDrops", 0) > 0:
@@ -171,6 +230,10 @@ def decide_status(trades: int, a: dict, ev: dict) -> tuple[str, list[str]]:
         why.append(f"innere Luecke {a['maxGapSeconds']} s")
     if a["timeOrderViolations"]:
         why.append(f"{a['timeOrderViolations']} Zeitruecklaeufe")
+    if qa and qa["recorderSequence"]["duplicates"]:
+        why.append(f"{qa['recorderSequence']['duplicates']} doppelte Recorder-Sequenznummern")
+    if qa and qa["tradesWithoutAggressor"]:
+        why.append(f"{qa['tradesWithoutAggressor']} Trades ohne Aggressorseite")
     return ("PARTIAL" if why else "COMPLETE"), why
 
 
@@ -206,10 +269,11 @@ def ingest(root: str, rec_dir: str, contract: str, day: date, source: str, repla
     if counts["fractionalVolume"]:
         flags.append("fractional_volume")
     a = analyze(cols["ts"], sess)
+    qa = quality(cols, sess, day)
     ev = dict(evidence)
     ev.setdefault("recorderDrops", summary.get("totalDrops", 0))
     ev.setdefault("recorderClean", summary.get("clean"))
-    status, why = decide_status(n, a, ev)
+    status, why = decide_status(n, a, ev, qa)
     row_flags = ",".join(flags) if flags else None
     tbl = pa.Table.from_pydict({
         "timestamp_utc": pa.array(cols["ts"], pa.int64()).cast(pa.timestamp("ns", tz="UTC")),
@@ -265,7 +329,8 @@ def ingest(root: str, rec_dir: str, contract: str, day: date, source: str, repla
         "trades": n, "volume": vol, "buyVolume": buy, "sellVolume": sell, "unknownVolume": vol - buy - sell, "delta": buy - sell,
         "ohlc": {"open": prices[0], "high": max(prices), "low": min(prices), "close": prices[-1]} if n else None,
         **a,
-        "counts": counts, "qualityFlags": flags,
+        "counts": counts, "qualityFlags": flags + (["generated_ticks_suspected"] if qa["generatedTicks"]["suspected"] else []),
+        **qa,
         "source": {"dataSource": source, "replayMode": replay_mode, "replaySpeed": replay_speed, "atasDataType": data_type,
                    "recording": os.path.basename(os.path.normpath(rec_dir)), "recorder": meta.get("recorder"),
                    "recorderRunId": summary.get("runId"), "recorderDrops": summary.get("totalDrops"),

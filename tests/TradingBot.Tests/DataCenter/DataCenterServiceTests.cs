@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using TradingBot.DevDashboard.Services.DataCenter;
 using Xunit;
 
@@ -52,6 +52,24 @@ public sealed class DataCenterServiceTests : IDisposable
         v.Download.CurrentDay.Should().Be("2026-12-04");
         v.Download.SecondsPerDayAvg.Should().Be(1200);
         v.Download.OpenDays.Should().Be(2);
+    }
+
+    [Fact]
+    public void Separate_probe_state_folder_is_merged_and_its_running_day_shown_as_progress()
+    {
+        var probe = Path.Combine(_root, "_state_probe");
+        Directory.CreateDirectory(probe);
+        File.WriteAllText(Path.Combine(probe, "download_state.json"), """
+        {"updatedUtc":"2026-12-22T23:05:00Z","paused":null,"events":[],
+         "days":{"2026-01-05":{"status":"DOWNLOADING","kind":"REGULAR","contract":"MNQH6"}}}
+        """);
+        var v = new DataCenterService(_root).Get(DateTimeOffset.Parse("2026-12-22T23:10:00Z"));
+        v.StateDirs.Should().HaveCount(2);
+        v.Days.Single(d => d.Day == "2026-01-05").Status.Should().Be("DOWNLOADING");
+        v.Days.Single(d => d.Day == "2026-12-03").Status.Should().Be("COMPLETE");
+        v.Download!.Running.Should().BeTrue();
+        v.Download.CurrentDay.Should().Be("2026-01-05");
+        v.ForwardFrom.Should().Be("2026-12-14");
     }
 
     [Fact]

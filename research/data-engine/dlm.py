@@ -9,10 +9,16 @@ Fehler: systematische Fehler (Kontrakt/Datentyp/Speed/Einstellungen/Konfiguratio
 werden hoechstens 2x mit wachsender Wartezeit wiederholt; derselbe Fehler an zwei Tagen hintereinander pausiert ebenfalls.
 Nie 250x denselben Fehler wiederholen. Schutz der Live-Aufnahme: in gesperrten UTC-Fenstern wird kein Tag gestartet.
 Stopp: Datei <state>/STOP (auch von der Oberflaeche); die Probe beendet den laufenden Tag kontrolliert.
+2026-12-22 (PULSE GLOBAL):
+  - Historisch/Forward strikt getrennt: Tage ab 'forwardFrom' (Standard 2026-12-14) werden nie geplant oder geladen.
+  - Platz auch am ATAS-Cache ('atasCacheDir', Standard %APPDATA%\ATAS\Cache_v2): jeder Replay-Tag legt dort 30-70 MB ab.
+  - Schutz der Demo-Strategien: offene Position laut Statusdatei ('demoStatusFiles') -> kein neuer Tag (warten oder enden).
+  - 'report': Qualitaetsbericht je Tag (Markdown + CSV) aus den Manifesten.
 
   python -I dlm.py plan   --config dm.json
   python -I dlm.py run    --config dm.json [--max-days N] [--dry-run]
   python -I dlm.py status --config dm.json
+  python -I dlm.py report --config dm.json [--out DIR]
 """
 from __future__ import annotations
 
@@ -52,6 +58,13 @@ def load_cfg(p: str) -> dict:
     c.setdefault("liveGuard", {"weekdays": [0, 1, 2, 3, 4], "blockedUtc": []})
     c.setdefault("rawRetention", "keep")       # keep | ticks_only | parquet_only (nur nach COMPLETE + Gegenpruefung)
     c.setdefault("order", "newest_first")
+    c.setdefault("forwardFrom", "2026-12-14")    # ab hier Forward-Daten (Live-Recorder), nie im historischen Lauf
+    appdata = os.environ.get("APPDATA", "")
+    c.setdefault("atasCacheDir", os.path.join(appdata, "ATAS", "Cache_v2") if appdata else None)
+    c.setdefault("minFreeGBCache", 15)
+    c.setdefault("demoStatusFiles", [os.path.join(appdata, "FOB", "pulse-guard", "status.json"),
+                                     os.path.join(appdata, "FOB", "atas-demo", "status.json")] if appdata else [])
+    c.setdefault("demoStatusMaxAgeSeconds", 600)
     c["rollsPath"] = c.get("rollsPath") or globex.default_rolls_path()
     for k in ("probeExe", "tickdbRoot", "stateDir", "python", "collectorScript"):
         if not c.get(k):
@@ -89,6 +102,9 @@ def event(st, kind, msg, **kw):
 def plan_days(c) -> list[dict]:
     rolls = globex.load_rolls(c["rollsPath"])
     start = date.fromisoformat(c["from"]); end = date.fromisoformat(c["to"])
+    fwd = date.fromisoformat(c.get("forwardFrom") or "9999-12-31")
+    if end >= fwd:
+        end = fwd - timedelta(days=1)               # Forward-Zeitraum gehoert dem Live-Recorder
     out = []
     for d in globex.days(start, end):
         s = globex.session(d)
@@ -157,6 +173,56 @@ def in_blocked_window(c, t: datetime, dur: timedelta) -> str | None:
 def free_gb(path: str) -> float:
     os.makedirs(path, exist_ok=True)
     return shutil.disk_usage(path).free / 1e9
+
+
+def _read_shared(path: str) -> str | None:
+    """Liest eine Datei, die ein anderer Prozess jederzeit ersetzen darf (FILE_SHARE_READ|WRITE|DELETE unter Windows)."""
+    if os.name != "nt":
+        try:
+            return open(path, encoding="utf-8").read()
+        except OSError:
+            return None
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    h = k32.CreateFileW(path, 0x80000000, 0x1 | 0x2 | 0x4, None, 3, 0x80, None)
+    if h == wintypes.HANDLE(-1).value or not h:
+        return None
+    try:
+        import msvcrt
+        fd = msvcrt.open_osfhandle(h, os.O_RDONLY)
+        with open(fd, encoding="utf-8-sig", errors="replace") as f:
+            return f.read()
+    except OSError:
+        k32.CloseHandle(h)
+        return None
+
+
+def demo_busy(c, now: datetime | None = None) -> str | None:
+    """Schutz der laufenden Demo-Strategien: frische Statusdatei mit offener Position -> kein neuer Replay-Tag.
+    Fehlt die Datei oder ist sie alt, laeuft die Strategie nicht (kein Grund zu warten)."""
+    now = now or now_utc()
+    for p in c.get("demoStatusFiles") or []:
+        txt = _read_shared(p) if os.path.exists(p) else None
+        if not txt:
+            continue
+        try:
+            o = json.loads(txt)
+        except ValueError:
+            return f"{os.path.basename(os.path.dirname(p))}: Statusdatei nicht lesbar -> fail-closed"
+        ts = o.get("utc") or o.get("updatedUtc")
+        try:
+            age = (now - datetime.fromisoformat(str(ts).replace("Z", "+00:00"))).total_seconds()
+        except ValueError:
+            continue
+        if age > c.get("demoStatusMaxAgeSeconds", 600):
+            continue
+        phase = str(o.get("phase") or "")
+        if phase and phase.lower() != "flat":
+            return f"{os.path.basename(os.path.dirname(p))}: Position offen (phase={phase})"
+    return None
 
 
 def classify(rc: int, log: str) -> tuple[str, str]:
@@ -318,6 +384,18 @@ def _cmd_run(c, max_days: int | None, dry: bool) -> int:
             event(st, "stop", "STOP-Datei gefunden -> kontrolliert beendet (vor dem naechsten Tag)."); break
         if free_gb(c["tickdbRoot"]) < c["minFreeGB"]:
             st["paused"] = f"Speicher: unter {c['minFreeGB']} GB frei"; event(st, "pause", st["paused"]); break
+        cache = c.get("atasCacheDir")
+        if cache and os.path.isdir(cache) and free_gb(cache) < c["minFreeGBCache"]:
+            st["paused"] = f"ATAS-Cache-Laufwerk: unter {c['minFreeGBCache']} GB frei ({cache})"; event(st, "pause", st["paused"]); break
+        busy = demo_busy(c)
+        if busy and c.get("liveGuardMode", "stop") == "wait":
+            event(st, "demo-guard", f"{p['day']}: {busy} -> warte (STOP-Datei beendet)"); save_state(c, st)
+            while busy and not os.path.exists(stop):
+                time.sleep(30); busy = demo_busy(c)
+            if os.path.exists(stop):
+                event(st, "stop", "STOP-Datei waehrend der Demo-Wartezeit -> beendet."); break
+        elif busy:
+            event(st, "demo-guard", f"{p['day']}: {busy} -> kein Start (Lauf endet hier)"); break
         est = timedelta(seconds=c.get("estimatedSecondsPerDay", 1800))
         blocked = in_blocked_window(c, now_utc(), est)
         if blocked and c.get("liveGuardMode", "stop") == "wait":
@@ -375,9 +453,47 @@ def cmd_status(c) -> int:
     return 0
 
 
+def cmd_report(c, out_dir: str | None) -> int:
+    """Qualitaetsbericht je Handelstag aus den Manifesten (nur lesen)."""
+    st = load_state(c)
+    rows = []
+    for day, d in sorted(st["days"].items()):
+        con = d.get("contract")
+        m = None
+        if con:
+            _, man = tickdb.day_paths(c["tickdbRoot"], c["instrument"], con, date.fromisoformat(day))
+            if os.path.exists(man):
+                m = json.load(open(man, encoding="utf-8"))
+        cov = (m or {}).get("sessionCoveragePct") or {}
+        rows.append({"tag": day, "kontrakt": con, "status": (m or {}).get("status") or d.get("status"),
+                     "trades": (m or {}).get("trades"), "volumen": (m or {}).get("volume"),
+                     "asien": cov.get("Asien"), "london": cov.get("London"), "newYork": cov.get("New York"), "spaet": cov.get("Spaet"),
+                     "groessteLueckeS": (m or {}).get("maxGapSeconds"), "generiertVerdacht": ((m or {}).get("generatedTicks") or {}).get("suspected"),
+                     "ohneAggressor": (m or {}).get("tradesWithoutAggressor"), "doppelteSeq": ((m or {}).get("recorderSequence") or {}).get("duplicates"),
+                     "bytes": ((m or {}).get("file") or {}).get("bytes"), "probeSekunden": d.get("probeSeconds"),
+                     "gruende": "; ".join((m or {}).get("statusReasons") or ([d["lastError"]["why"]] if d.get("lastError") else []))})
+    out_dir = out_dir or os.path.join(c["stateDir"], "report")
+    os.makedirs(out_dir, exist_ok=True)
+    import csv
+    with open(os.path.join(out_dir, "quality.csv"), "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()) if rows else ["tag"], delimiter=";")
+        w.writeheader(); w.writerows(rows)
+    fmt = lambda v: "-" if v is None else str(v)  # noqa: E731
+    lines = ["# Qualitaetsbericht Tick-Datenbank", "", f"Stand {now_utc():%Y-%m-%dT%H:%M:%SZ} - {len(rows)} Tage", "",
+             "| Tag | Kontrakt | Status | Trades | Asien | London | NY | Spaet | Luecke s | generiert? | ohne Aggr. | dopp. Seq | Datei | Gruende |",
+             "|---|---|---|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---|"]
+    for r in rows:
+        lines.append("| " + " | ".join(fmt(r[k]) for k in ("tag", "kontrakt", "status", "trades", "asien", "london", "newYork", "spaet",
+                                                             "groessteLueckeS", "generiertVerdacht", "ohneAggressor", "doppelteSeq", "bytes", "gruende")) + " |")
+    open(os.path.join(out_dir, "quality.md"), "w", encoding="utf-8").write("\n".join(lines) + "\n")
+    print(json.dumps({"days": len(rows), "out": out_dir}))
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["plan", "run", "status", "resume"])
+    ap.add_argument("cmd", choices=["plan", "run", "status", "resume", "report"])
+    ap.add_argument("--out")
     ap.add_argument("--config", required=True)
     ap.add_argument("--max-days", type=int)
     ap.add_argument("--dry-run", action="store_true")
@@ -391,6 +507,8 @@ def main(argv=None) -> int:
         return cmd_plan(c)
     if a.cmd == "status":
         return cmd_status(c)
+    if a.cmd == "report":
+        return cmd_report(c, a.out)
     if a.cmd == "resume":
         st = load_state(c); event(st, "resume", f"Pause aufgehoben (war: {st.get('paused')})"); st["paused"] = None; save_state(c, st)
         return cmd_run(c, a.max_days, a.dry_run)

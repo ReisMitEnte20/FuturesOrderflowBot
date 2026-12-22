@@ -16,6 +16,7 @@ export interface DcProgress {
 export interface DcView {
   configured: boolean; root: string | null; rootSource: string; stateDir: string | null; days: DcDay[]; byStatus: Record<string, number>;
   totalBytes: number; totalTrades: number; freeBytes: number | null; download: DcProgress | null; note: string | null;
+  forwardFrom?: string; stateDirs?: string[] | null; cacheFreeBytes?: number | null; cacheDir?: string | null;
 }
 
 export async function fetchDataCenter(signal?: AbortSignal): Promise<DcView> {
@@ -84,4 +85,63 @@ export function dayTooltip(d: DcDay | undefined, iso: string): string {
   const parts = [`${iso} · ${m.label}`, d.contract ? `Kontrakt ${d.contract}` : null, d.trades != null ? `${fmtInt(d.trades)} Trades` : null,
     d.bytes != null ? fmtBytes(d.bytes) : null, d.reasons.length ? d.reasons.join("; ") : null, d.lastError ? `Fehler: ${d.lastError}` : null];
   return parts.filter(Boolean).join(" · ");
+}
+
+// ---------------- Jahreskalender (PULSE GLOBAL, 2026-12-22): sechs Farben + Forward getrennt ----------------
+export type CalClass = "verified" | "partial" | "gap" | "pending" | "running" | "closed" | "forward";
+
+/** Kalenderfarben laut Vorgabe; Symbol + Klartext zusätzlich (Farbe nie allein). */
+export const CAL_META: Record<CalClass, { label: string; glyph: string; color: string; text: string; outline?: boolean }> = {
+  verified: { label: "Vollständig und geprüft", glyph: "✓", color: "#2fbf71", text: "#06140c" },
+  partial: { label: "Teilweise / ungeprüft", glyph: "◐", color: "#e0c326", text: "#1d1700" },
+  gap: { label: "Bestätigte Datenlücke", glyph: "✕", color: "#e5484d", text: "#ffffff" },
+  pending: { label: "Noch nicht heruntergeladen", glyph: "·", color: "#5b6675", text: "#e6edf5" },
+  running: { label: "Download läuft", glyph: "↓", color: "#3b8eea", text: "#ffffff" },
+  closed: { label: "Kein Handelstag", glyph: "⌀", color: "#1d2735", text: "#8aa0b8" },
+  forward: { label: "Forward (Live-Recorder, nicht historisch)", glyph: "▸", color: "transparent", text: "#b49cf0", outline: true },
+};
+export const CAL_ORDER: CalClass[] = ["verified", "partial", "gap", "pending", "running", "closed", "forward"];
+
+/** Ganztägig geschlossene CME-Globex-Tage (Aktienindex) – Spiegel der Tabelle in research/data-engine/globex.py (ungeprüft wie dort). */
+export const CME_CLOSED = new Set(["2023-01-02", "2023-04-07", "2023-12-25", "2024-01-01", "2024-03-29", "2024-12-25", "2025-01-01", "2025-04-18",
+  "2025-12-25", "2026-01-01", "2026-04-03", "2026-12-25", "2027-01-01", "2027-03-26", "2027-12-24"]);
+
+/** Ein Kalendertag → Klasse. Forward-Tage (ab forwardFrom) gehören nie zur historischen Datenbank. */
+export function calendarClass(d: DcDay | undefined, iso: string, forwardFrom = "2026-12-14"): CalClass {
+  if (d?.status === "DOWNLOADING") return "running";
+  if (d?.status === "MARKET_CLOSED" || CME_CLOSED.has(iso)) return "closed";
+  if (iso >= forwardFrom) return "forward";
+  if (!d) return "pending";
+  switch (d.status) {
+    case "COMPLETE": return "verified";
+    case "PARTIAL": case "UNVERIFIED": return "partial";
+    case "CORRUPT": case "UNAVAILABLE": return "gap";
+    default: return "pending";
+  }
+}
+
+export function countClasses(days: DcDay[], isos: string[], forwardFrom?: string): Record<CalClass, number> {
+  const by = new Map(days.map((d) => [d.day, d]));
+  const out = Object.fromEntries(CAL_ORDER.map((c) => [c, 0])) as Record<CalClass, number>;
+  for (const iso of isos) out[calendarClass(by.get(iso), iso, forwardFrom)]++;
+  return out;
+}
+
+export interface MinuteBar { t: number; o: number; h: number; l: number; c: number; v: number; d: number }
+
+/** minuteBars aus dem Manifest ({fields, rows}) → Objekte; fehlend/unbekannt → leer (nichts erfinden). */
+export function parseMinuteBars(m: unknown): MinuteBar[] {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const mb = (m as any)?.minuteBars;
+  if (!mb || !Array.isArray(mb.rows) || !Array.isArray(mb.fields) || mb.fields[0] !== "minuteUtcEpoch") return [];
+  return mb.rows.filter((r: unknown) => Array.isArray(r) && r.length >= 7)
+    .map((r: number[]) => ({ t: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5], d: r[6] }));
+}
+
+/** Abdeckung je Session aus dem Manifest; ältere Manifeste ohne Feld → null je Session. */
+export function sessionCoverage(m: unknown): { name: string; pct: number | null }[] {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const c = (m as any)?.sessionCoveragePct ?? {};
+  return [["Asien", "Asien"], ["London", "London"], ["New York", "New York"], ["Spät", "Spaet"]]
+    .map(([name, key]) => ({ name, pct: typeof c[key] === "number" ? c[key] : null }));
 }

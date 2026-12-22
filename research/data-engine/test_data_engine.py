@@ -63,13 +63,13 @@ class GlobexTests(unittest.TestCase):
         self.assertIsNone(globex.front("MNQ", date(2027, 12, 13), rolls))
 
 
-def _rec(dirp, instrument, trades, drops=0):
+def _rec(dirp, instrument, trades, drops=0, seqs=None):
     os.makedirs(dirp, exist_ok=True)
     json.dump({"recorder": "test", "instrument": instrument, "tickSize": 0.25}, open(os.path.join(dirp, "meta.json"), "w"))
     json.dump({"runId": "r1", "clean": True, "totalDrops": drops}, open(os.path.join(dirp, "summary.json"), "w"))
     with open(os.path.join(dirp, "ticks.ndjson"), "w") as f:
         for i, (t, p, v, d) in enumerate(trades):
-            f.write(json.dumps({"seq": i + 1, "tMarket": t, "dataType": "Trade", "price": p, "volume": v, "direction": d}) + "\n")
+            f.write(json.dumps({"seq": seqs[i] if seqs else i + 1, "tMarket": t, "dataType": "Trade", "price": p, "volume": v, "direction": d}) + "\n")
 
 
 EV = {"contractVerified": True, "dataTypeVerified": True, "replayEndProven": True}
@@ -139,6 +139,39 @@ class TickDbTests(unittest.TestCase):
         self.assertTrue(any("Luecke" in w for w in m2["statusReasons"]))
         self.assertTrue(any("Drops" in w for w in m2["statusReasons"]))
 
+    def test_quality_session_coverage_and_minute_bars(self):
+        rec = os.path.join(self.tmp, "rec"); _rec(rec, "MNQZ6", self._full_day())
+        m = tickdb.ingest(self.root, rec, "MNQZ6", date(2026, 12, 3), "atas_replay", "ticks", "100x", None, EV)
+        self.assertEqual(m["sessionCoveragePct"], {"Asien": 100.0, "London": 100.0, "New York": 100.0, "Spaet": 100.0})
+        self.assertEqual(len(m["minuteBars"]["rows"]), 23 * 60)
+        self.assertFalse(m["generatedTicks"]["suspected"])
+        self.assertEqual(m["recorderSequence"]["duplicates"], 0)
+        self.assertEqual(m["tradesWithoutAggressor"], 0)
+
+    def test_generated_tick_signature_is_unverified(self):
+        # CandlesAndGeneratedBestPrices: jede Minute beginnt exakt auf :00.0000000, gleichmaessige Abstaende
+        tr = []
+        t = datetime(2026, 12, 2, 23, 0, 0, tzinfo=timezone.utc)
+        while t < datetime(2026, 12, 3, 22, 0, tzinfo=timezone.utc):
+            for k in range(4):
+                tr.append(((t + timedelta(seconds=15 * k)).strftime("%Y-%m-%dT%H:%M:%S.0000000Z"), 27000.25, 1, "Buy"))
+            t += timedelta(minutes=1)
+        rec = os.path.join(self.tmp, "rec"); _rec(rec, "MNQZ6", tr)
+        m = tickdb.ingest(self.root, rec, "MNQZ6", date(2026, 12, 3), "atas_replay", "ticks", "100x", None, EV)
+        self.assertEqual(m["status"], "UNVERIFIED")
+        self.assertTrue(m["generatedTicks"]["suspected"])
+        self.assertIn("generated_ticks_suspected", m["qualityFlags"])
+
+    def test_duplicate_sequence_and_missing_aggressor_are_partial(self):
+        tr = self._full_day()
+        tr[5] = (tr[5][0], tr[5][1], tr[5][2], None)
+        seqs = list(range(1, len(tr) + 1)); seqs[20] = seqs[19]
+        rec = os.path.join(self.tmp, "rec"); _rec(rec, "MNQZ6", tr, seqs=seqs)
+        m = tickdb.ingest(self.root, rec, "MNQZ6", date(2026, 12, 3), "atas_replay", "ticks", "100x", None, EV)
+        self.assertEqual(m["status"], "PARTIAL")
+        self.assertTrue(any("Sequenz" in w for w in m["statusReasons"]))
+        self.assertTrue(any("Aggressor" in w for w in m["statusReasons"]))
+
     def test_closed_day_refused(self):
         rec = os.path.join(self.tmp, "rec"); _rec(rec, "MNQZ6", self._full_day())
         with self.assertRaises(ValueError):
@@ -155,7 +188,8 @@ class DownloadManagerTests(unittest.TestCase):
                     "probeExe": [sys.executable, "-I", os.path.join(here, "fake_probe.py")],
                     "tickdbRoot": os.path.join(self.tmp, "db"), "stateDir": os.path.join(self.tmp, "state"),
                     "python": sys.executable, "collectorScript": "unused", "backoffSeconds": [0], "maxRetries": 1,
-                    "minFreeGB": 0, "rawRetention": "ticks_only", "order": "oldest_first"}
+                    "minFreeGB": 0, "rawRetention": "ticks_only", "order": "oldest_first",
+                    "demoStatusFiles": [], "atasCacheDir": None}
         self.cp = os.path.join(self.tmp, "dm.json"); json.dump(self.cfg, open(self.cp, "w"))
 
     def tearDown(self):
@@ -237,11 +271,46 @@ class DownloadManagerTests(unittest.TestCase):
         self.assertIsNone(self.dlm.in_blocked_window(c, datetime(2026, 12, 19, 10, 0, tzinfo=timezone.utc), timedelta(hours=1)))  # Samstag
 
     def test_plan_marks_closed_and_unknown_contract(self):
-        c = self.dlm.load_cfg(self.cp); c["from"] = "2026-12-24"; c["to"] = "2026-12-28"
+        c = self.dlm.load_cfg(self.cp); c["from"] = "2026-12-24"; c["to"] = "2026-12-28"; c["forwardFrom"] = None
         p = {x["day"]: x for x in self.dlm.plan_days(c)}
         self.assertEqual(p["2026-12-25"]["kind"], "CLOSED")
         self.assertEqual(p["2026-12-24"]["kind"], "EARLY")
         self.assertEqual(p["2026-12-28"]["contract"], "MNQH7")
+
+    def test_forward_days_are_never_planned(self):
+        c = self.dlm.load_cfg(self.cp); c["from"] = "2026-12-10"; c["to"] = "2026-12-22"
+        days = [x["day"] for x in self.dlm.plan_days(c)]
+        self.assertEqual(max(days), "2026-12-11")          # forwardFrom 2026-12-14 (Mo) -> letzter historischer Tag Fr 11.12.
+        self.assertNotIn("2026-12-14", days)
+
+    def test_demo_guard_blocks_on_open_position_only_when_fresh(self):
+        stp = os.path.join(self.tmp, "pulse-guard", "status.json"); os.makedirs(os.path.dirname(stp))
+        c = self.dlm.load_cfg(self.cp); c["demoStatusFiles"] = [stp]
+        now = datetime(2026, 12, 22, 23, 0, tzinfo=timezone.utc)
+        json.dump({"utc": "2026-12-22T22:58:00Z", "phase": "Long"}, open(stp, "w"))
+        self.assertIn("Position offen", self.dlm.demo_busy(c, now))
+        json.dump({"utc": "2026-12-22T22:58:00Z", "phase": "Flat"}, open(stp, "w"))
+        self.assertIsNone(self.dlm.demo_busy(c, now))
+        json.dump({"utc": "2026-12-22T20:00:00Z", "phase": "Long"}, open(stp, "w"))   # alt -> Strategie laeuft nicht
+        self.assertIsNone(self.dlm.demo_busy(c, now))
+        open(stp, "w").write("{kaputt")
+        self.assertIn("fail-closed", self.dlm.demo_busy(c, now))
+
+    def test_run_stops_before_day_when_demo_position_open(self):
+        stp = os.path.join(self.tmp, "atas-demo", "status.json"); os.makedirs(os.path.dirname(stp))
+        json.dump({"updatedUtc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "phase": "Short"}, open(stp, "w"))
+        cfg = dict(self.cfg, demoStatusFiles=[stp]); json.dump(cfg, open(self.cp, "w"))
+        self.assertEqual(self.dlm.main(["run", "--config", self.cp]), 0)
+        st = self._state()
+        self.assertTrue(all(d["status"] != "COMPLETE" for d in st["days"].values()))
+        self.assertTrue(any(e["kind"] == "demo-guard" for e in st["events"]))
+
+    def test_report_lists_quality_per_day(self):
+        self.assertEqual(self.dlm.main(["run", "--config", self.cp, "--max-days", "1"]), 0)
+        out = os.path.join(self.tmp, "rep")
+        self.assertEqual(self.dlm.main(["report", "--config", self.cp, "--out", out]), 0)
+        md = open(os.path.join(out, "quality.md"), encoding="utf-8").read()
+        self.assertIn("2026-12-01 | MNQZ6 | COMPLETE", md)
 
 
 if __name__ == "__main__":
