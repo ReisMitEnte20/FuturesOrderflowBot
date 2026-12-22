@@ -64,7 +64,7 @@ static class PulseTelemetry
         bool inWin = i >= 0 && i + 1 < end;
         l.Add(new("session.window", "Handelsfenster", inWin ? "PASSED" : "WAITING", i >= 0 ? $"{s} Minute {i}/{end}" : "außerhalb",
             "London 08:00–10:54 Ortszeit · NY 09:30–11:54 Ortszeit", "in", null, "Uhr (Europe/London, America/New_York)",
-            inWin ? null : i >= end - 1 ? "Close-out-Phase: keine neuen Einstiege" : "Kein Handelsfenster", inWin ? null : "Nächstes Fenster abwarten", true));
+            inWin ? null : i >= 0 && i >= end - 1 ? "Close-out-Phase: keine neuen Einstiege" : "Kein Handelsfenster", inWin ? null : "Nächstes Fenster abwarten", true));
         // 3) NY-Vortagsprofil
         bool hasWin = e.WindowDay is not null;
         l.Add(new("profile.poc", "NY-Vortags-POC", !hasWin ? "UNKNOWN" : e.Poc > 0 ? "PASSED" : "FAILED", e.Poc > 0 ? P(e.Poc / 4m) : "fehlt",
