@@ -29,7 +29,8 @@ switch (args.FirstOrDefault())
 {
     case "families": RunFamilies(); break;
     case "tick": RunTick(); break;
-    default: Console.WriteLine("Befehle: families | tick"); break;
+    case "signals": RunSignals(); break;
+    default: Console.WriteLine("Befehle: families | tick | signals"); break;
 }
 
 void RunFamilies()
@@ -182,6 +183,42 @@ object MgmtGrid(List<Bar1m> bars, BacktestRun run, Pulse24Family f)
     res["givebackTicksAvg_M0"] = R(baseT.Count == 0 ? 0 : baseT.Average(x => x.MfeTicks - Math.Max(0, x.GrossTicks)));
     res["mfeTicksAvg_M0"] = R(baseT.Count == 0 ? 0 : baseT.Average(x => x.MfeTicks));
     return res;
+}
+
+// Explorative Diagnose (nur DEV): jedes Signal unabhängig simuliert, ohne Tageslimit/Positionssperre, primärer Exit.
+// Zeigt den Brutto-/Netto-Gehalt je Familie und CME-Segment unabhängig von der Tageslimit-Reihenfolge. Kein konfirmatorischer Test.
+void RunSignals()
+{
+    var (from, to) = phases["dev"];
+    var bars = LoadBars(a.Get("data")!, to.AddDays(2), functionCheck: false);
+    var primary = ExitPlan.Primary(cfg.PrimaryExit);
+    var rep = new Dictionary<string, object>();
+    var md = new StringBuilder("# PULSE 24 – Signal-Diagnose DEV (explorativ, jedes Signal unabhängig, kein Tageslimit)\n\n| Familie | Segment | Signale | Brutto USD/Signal | Netto USD/Signal | Netto Summe | Treffer |\n|---|---|---:|---:|---:|---:|---:|\n");
+    foreach (var f in confirmatory.Select(Pulse24FamilyNames.Parse))
+    {
+        var core = new Pulse24Core(cal, null, new[] { f });
+        var entries = new List<(Pulse24Signal, int)>();
+        for (var i = 0; i < bars.Count - 1; i++)
+        {
+            foreach (var s in core.OnBarClosed(bars[i]))
+            {
+                var nb = bars[i + 1]; var d = cal.TradingDay(nb.StartUtc);
+                if (d < from || d > to || (nb.StartUtc - s.BarCloseUtc).TotalMinutes > 1 || !cal.IsOpen(nb.StartUtc)) continue;
+                if ((cal.NextCloseUtc(nb.StartUtc) - nb.StartUtc).TotalMinutes < cfg.Risk.NoNewEntriesBeforeCloseMinutes) continue;
+                entries.Add((s, i + 1));
+            }
+        }
+        var t = Pulse24Backtest.Resimulate(bars, cal, cfg, entries, PlanFor(f, primary));
+        var bySeg = t.GroupBy(x => x.Segment).OrderBy(g => g.Key).ToList();
+        rep[f.Code()] = bySeg.ToDictionary(g => g.Key.ToString(), g => new { n = g.Count(), grossUsd = R(g.Average(x => x.GrossTicks) * cfg.Costs.TickValue), netUsd = R(g.Average(x => x.NetUsd)), netSum = R(g.Sum(x => x.NetUsd)), hit = R(g.Count(x => x.NetUsd > 0) / (double)g.Count()) });
+        foreach (var g in bySeg)
+            md.AppendLine($"| {f.Code()} | {g.Key} | {g.Count()} | {g.Average(x => x.GrossTicks) * cfg.Costs.TickValue:0.00} | {g.Average(x => x.NetUsd):0.00} | {g.Sum(x => x.NetUsd):0} | {g.Count(x => x.NetUsd > 0) / (double)g.Count():P0} |");
+        md.AppendLine($"| **{f.Code()} gesamt** | | **{t.Count}** | **{t.Average(x => x.GrossTicks) * cfg.Costs.TickValue:0.00}** | **{t.Average(x => x.NetUsd):0.00}** | **{t.Sum(x => x.NetUsd):0}** | {t.Count(x => x.NetUsd > 0) / (double)t.Count:P0} |");
+        Console.WriteLine($"{f.Code()}: {t.Count} Signale, brutto {t.Average(x => x.GrossTicks) * cfg.Costs.TickValue:0.00} USD/Signal");
+    }
+    File.WriteAllText(Path.Combine(outDir, "signals_dev.json"), JsonSerializer.Serialize(rep, json));
+    File.WriteAllText(Path.Combine(outDir, "signals_dev.md"), md.ToString());
+    Console.WriteLine(md.ToString());
 }
 
 void RunTick()

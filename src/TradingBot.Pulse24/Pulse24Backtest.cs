@@ -126,5 +126,9 @@ public static class Pulse24Backtest
         return d;
     }
 
-    private static void Count(Dictionary<string, int> d, string k) => d[k] = d.TryGetValue(k, out var v) ? v + 1 : 1;
+    private static void Count(Dictionary<string, int> d, string reason)
+    {
+        var k = reason.Split(" bis ")[0]; // Uhrzeiten aus Gründen entfernen, damit die Ablehnungen zählbar bleiben
+        d[k] = d.TryGetValue(k, out var v) ? v + 1 : 1;
+    }
 }
