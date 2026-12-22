@@ -92,5 +92,41 @@ Die Studie wurde unabhängig reproduziert: Guard-125 bei 2 Ticks ergibt 107 Trad
 | ATAS | nicht vorhanden (Research) | Adapter 1.1.0 gebaut, Sim-Freigabe nur manuell |
 | Status | `RESEARCH_ONLY` | `atas-sim` (nicht scharf) |
 
+### Kennzahlen im Vergleich (Backtests, nicht direkt vergleichbar)
+
+Unterschiedliche Datensätze, Zeiträume und Kostenmodelle. Die Werte stehen nebeneinander, sind aber **nicht addierbar und nicht
+direkt vergleichbar**.
+
+| Variante | Quelle / Zeitraum | Trades | Trades/Tag | Netto USD | PF | Trefferquote | Max. DD USD | Slippage im Modell |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| PULSE R5 Guard-125-1 | M1-Footprint 2026, 206 Tage | 106 | ≈ 0,51 | 4001,50 | 1,83 | 50,0 % | 677 | 1 Tick |
+| **PULSE R5 Guard-125-2** (Referenz) | dito | 107 | 0,52 | 3449,50 | 1,67 | 48,6 % | 701 | 2 Ticks |
+| PULSE R5 Guard-125-3 | dito | 107 | ≈ 0,52 | 3405,50 | 1,64 | – | 725 | 3 Ticks |
+| PULSE R5 V-125-3-0-2 | dito | 106 | ≈ 0,51 | 3519,50 | 1,72 | – | 754 | 3/0/2 Ticks |
+| PULSE R5 Guard-150-2 | dito, 150 USD Planrisiko | 109 | ≈ 0,53 | 4739,50 | 1,77 | – | 861 | 2 Ticks |
+| PULSE 24 S1 | NQ 1m 24h, 2023–06/2024 (DEV) | 1811 | – | −3068,50 | 0,84 | – | – | 0,5–1 USD |
+| PULSE 24 S2 | dito | 1357 | – | −3473,50 | 0,78 | – | – | dito |
+| PULSE 24 S4 | dito | 1544 | – | −2387,00 | 0,87 | – | – | dito |
+| PULSE 24 S5 | dito | 650 | – | −1832,50 | 0,77 | – | – | dito |
+| PULSE 24 S6 | dito | 1911 | – | −3399,00 | 0,72 | – | – | dito |
+| **PULSE 24 Portfolio** | dito | 1908 | 4,94 | −3660,50 | 0,76 | – | 3879 | dito |
+| Referenz B/R0 (P0) | Tick-Backtest 2026, 448 Sessions | 172 | – | 4386 | – | – | – | 1 Tick |
+| Referenz P1 Short Only | dito | 86 | – | 4553 | – | – | – | 1 Tick |
+
+Guard-125-2 im Detail: 60 aktive Tage von 206, 52 London-Trades, Ø 2,25 MNQ, Ø Gewinner +165,9 USD, Ø Verlierer −94,1 USD,
+größter Verlust −120 USD. Ohne die fünf besten Tage bleiben **1911,50 USD**. Der Ertrag hängt also stark an wenigen Tagen.
+
+### Risikomanagement
+
+| | PULSE 24 | PULSE R5 Guard 125 |
+|---|---|---|
+| Risiko je Trade | fest je Familie | 125 USD Planrisiko inkl. 6-Tick-Reserve und 1 USD Roundturn |
+| Kontrakte | fest | 1–5 MNQ, aus Restbudget berechnet (`Risk.Size`) |
+| Tagesverlust | 60 USD Tageslimit | −250 USD, danach gesperrt |
+| Tagesziel | – | +350 USD, danach gesperrt |
+| Trades je Tag | – | max. 10, davon max. 3 in London |
+| Fenster | 24h | London 08:00–10:54, NY 09:30–11:54 Ortszeit, danach Close-out |
+| Nach Datenlücke | – | kein Nachholen von Signalen (fail closed) |
+
 **Grenzen:** Die R5-Studie wurde auf bereits verwendeten Tagen entwickelt. Sie ist kein Out-of-Sample-Beweis, und echte Sim-Fills
 fehlen noch.
