@@ -100,4 +100,6 @@ Zufallskontrolle **K0**: je CME-Tag dieselbe Zahl Einstiege wie die Familie, zuf
 
 ## Nachträge
 
-(keine)
+- **2026-12-22, nach Lauf R1 (DEV):** Keine Regel geändert. Ergänzt wurden (1) eine Normalisierung der Ablehnungsgründe (Uhrzeit aus „Pause nach Verlust bis …“
+  entfernt, nur Zählung; Trades bitgleich reproduziert) und (2) eine **explorative** Signal-Diagnose je CME-Segment ohne Tageslimit (`pulse24lab signals`, nur DEV).
+  Diese Diagnose ist kein konfirmatorischer Test und öffnet VAL/HO nicht. Ergebnis R1: keine Familie besteht DEV → VAL und HO bleiben versiegelt.
