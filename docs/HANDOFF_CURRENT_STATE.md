@@ -2,6 +2,35 @@
 
 > Stand: **2026-12-22** (oberster Abschnitt). Historische Phasen siehe unten.
 
+## Installation und Deployment (2026-12-22, ~20:30Z) – PR #31, Branch `feature/pulse-command-center` @ 7eab9287
+
+- **Gerettete Recorder-Ticks:**
+  - Die gelöschte, aber noch offene Live-Datei (`D:\$Extend\$Deleted\…`) wurde vor dem Schließen von ATAS über ein eigenes
+    Lese-Handle gesichert (`research/atas-tick-recorder/tools`).
+  - Ablage: `D:\FOB-Forward\backup\rescue-20261222-205752\` (rescued-latest.jsonl + Bridge-Kopie source-1).
+  - Vergleich mit der Bridge, 18:14:42–20:14:08Z: 266.186 Ticks **exakt gleich** (ms, Preis, Menge, Seite), 121 Minuten ohne
+    Abweichung.
+  - Die Bridge hat zusätzlich Ticks bis 20:14:21,6Z.
+  - Der Tick-Ordner ist unverändert: Die Tagesdatei 22.12. endet weiter bei 18:14:56,669Z. Die Übernahme der geretteten Ticks ist
+    noch offen.
+- **ATAS** wurde um 20:14:29Z regulär geschlossen (Arbeitsbereich gespeichert). Vorher geprüft: flach, keine Orders, B/R0 gestoppt
+  und nicht scharf, PULSE nicht gestartet.
+- **Installiert** (Hashes = Repo-Build):
+  - Recorder 1.3.1 (F275732E…)
+  - B/R0 1.3.6 (341E5253…, Ladeprüfung 21/21)
+  - PULSE 1.1.0 (A79B7D4F…, 28/28)
+- **Deployment:**
+  - Backend (:5034 / Bridge :5036) und Dashboard (:5899) laufen aus `A:\Projects\FOB-command-center` mit
+    `Artifacts__Root=A:\Projects\FOB-prop-ready\artifacts` (zentrales Register; P1 läuft).
+  - Start: `A:\Projects\FOB-command-center\START-TRADING-DEMO.cmd`.
+- **Tests:** C# 1407/1407, npm 320/320, Build ok.
+- **Nach dem ATAS-Neustart zu prüfen:**
+  1. Holt das Nachladen aus der ATAS-Historie 18:14:56→20:14:21? Vergleich mit `tools/recover_compare.py` gegen die gerettete
+     Datei und die Bridge.
+  2. Recorder-Watchdog (/health): alle sechs Stufen grün, Live-Datei wächst.
+  3. Übergang Historie → live ohne Lücke und ohne Doppelte.
+- **Bekannte Lücke:** ab 20:14:21,6Z bis zum Neustart (ATAS geschlossen). Holt sie das Nachladen, ist sie geschlossen.
+
 ## Command Center + PULSE R5 Guard 125 (2026-12-22, ~19:15Z) – Branch `feature/pulse-command-center`
 
 - **Worktree und Sicherung:** Worktree `A:\Projects\FOB-command-center`, Basis `feature/prop-readiness` 6abbe937. Sicherungsbranch
