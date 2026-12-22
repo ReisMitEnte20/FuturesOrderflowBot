@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDefaultContentItems>false</EnableDefaultContentItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/TradingBot.DevDashboard/Services/PulseLab/*.cs" />
+    <Compile Include="../../src/TradingBot.TickStore/TickModel.cs;../../src/TradingBot.TickStore/TickRoot.cs;../../src/TradingBot.TickStore/TickPartWriter.cs;../../src/TradingBot.TickStore/FuturesContract.cs;../../src/TradingBot.TickStore/RollCalendar.cs" />
+  </ItemGroup>
+</Project>

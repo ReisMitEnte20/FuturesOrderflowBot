@@ -6,6 +6,7 @@ import { Activity, Bot, CandlestickChart, ChartColumn, Database, FlaskConical, F
 // Hauptweg: Marktdaten (Live | Aufzeichnung). Backtesting separat. Paper-Desk und Rithmic-Kerzen bleiben erreichbar.
 const NAV: { to: string; icon: LucideIcon; label: string }[] = [
   { to: "/demo", icon: Bot, label: "Demo-Bot" },
+  { to: "/pulse", icon: Activity, label: "PULSE 24" },
   { to: "/", icon: CandlestickChart, label: "Marktdaten" },
   { to: "/backtesting", icon: FlaskConical, label: "Backtesting" },
   { to: "/alpha", icon: FlaskRound, label: "Research Lab" },
