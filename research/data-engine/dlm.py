@@ -69,7 +69,24 @@ def load_cfg(p: str) -> dict:
     for k in ("probeExe", "tickdbRoot", "stateDir", "python", "collectorScript"):
         if not c.get(k):
             raise ValueError(f"Konfiguration: '{k}' fehlt")
+    check_root_separation(c)
     return c
+
+
+def check_root_separation(c) -> None:
+    """Endloskontrakt und Monatskontrakte nie in derselben Datenbank (fail-closed): ein Lauf auf '<Instr>.CONT' braucht
+    eine Datenbank ohne Monatskontrakte und umgekehrt."""
+    cont = tickdb.is_continuous_label(c["contract"])
+    if cont and c["contract"] != c["instrument"] + tickdb.CONTINUOUS_SUFFIX:
+        raise ValueError(f"Konfiguration: Endloskontrakt muss '{c['instrument']}{tickdb.CONTINUOUS_SUFFIX}' heissen")
+    d = os.path.join(c["tickdbRoot"], c["instrument"])
+    if not os.path.isdir(d):
+        return
+    other = [n for n in os.listdir(d) if os.path.isdir(os.path.join(d, n)) and tickdb.is_continuous_label(n) != cont]
+    if other:
+        raise ValueError(f"Konfiguration: Datenbank '{c['tickdbRoot']}' enthaelt bereits "
+                         f"{'Monatskontrakte' if cont else 'Endloskontrakt-Daten'} ({', '.join(sorted(other)[:3])}) "
+                         "-> eigene Datenbank verwenden (keine Vermischung)")
 
 
 def state_path(c) -> str:
@@ -245,7 +262,8 @@ def run_day(c, st, d: dict, dry: bool) -> str:
     work = os.path.join(c["stateDir"], "jobs", day)
     os.makedirs(work, exist_ok=True)
     cfg = {"session": f"DB_{contract}", "year": int(day[:4]), "speed": c["speed"], "replayMode": c["replayMode"],
-           "expectContract": contract, "expectDataType": "ticks", "appendCollection": False,
+           "expectContract": "continuous" if tickdb.is_continuous_label(contract) else contract,
+           "expectDataType": "ticks", "appendCollection": False,
            "collectionDir": work, "python": c["python"], "collectorScript": c["collectorScript"],
            "windows": [{"startUtc": d["startUtc"], "endUtc": d["endUtc"]}]}
     if c.get("autoRepeat") is not None:

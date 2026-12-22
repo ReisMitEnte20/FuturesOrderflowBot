@@ -172,6 +172,72 @@ class TickDbTests(unittest.TestCase):
         self.assertTrue(any("Sequenz" in w for w in m["statusReasons"]))
         self.assertTrue(any("Aggressor" in w for w in m["statusReasons"]))
 
+    def test_continuous_label_only_from_continuous_source_and_flagged(self):
+        rec = os.path.join(self.tmp, "rec"); _rec(rec, "#MNQZ6@CME", self._full_day())
+        m = tickdb.ingest(self.root, rec, "MNQ.CONT", date(2026, 12, 3), "atas_api_cumulative", None, None, "CumulativeTrades", EV)
+        self.assertEqual(m["contractKind"], "continuous")
+        self.assertIn("continuous_contract", m["qualityFlags"])
+        self.assertIn("MNQ.CONT", m["file"]["path"])
+        self.assertEqual(m["evidence"]["continuousFrontHint"], "MNQZ6")
+        rec2 = os.path.join(self.tmp, "rec2"); _rec(rec2, "MNQZ6", self._full_day())   # Monatsdaten nie als Endlos
+        with self.assertRaises(ValueError):
+            tickdb.ingest(self.root, rec2, "MNQ.CONT", date(2026, 12, 3), "atas_api_cumulative", None, None, None, EV)
+        with self.assertRaises(ValueError):                                           # Endlos nie als Monat
+            tickdb.ingest(os.path.join(self.tmp, "db3"), rec, "MNQZ6", date(2026, 12, 3), "atas_replay", "ticks", "100x", None, EV)
+
+    def test_api_import_converts_probe_ticks(self):
+        import api_import
+        d = os.path.join(self.tmp, "probe"); os.makedirs(d)
+        tf = os.path.join(d, "ticks_MNQ_x.ndjson")
+        with open(tf, "w") as f:
+            for t, p, v, s in self._full_day():
+                f.write(json.dumps({"t": t, "p": p, "v": v, "d": s, "td": s, "cd": s}) + "\n")
+        rep = os.path.join(d, "api_probe_MNQ_x.json")
+        json.dump({"probe": "FobApiProbe/1.1.0", "instrument": "MNQ", "tickSize": 0.25, "isReplay": False,
+                   "steps": [{"tickFile": "ticks_MNQ_x.ndjson", "answered": True, "seconds": 3.0, "ticks": 1380, "errors": [],
+                              "requestedFromUtc": "2026-12-02T23:00:00Z", "requestedToUtc": "2026-12-03T22:00:00Z"}]}, open(rep, "w"))
+        m = api_import.import_day(self.root, tf, rep, date(2026, 12, 3))
+        self.assertEqual(m["contract"], "MNQ.CONT")
+        self.assertEqual(m["status"], "COMPLETE", m["statusReasons"])
+        self.assertTrue(m["evidence"]["requestCoversSession"])
+        self.assertEqual(m["source"]["dataSource"], "atas_api_cumulative")
+
+    def test_compare_identical_shifted_and_missing(self):
+        import compare_ticks as ct
+        a = [("2026-12-03T15:00:00.0000001Z", 100.0, 1, "B"), ("2026-12-03T15:00:01.0000000Z", 100.25, 2, "S")]
+        self.assertEqual(ct.compare(a, list(a))["verdict"], "IDENTISCH")
+        shifted = [(t, p + 37.5, v, s) for t, p, v, s in a]
+        r = ct.compare(shifted, a)
+        self.assertEqual(r["priceShiftAtSameTime"]["mostCommon"], 37.5)
+        self.assertTrue(r["verdict"].startswith("PREISVERSCHOBEN"))
+        r = ct.compare(a[:1], a)
+        self.assertEqual((r["matchedTrades"], r["onlyB"]), (1, 1))
+        self.assertEqual(ct._ts("2026-12-03T15:00:00.12Z"), "2026-12-03T15:00:00.1200000Z")
+
+    def test_continuous_source_names(self):
+        self.assertEqual(tickdb.continuous_source("#MNQH7@CME", "MNQ"), (True, "MNQH7"))
+        self.assertEqual(tickdb.continuous_source("MNQ", "MNQ"), (True, None))
+        self.assertFalse(tickdb.continuous_source("MNQH7@CME", "MNQ")[0])
+        self.assertFalse(tickdb.continuous_source("#NQH7@CME", "MNQ")[0])
+
+    def test_continuous_run_needs_own_database(self):
+        import dlm
+        os.makedirs(os.path.join(self.root, "MNQ", "MNQZ6"))
+        cfg = os.path.join(self.tmp, "c.json")
+        base = {"probeExe": "x", "tickdbRoot": self.root, "stateDir": self.tmp, "python": "p", "collectorScript": "s",
+                "demoStatusFiles": [], "atasCacheDir": None}
+        json.dump(dict(base, contract="MNQ.CONT"), open(cfg, "w"))
+        with self.assertRaises(ValueError):
+            dlm.load_cfg(cfg)
+        json.dump(dict(base, contract="auto"), open(cfg, "w"))
+        dlm.load_cfg(cfg)
+        cont_root = os.path.join(self.tmp, "cont"); os.makedirs(os.path.join(cont_root, "MNQ", "MNQ.CONT"))
+        json.dump(dict(base, tickdbRoot=cont_root, contract="MNQ.CONT"), open(cfg, "w"))
+        self.assertEqual(dlm.load_cfg(cfg)["contract"], "MNQ.CONT")
+        json.dump(dict(base, tickdbRoot=cont_root, contract="auto"), open(cfg, "w"))
+        with self.assertRaises(ValueError):
+            dlm.load_cfg(cfg)
+
     def test_closed_day_refused(self):
         rec = os.path.join(self.tmp, "rec"); _rec(rec, "MNQZ6", self._full_day())
         with self.assertRaises(ValueError):

@@ -237,6 +237,24 @@ def decide_status(trades: int, a: dict, ev: dict, qa: dict | None = None) -> tup
     return ("PARTIAL" if why else "COMPLETE"), why
 
 
+CONTINUOUS_SUFFIX = ".CONT"     # Endloskontrakt: eigene Kennung, eigene Datenbank, nie mit Monatskontrakten gemischt
+
+
+def is_continuous_label(contract: str) -> bool:
+    return contract.endswith(CONTINUOUS_SUFFIX)
+
+
+def continuous_source(rec_instr: str, instrument: str) -> tuple[bool, str | None]:
+    """ATAS kennzeichnet den Endloskontrakt mit '#' ('#MNQH7@CME' = Endlos, aktuell auf MNQH7). Ohne '#' zaehlt nur das
+    reine Symbol ohne Monatscode ('MNQ'). Liefert (ist Endlos-Quelle von instrument, Monatshinweis aus dem Namen)."""
+    raw = (rec_instr or "").strip().upper()
+    if raw.startswith("#"):
+        base = raw[1:].split("@")[0]
+        mc = globex_norm(base)
+        return (base == instrument or (mc is not None and mc[:-2] == instrument)), mc
+    return raw.split("@")[0] == instrument, None
+
+
 def ingest(root: str, rec_dir: str, contract: str, day: date, source: str, replay_mode: str | None,
            replay_speed: str | None, data_type: str | None, evidence: dict, tick_size: float = 0.25,
            instrument: str = "MNQ", replace: bool = False) -> dict:
@@ -247,7 +265,14 @@ def ingest(root: str, rec_dir: str, contract: str, day: date, source: str, repla
     summary_p = os.path.join(rec_dir, "summary.json")
     summary = json.load(open(summary_p, encoding="utf-8")) if os.path.exists(summary_p) else {}
     rec_instr = meta.get("instrument", "")
-    if globex_norm(rec_instr) != contract:
+    continuous = is_continuous_label(contract)
+    if continuous:
+        # Endloskontrakt nur mit ausdruecklicher Kennung <Instrument>.CONT und nur aus einer Endlos-Quelle (kein Monatscode)
+        ok, front_hint = continuous_source(rec_instr, instrument)
+        if contract != instrument + CONTINUOUS_SUFFIX or not ok:
+            raise ValueError(f"Endloskontrakt '{contract}': Quelle '{rec_instr}' ist kein Endloskontrakt von {instrument} (kein Mischen)")
+        evidence = dict(evidence, continuousFrontHint=front_hint)
+    elif globex_norm(rec_instr) != contract:
         raise ValueError(f"Aufnahme-Instrument '{rec_instr}' passt nicht zu Kontrakt '{contract}' (kein Mischen)")
     if abs(float(meta.get("tickSize", tick_size)) - tick_size) > 1e-12:
         raise ValueError(f"Tickgroesse {meta.get('tickSize')} != {tick_size}")
@@ -268,6 +293,8 @@ def ingest(root: str, rec_dir: str, contract: str, day: date, source: str, repla
         flags.append("price_off_tick_grid")
     if counts["fractionalVolume"]:
         flags.append("fractional_volume")
+    if continuous:
+        flags.append("continuous_contract")
     a = analyze(cols["ts"], sess)
     qa = quality(cols, sess, day)
     ev = dict(evidence)
@@ -324,6 +351,7 @@ def ingest(root: str, rec_dir: str, contract: str, day: date, source: str, repla
     manifest = {
         "schema": SCHEMA_VERSION,
         "instrument": instrument, "contract": contract, "tradingDay": day.isoformat(),
+        "contractKind": "continuous" if continuous else "month",
         "session": sess.as_dict(),
         "status": status, "statusReasons": why,
         "trades": n, "volume": vol, "buyVolume": buy, "sellVolume": sell, "unknownVolume": vol - buy - sell, "delta": buy - sell,
