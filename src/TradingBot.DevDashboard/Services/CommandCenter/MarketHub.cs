@@ -122,6 +122,7 @@ public sealed class MarketHub : BackgroundService
 
     RollCalendar? _cal; string? _calErr; DateTimeOffset _calAt;
     bool _dayLoaded;
+    (DateTime Write, long Len) _dayStamp;
 
     /// <summary>Ein Leseschritt (sonst alle 150 ms im Hintergrund). Öffentlich für Tests.</summary>
     public void Poll(DateTimeOffset now)
@@ -131,6 +132,10 @@ public sealed class MarketHub : BackgroundService
         var front = _cal?.Front("MNQ", day)?.Code;
         if (front is null) { lock (_gate) _error = _calErr ?? "Rollkalender abgelaufen – kein Front-Kontrakt"; return; }
         if (front != _contract || day != _day) Reset(front, day);
+        // Der Recorder führt nach dem Nachladen (ATAS-Start) die Historie in die Tagesdatei zusammen: geänderte Tagesdatei → neu aufbauen,
+        // damit nachgeladene Zeiträume nicht fehlen. Erst wenn die Datei ≥ 2 s unverändert ist (kein halb geschriebenes gzip).
+        if (_dayLoaded && DayStamp(TickPaths.DayFile(_root(), front, day)) is { } ds && ds != _dayStamp && (DateTime.UtcNow - ds.Write).TotalSeconds >= 2)
+            Reset(front, day);
         bool first = _seq == 0;
         if (first) lock (_gate) _backfilling = true;
         // 1) Beim Start: zusammengeführte Tagesdatei (der Recorder führt nach dem Nachladen auch den laufenden Tag zusammen und entfernt Teile)
@@ -138,6 +143,7 @@ public sealed class MarketHub : BackgroundService
         {
             _dayLoaded = true;
             var dayFile = TickPaths.DayFile(_root(), front, day);
+            _dayStamp = DayStamp(dayFile) ?? default;
             if (File.Exists(dayFile))
                 try { foreach (var t in ReadGz(dayFile)) Accept(t, -1, live: false); }
                 catch (Exception ex) when (ex is IOException or InvalidDataException) { lock (_gate) _error = "Tagesdatei nicht lesbar: " + ex.Message; }
@@ -163,6 +169,12 @@ public sealed class MarketHub : BackgroundService
             _error = _seq == 0 ? $"Noch keine Ticks für {front} {TickPaths.Key(day)} (Tagesdatei/Teile unter {TickPaths.ContractDir(_root(), front)})" : null;
             _backfilling = false;
         }
+    }
+
+    static (DateTime Write, long Len)? DayStamp(string file)
+    {
+        try { var fi = new FileInfo(file); return fi.Exists ? (fi.LastWriteTimeUtc, fi.Length) : null; }
+        catch (IOException) { return null; }
     }
 
     void Reset(string contract, DateOnly day)

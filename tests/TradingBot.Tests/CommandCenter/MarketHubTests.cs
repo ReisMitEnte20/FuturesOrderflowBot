@@ -39,6 +39,40 @@ public sealed class MarketHubTests : IDisposable
     private MarketHub Hub() => new(_root, TestRolls.RepoRoot());
 
     [Fact]
+    public void Rewritten_day_file_after_recorder_backfill_is_reloaded_so_backfilled_minutes_appear()
+    {
+        WriteDay(T(U(14, 30, 1), 100), T(U(14, 30, 2), 101));
+        var f = TickPaths.DayFile(_root, C, Day);
+        File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddMinutes(-10));
+        File.WriteAllLines(Part("live-a.jsonl"), new[] { TickLine.Format(T(U(14, 40, 0), 110)) });
+        var hub = Hub();
+        hub.Poll(Now);
+        Assert.Equal(3, hub.Get(Now).Seq);
+
+        // Recorder hat nach dem Nachladen 14:31–14:39 in die Tagesdatei zusammengeführt (Live-Teil bleibt offen und wächst)
+        WriteDay(T(U(14, 30, 1), 100), T(U(14, 30, 2), 101), T(U(14, 33, 0), 104), T(U(14, 36, 0), 107), T(U(14, 40, 0), 110));
+        File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddSeconds(-5));
+        hub.Poll(Now);
+        var st = hub.Get(Now);
+        Assert.Equal(5, st.Seq);                                         // neu aufgebaut: 14:33 und 14:36 sind jetzt da, 14:40 nicht doppelt
+        Assert.Contains(hub.BarsSnapshot(), b => b.T == new DateTimeOffset(U(14, 33, 0)).ToUnixTimeSeconds());
+    }
+
+    [Fact]
+    public void Day_file_being_written_right_now_is_not_reloaded_yet()
+    {
+        WriteDay(T(U(14, 30, 1), 100));
+        var f = TickPaths.DayFile(_root, C, Day);
+        File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddMinutes(-10));
+        var hub = Hub();
+        hub.Poll(Now);
+        WriteDay(T(U(14, 30, 1), 100), T(U(14, 33, 0), 104));
+        File.SetLastWriteTimeUtc(f, DateTime.UtcNow);                    // gerade geschrieben → erst nach 2 s Ruhe neu laden
+        hub.Poll(Now);
+        Assert.Equal(1, hub.Get(Now).Seq);
+    }
+
+    [Fact]
     public void Day_file_then_overlapping_live_part_drops_duplicates_and_builds_minutes()
     {
         WriteDay(T(U(14, 30, 1), 100), T(U(14, 30, 2), 101, 2, Aggressor.Sell), T(U(14, 31, 5), 102));

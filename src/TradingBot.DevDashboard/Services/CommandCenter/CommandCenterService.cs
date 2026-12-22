@@ -374,7 +374,7 @@ public sealed class CommandCenterService
         else if (phase is not null and not "Flat") { status = pos is null ? "ORDER_PENDING" : "MANAGING_POSITION"; text = $"Phase {phase}"; }
         else if (Str(st, "locked") is { } lk) { status = "RISK_BLOCKED"; text = lk; }
         else if (Dec(st, "net") is decimal nt && nt >= PulseSim.Risk.DayTarget) { status = "DAILY_TARGET_REACHED"; text = $"Tagesziel erreicht ({nt:0.00} USD)"; }
-        else if (Dec(st, "net") is decimal nl && nl <= -PulseSim.Risk.DayLoss) { status = "DAILY_LOSS_LIMIT_REACHED"; text = $"Tagesverlustgrenze erreicht ({nl:0.00} USD)"; }
+        else if (Dec(st, "net") is decimal nl && nl <= PulseSim.Risk.DayLoss) { status = "DAILY_LOSS_LIMIT_REACHED"; text = $"Tagesverlustgrenze erreicht ({nl:0.00} USD)"; }
         else if (armed == true) { status = sh.Session == "" ? "SESSION_CLOSED" : sh.Sides.Any(x => x.Phase > 0) ? "WAITING_FOR_CONFIRMATION" : "WAITING_FOR_SETUP"; text = Str(st, "setup") ?? sh.Note; }
         else { status = "OBSERVING"; text = "nicht scharf · " + (blocker ?? Str(st, "setup") ?? sh.Note); }
 
@@ -389,7 +389,7 @@ public sealed class CommandCenterService
             atasNet is not null ? (int?)Int(st, "trades") : shadowClosed.Count, new CcPassed(req.Count(c => c.State == "PASSED"), req.Count), Detail(id));
 
         var risk = !stale && has ? new CcRisk("ATAS-Adapter-Tagesbuch", PulseSim.Risk.DayTarget, PulseSim.Risk.DayLoss, PulseSim.Risk.PlanRisk, PulseSim.Risk.MaxQty, atasNet, pos?.Unrealized,
-                atasNet is decimal an ? an + PulseSim.Risk.DayLoss : null, Int(st, "trades"), Int(st, "trades") is int tr ? PulseSim.Risk.MaxTrades - tr : null,
+                atasNet is decimal an ? an - PulseSim.Risk.DayLoss : null, Int(st, "trades"), Int(st, "trades") is int tr ? PulseSim.Risk.MaxTrades - tr : null,
                 Int(st, "london") is int ln ? PulseSim.Risk.MaxLondon - ln : null,
                 st.TryGetProperty("plan", out var pl) && pl.ValueKind == JsonValueKind.Object ? Dec(pl, "planned") : null, null, null, null, null, Str(st, "locked"),
                 new() { "Geplant (Plan) ≠ bestätigt: Schutzorder-Zustände siehe Position", "Tageslimit-Grenzen sind Planungsgrenzen, keine Garantie gegen Slippage" })
@@ -411,7 +411,7 @@ public sealed class CommandCenterService
         };
         if (atasNet is not null)
             pnl.Insert(0, new("atas-sim", id, "PULSE Guard · ATAS-Sim", atasNet, pos?.Unrealized, Int(st, "trades") ?? 0, 0, 0, PulseSim.Risk.DayTarget, PulseSim.Risk.DayLoss,
-                atasNet + PulseSim.Risk.DayLoss, null, pos is null ? 0 : 1, 0, Iso(now)));
+                atasNet - PulseSim.Risk.DayLoss, null, pos is null ? 0 : 1, 0, Iso(now)));
         return new Built(s, Logic(e), conds, levels, risk, decisions, trades, Config(e), diag, sh.NextStep, orderCapable ? null : sh.WhyNoEntry ?? blocker, pnl);
     }
 
