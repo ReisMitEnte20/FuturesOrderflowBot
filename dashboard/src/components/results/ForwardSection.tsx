@@ -10,6 +10,7 @@ import {
   type FwdView, type FwdReplay, type FwdRecorder, type LiveState, type FwdVerdict, type FwdDecision, type Cat, type ForwardAutoStatus,
 } from "@/lib/forwardApi";
 import { Chip } from "./LucidFlexReport";
+import { ForwardIngestV2Table } from "./ForwardIngestV2Table";
 
 export interface FwState { sess: string | null; probe: boolean; cat: string | null }
 type OnFw = (x: Partial<FwState>) => void;
@@ -182,6 +183,7 @@ export function ForwardSection({ state, onState }: { state: FwState; onState: On
             {sessLabel(x.session)} {dDE(x.day)}</button>)}
         </div>
       )}
+      <ForwardIngestV2Table />
       {sel && <ForwardReplay day={sel[0]} session={sel[1]} probe={state.probe} view={view} onClose={() => onState({ sess: null, probe: false })} onSaved={() => load()} />}
       <p className="text-[11px] text-[var(--fg-faint)]">{cf.match.rule} · Kategorien: {[K_FORWARD, K_PRERUN, K_MISSING].join(" / ")}.</p>
     </section>
