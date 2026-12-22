@@ -1130,6 +1130,11 @@ ofv2.MapGet("/forward/auto", (IServiceProvider sp) =>
     sp.GetService<TradingBot.DevDashboard.Services.Research.ForwardAutoIngestService>() is { } a ? Results.Ok(a.Status()) : Results.NotFound(new { error = "Kein Sessionplan – automatischer Import nicht verfügbar." }));
 ofv2.MapPost("/forward/auto/run", async (IServiceProvider sp, CancellationToken ct) =>
     sp.GetService<TradingBot.DevDashboard.Services.Research.ForwardAutoIngestService>() is { } a ? Results.Ok(await a.RunOnceAsync("manuell (Dashboard/API)", ct)) : Results.NotFound(new { error = "Kein Sessionplan – automatischer Import nicht verfügbar." }));
+// Forward-Import v2 (docs/FORWARD_INGEST_V2.md): Zusatzbewertung über alle Aufnahmedateien je Session; liest das Register nur, schreibt nur forward-ingest-v2.json.
+if (liveSchedule is not null)
+    TradingBot.DevDashboard.Services.Research.ForwardIngestV2.Map(app, new TradingBot.DevDashboard.Services.Research.ForwardIngestV2(liveSchedule, forwardMarkerPath,
+        atasCaptureRoot, repoRoot ?? AppContext.BaseDirectory,
+        app.Configuration["ForwardIngestV2:Output"] is { Length: > 0 } fv2 ? fv2 : TradingBot.DevDashboard.Services.Research.ForwardIngestV2.DefaultOutputPath()), ReactCors);
 ofv2.MapGet("/forward/session", (string key, string day, bool? probe, IServiceProvider sp) =>
     Fwd(sp, s => s.ForwardReplay(key, day, probe ?? false) is { } v ? Results.Ok(v) : Results.NotFound(new { error = "Session nicht gefunden." })));
 // ALPHA3-SHADOW-01: P0 (B/R0) und P1 (nur Short) virtuell auf denselben Vorwärtssessions; nur Rechnung, keine Orders (docs/alpha/ALPHA3_FORWARD_REGISTER.md).
