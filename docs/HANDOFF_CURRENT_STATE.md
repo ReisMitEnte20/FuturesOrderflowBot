@@ -2,6 +2,25 @@
 
 > Stand: **2026-12-22** (oberster Abschnitt). Historische Phasen siehe unten.
 
+## Recorder 1.3.2, Datenlage PULSE GLOBAL, C:→D: (2026-12-22, ~21:45Z) – Branch `feature/pulse-command-center`
+
+- **Recorder 1.3.2 installiert**, während ATAS geschlossen war. Hash 3096559D…, Backup von 1.3.1 in
+  `D:\FOB-Forward\backup\install-20261222-221645-recorder`.
+  - Neu: `HistoryTradingDays` (Standard 5) und `LiveGapSeconds` (Standard 120).
+  - **Offen:** Prüfung nach dem ATAS-Neustart (Version im Status, Lückenschluss seit 21:16Z, Watchdog). PULSE muss danach von Hand
+    neu scharf geschaltet werden.
+- **Datenlage:** siehe `docs/PULSE_GLOBAL_DATA_READINESS.md`.
+  - Die 7 Tage sind eine API-Grenze (`CumulativeTradesRequest`, 168 h). Replay liefert echte Trades mindestens ab 02.01.2026
+    (Beleg: ATAS-Cache).
+  - Inventur 02.01.–22.12.: 252 Handelstage, davon **2 vollständig, 5 teilweise, 245 fehlen**. Skript
+    `research/tick-inventory/tick_inventory.py`, Tabelle in `D:\FOB-Forward\reports\tick-inventory-20261222`.
+  - Kein Jahresdownload gestartet.
+  - Vor dem Jahreslauf zu klären: (a) Monatskontrakt vs. Endloskontrakt im Replay → Probetag 05.01.2026 nach Freigabe;
+    (e) Recorder nicht auf den Replay-Chart legen, sonst wird `recorder-status.json` überschrieben.
+- **C:→D:** Junctions für `%APPDATA%\ATAS\Cache_v2`, `%APPDATA%\FOB`, `.nuget\packages` und `%LOCALAPPDATA%\NuGet`, Ziel `D:\FOB-AppData\…`.
+  - C: hatte 4,2 GB frei, jetzt 25,0 GB.
+  - Tests: C# 1412/1412 (auch der vorher am Platz gescheiterte DemoControl-Test), Data Engine 19/19.
+
 ## Installation und Deployment (2026-12-22, ~20:30Z) – PR #31, Branch `feature/pulse-command-center` @ 7eab9287
 
 - **Gerettete Recorder-Ticks:**

@@ -36,7 +36,7 @@ geändert und nichts gelöscht. „Belegt“ heißt: mit Datei, Log oder Messung
 | a | **Kontrakt:** Bisher lief das Replay auf dem Endloskontrakt `MNQ@CME_Ind`. Ob ATAS abgelaufene Monatskontrakte (MNQH6/M6/U6) zur Auswahl anbietet, ist offen. Das Kontrakt-Gate der Probe (`expectContract`) stoppt bei Abweichung. | offen → Probetag nötig |
 | b | **Zeit:** 245 fehlende Tage × 15–30 min ergeben etwa 60–120 h ATAS-Replay. Läuft nur außerhalb der Live-Fenster (`liveGuard`), weil B/R0 und PULSE dieselbe ATAS-Instanz nutzen. | planbar |
 | c | **Speicher Ziel (F:):** Parquet etwa 26 MB/Tag, zusammen ca. 6,5 GB. Die Rohaufnahme hat etwa 4 GB/Tag, deshalb ist `rawRetention: parquet_only` Pflicht. | ok (F: 203 GB frei) |
-| d | **Speicher ATAS-Cache (C:):** Jeder abgespielte Tag legt 30–70 MB `trades.dat` in `%APPDATA%\ATAS\Cache_v2` ab, für das Jahr ca. 10–17 GB. Auf C: sind nur noch 4,2 GB frei. Der Download-Manager prüft freien Platz nur am Ziel (`tickdbRoot`), nicht auf C:. | **Blocker**: Cache zuerst nach D: verlegen |
+| d | **Speicher ATAS-Cache:** Jeder abgespielte Tag legt 30–70 MB `trades.dat` in `%APPDATA%\ATAS\Cache_v2` ab, für das Jahr ca. 10–17 GB. Der Download-Manager prüft freien Platz nur am Ziel (`tickdbRoot`), nicht am Cache. | **erledigt 22.12.:** Cache liegt per Junction auf D: (209 GB frei) |
 | e | **Recorder 1.3.2 auf dem Replay-Chart:** Er nimmt den Lock vor dem `_replay`-Zusatz und schreibt dieselbe `recorder-status.json` wie der Live-Recorder. Ein zweiter Recorder auf einem Replay-Chart mit anderem Kontrakt würde den Live-Status überschreiben und die Watchdog-Anzeige verfälschen. | Recorder **nicht** auf den Replay-Chart legen |
 | f | **Feiertagskalender:** In `globex.py` nicht amtlich geprüft. | Statusbewertung, keine Datenfälschung |
 
@@ -54,20 +54,36 @@ Dabei prüfen: Kontrakt, Datentyp, Laufzeit, Cache-Wachstum auf C: bzw. D:.
 - Lücken, die zu beachten sind: (4d) Platzprüfung für C: und (4e) Status-Datei je Root statt je Kontrakt.
 - Zustand des Download-Managers (`F:\ATAS_Data\TickDB\_state\download_state.json`): Plan 02.01.–14.12.2026 mit 247 Tagen. Davon 245 MISSING, 1 PARTIAL (03.12.), 1 MARKET_CLOSED. Kein Lauf aktiv, nicht pausiert.
 
-## 5. Journale, Forschungsdateien und Artefakte nicht mehr auf C:
+## 5. Journale, Forschungsdateien und Artefakte nicht mehr auf C: (umgesetzt am 22.12., ATAS dabei geschlossen)
 
-Gemessen am 22.12.:
+Vorher waren auf C: 4,2 GB frei, nachher 25,0 GB. Umgesetzt per **Verzeichnis-Junction**: Der alte Pfad bleibt gültig, die Daten liegen physisch auf D:.
+Deshalb musste weder eine Strategie-DLL noch das Backend neu gebaut oder neu installiert werden. Jede Kopie wurde vor dem Entfernen der Quelle geprüft
+(Dateizahl und Bytes gleich, bei `FOB` zusätzlich alle SHA-256-Hashes gleich).
 
-| Ort | Größe | Bemerkung |
-|---|---:|---|
-| `%APPDATA%\ATAS\Cache_v2` | 18,9 GB | 15,4 GB `MNQ@CME_Ind`, mit `marketdepth.dat` bis 2 GB/Tag. Größter Posten. |
-| `%LOCALAPPDATA%\Temp` | 2,7 GB | Testläufe, Browser-Profile |
-| `%APPDATA%\npm`, `ms-playwright`, `.cache`, NuGet | ca. 6 GB | Werkzeug-Caches |
-| `%APPDATA%\FOB` (Journale, Locks, Status) | 85 MB | klein, Pfade fest in den installierten Strategie-DLLs |
-| Repos und Artefakte (`A:\Projects`) | 29,8 GB | **nicht auf C:**, A: ist ein eigenes Laufwerk mit 160 GB frei |
-| Tickdaten | – | bereits auf D: (`D:\FOB-Ticks`) und F: (`TickDB`, `ATAS_Data`) |
+| Alter Pfad (bleibt als Junction) | Neuer Ort | Größe |
+|---|---|---:|
+| `%APPDATA%\ATAS\Cache_v2` | `D:\FOB-AppData\ATAS\Cache_v2` | 18,9 GB (1079 Dateien) |
+| `%APPDATA%\FOB` (Journale B/R0 + PULSE, Locks, Status, `fob-local.json`, Register) | `D:\FOB-AppData\FOB` | 89 MB (155 Dateien) |
+| `%USERPROFILE%\.nuget\packages` | `D:\FOB-AppData\nuget\packages` | 0,88 GB |
+| `%LOCALAPPDATA%\NuGet` | `D:\FOB-AppData\nuget\LocalAppData-NuGet` | 0,39 GB |
 
-Die Umsetzung folgt im nächsten Schritt. Vorgesehen ist ein Verzeichnis-Junction mit ATAS geschlossen, sodass die Strategie-DLLs nicht neu gebaut werden müssen. Für neue Werkzeug-Caches dienen Umgebungsvariablen.
+Danach geprüft: Das Backend liest über die Junction (`/api/cc/*` liefert 200). `dotnet build` ist ok, C#-Tests 1412/1412,
+Data-Engine-Tests 19/19.
+
+Ohnehin nicht auf C: liegen: Tickdaten (`D:\FOB-Ticks`, `F:\ATAS_Data`), Alpha-Forschung (`F:\FOB-Alpha`), Bridge-Mitschnitte und Backups
+(`D:\FOB-Forward`), Repos und Backtest-Artefakte (`A:\Projects`, eigenes Laufwerk). Alle Pfadzeiger in `fob-local.json`,
+`alpha-local.json` und `forward-register.json` zeigen bereits auf D:, F: oder A:.
+
+Bewusst nicht verschoben, weil fremd, privat oder Werkzeug:
+- `Downloads`, `Documents\ATAS_backup`, `source\repos` (alte Projekte 2023)
+- `%APPDATA%\npm` (darin Claude Code selbst)
+- `.cache\codex-runtimes`, `ms-playwright`
+- Programmordner ATAS und dotnet
+- `%TEMP%` (2,7 GB, systemweit; Testläufe legen dort kurzlebige Ordner an)
+
+**Regel für neue Komponenten:** Datenpfade nie fest auf C:. Sie laufen über `fob-local.json`, `FOB_*`-Variablen oder `%APPDATA%\FOB`
+(das jetzt auf D: liegt).
+**Wichtig bei einer Neuinstallation von ATAS:** Bleibt die Junction `Cache_v2` erhalten, landet der Cache weiter auf D:.
 
 ## 6. Übersicht vorhandener und fehlender Tickdaten je Handelstag
 
