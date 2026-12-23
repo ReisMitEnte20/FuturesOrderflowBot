@@ -32,6 +32,11 @@ Es ändert keine Signal-, Risiko- oder Gate-Regel. Festgelegt am 2026-12-23, bev
   - Alle Referenzen der Historie sind auf 20 Tage begrenzt.
   - Der FLOW-Speicher (λ = 0,9999 je Trade) ist nach einem Tag praktisch vergessen.
   - Das Ergebnis ist deshalb gleich dem eines rein sequenziellen Laufs. Das wird per Stichprobe geprüft.
+  - **Korrektur der Umsetzung, 23.12.2026, vor jeder Ergebnisansicht:** Die Stichprobe an der Abschnittsgrenze
+    30.09.2022 (Einzellauf ab 05.08.2022) zeigte, dass der erste Aufwärmtag den FLOW-Speicher kalt startet und seine
+    |U|-Referenzen 20 Tage in der FLOW-Schwelle bleiben. Ab Tag 21 war der Einzellauf bitgleich, am Tag 20 nicht.
+    Die Aufwärmphase beträgt deshalb **21 Tage** (Historienlänge + 1). Der erste Lauf mit 20 Tagen wurde verworfen,
+    ohne Ergebnisse anzusehen, und neu gerechnet. Am Prüfverfahren und an den Regeln ändert sich nichts.
   - Der erste DEV-Abschnitt beginnt ohne Vorlauf, es werden keine Y2020-Daten benutzt. IMPULSE und FLOW sind dort erst nach
     10 Referenztagen aktiv.
 

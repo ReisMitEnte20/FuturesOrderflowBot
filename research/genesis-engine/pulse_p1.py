@@ -37,7 +37,10 @@ ROOT = os.environ.get("FOB_TICKDB", "A:/FOB-Data/TickDB-Continuous")
 OUT = os.environ.get("FOB_PULSE_OUT", "A:/FOB-Data/_state/research/pulse_v1")
 DEV = ("2021-01-01", "2024-06-30")
 GOOD = ("COMPLETE_SINGLE_SOURCE", "COMPLETE")
-WARMUP = 20
+# 21 = Historienlaenge (20) + 1: Der erste Aufwaermtag startet den FLOW-Speicher kalt; seine |U|-Referenzen bleiben 20 Tage
+# in History.flow_ref. Mit 20 Aufwaermtagen steckte er noch in den FLOW-Schwellen der ersten Abschnittstage (Stichprobe
+# 2026-12-23: Einzellauf ab Tag 21 bitgleich, Tag 20 nicht). Mit 21 faellt er heraus -> gleich dem sequenziellen Lauf.
+WARMUP = ps.History().n + 1
 SEEDS = list(range(1, 21))
 CONFIGS = {"M0": (1, 100, "M0"), "S2": (2, 100, "M0"), "S3": (3, 100, "M0"), "S5": (5, 100, "M0"),
            "L50": (1, 50, "M0"), "L250": (1, 250, "M0"), "L500": (1, 500, "M0"),
