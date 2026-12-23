@@ -2,6 +2,18 @@
 
 > Stand: **2026-12-23** (oberster Abschnitt). Historische Phasen siehe unten.
 
+## GENESIS – Kalender 2022/2023 + maximale API-Historie (2026-12-23, ~05:45Z) – `feature/project-genesis`
+
+- **Kalender 2022 ergänzt, 2023 bestätigt:** `calendar_check.py` misst die Handelszeiten an allen Sondertagen aus API-Ticks:
+  49/49 PASS (Halt 13:00 ET, 25.11.2022 13:15 ET, Karfreitag 2022 + 26.12.2022 ohne einen Trade, Karfreitag 2023 bis 09:15 ET).
+  CME-Webseiten/Archiv-Abruf durch Auto-Modus blockiert → offizielle Quellen nur über den Kalender-Agenten/Suchauszüge.
+- **Rolls H19–Z22** (offizielle CME-Tabelle): `research/data-engine/cme-equity-rolls-history.json`, nur Daten-Engine; produktiver
+  Rollkalender unverändert. `roll_scan.py` misst den tatsächlichen ATAS-Wechsel je Roll (nach Abschluss der Downloads laufen lassen).
+- **Max. Historie:** API liefert MNQ ab Starttag 06.05.2019 (03.05.2019: 0 Trades = vor MNQ-Einführung). Stichproben 2019–2022 sauber
+  (Seite 100 %, keine Zeitrückläufe, byte-genau rekonstruierbar), bis ~Mitte 2022 nur ms-Auflösung. Belege: `A:\FOB-Data\raw-audit\genesis-probes`.
+- **Warteschlange:** Warteprozess `A:\FOB-Data\_state\genesis\chain_2022_2023.ps1` startet nach dem Ende des Laufs 2024–2026
+  automatisch 2023→2022 (nicht bei STOP-Datei oder Pause); Protokoll `chain.log`. 2019–2021: nur Stichproben, kein Download freigegeben.
+
 ## PROJECT GENESIS – historische Tickdatenbank (2026-12-23, ~05:15Z) – Branch `feature/project-genesis` @ 69e1549a
 
 - **Pipeline (neu, geprüft):** `research/data-engine/tickdb2.py` (Format `fob-tickdb-2`, 2,7 Byte/Trade), gestufter Import
