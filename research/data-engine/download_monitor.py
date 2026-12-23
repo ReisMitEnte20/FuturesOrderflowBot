@@ -71,24 +71,25 @@ class Monitor:
             f.write(f"Stopp angefordert ueber Download-Monitor {datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ}\n")
         return {"ok": True, "msg": "Stopp angefordert: der aktuelle Tag wird noch fertig, dann endet der Download."}
 
-    def start(self) -> dict:
+    def start(self, resume: bool = False) -> dict:
         c = self.cfg()
         alive, _ = self._alive(c)
         if alive:
             return {"ok": False, "msg": "Download laeuft bereits."}
         raw = dlm._read_shared(dlm.state_path(c))
         st = json.loads(raw) if raw else {}
-        if st.get("paused"):
-            return {"ok": False, "msg": f"Lauf ist pausiert ({st['paused']}) - erst Ursache pruefen, dann 'dlm.py resume'."}
+        if st.get("paused") and not resume:
+            return {"ok": False, "msg": f"Lauf ist pausiert ({st['paused']}) - erst Ursache pruefen, dann 'Pause aufheben'."}
         script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dlm.py")
-        cmd = [sys.executable, "-I", script, "run", "--config", os.path.abspath(self.cfg_path),
+        cmd = [sys.executable, "-I", script, "resume" if st.get("paused") else "run", "--config", os.path.abspath(self.cfg_path),
                "--log", os.path.join(c["stateDir"], "run.log")]
         flags = 0
         if os.name == "nt":   # unabhaengig vom Monitor weiterlaufen (Monitor schliessen beendet den Download nicht)
             flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
         subprocess.Popen(cmd, cwd=c["stateDir"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, close_fds=True, creationflags=flags)
-        return {"ok": True, "msg": "Download gestartet (fertige Tage werden uebersprungen)."}
+        return {"ok": True, "msg": ("Pause aufgehoben, " if st.get("paused") else "") +
+                "Download gestartet (fertige Tage werden uebersprungen)."}
 
     def plan(self, c: dict) -> list[dict]:
         key = json.dumps([c.get("from"), c.get("to"), c.get("days"), c.get("forwardFrom")])
@@ -273,7 +274,8 @@ th{color:var(--muted);font-weight:600}pre{margin:0;max-height:340px;overflow:aut
 </style></head><body>
 <header><h1>GENESIS Download-Monitor</h1><span id="run" class="pill">…</span><span id="upd" class="muted"></span>
 <span style="margin-left:auto;display:flex;gap:8px;align-items:center"><span id="actmsg" class="muted"></span>
-<button class="btn" id="bstop" onclick="act('stop')">■ Stoppen</button><button class="btn" id="bstart" onclick="act('start')">▶ Starten</button></span></header>
+<button class="btn" id="bstop" onclick="act('stop')">■ Stoppen</button><button class="btn" id="bstart">▶ Starten</button></span></header>
+<div id="pausewhy" class="warn" style="display:none;padding:10px 20px;border-bottom:1px solid var(--line)"></div>
 <main>
 <section class="card"><h2>Fortschritt</h2><div class="big" id="pct">–</div><div class="bar" style="margin:8px 0"><i class="o" id="pbar"></i></div>
 <div class="kv" id="prog"></div></section>
@@ -302,8 +304,10 @@ function render(d){
  else if(p.paused){run.textContent="PAUSIERT";run.className="pill warn"}
  else{run.textContent=g.remaining?"GESTOPPT":"FERTIG";run.className="pill "+(g.remaining?"muted":"ok")}
  document.getElementById("bstop").disabled=!p.alive||p.stopRequested;
- document.getElementById("bstart").disabled=p.alive||!!p.paused||!g.remaining;
- document.getElementById("bstart").title=p.paused?"Pausiert: "+p.paused:"";
+ const bs=document.getElementById("bstart");
+ bs.disabled=p.alive||!g.remaining; bs.textContent=p.paused?"▶ Pause aufheben & starten":"▶ Starten";
+ bs.onclick=()=>p.paused?(confirm("Der Download ist pausiert:\n\n"+p.paused+"\n\nPause aufheben und weiterladen?")&&act("resume")):act("start");
+ const pr=document.getElementById("pausewhy"); pr.style.display=p.paused&&!p.alive?"block":"none"; pr.textContent="Pausiert: "+(p.paused||"");
  document.getElementById("upd").textContent=`Stand der Statusdatei: ${loc(p.stateUpdatedUtc)} (vor ${dur(p.stateAgeSeconds)})`;
  const pct=g.planned?100*g.ok/g.planned:0;
  document.getElementById("pct").textContent=pct.toFixed(1)+" %";document.getElementById("pbar").style.width=pct+"%";
@@ -362,13 +366,13 @@ def make_handler(mon: Monitor, port: int):
             return secrets.compare_digest(self.headers.get("X-Monitor-Token", ""), token)
 
         def do_POST(self):
-            if self.path not in ("/api/stop", "/api/start"):
+            if self.path not in ("/api/stop", "/api/start", "/api/resume"):
                 return self._send(404, b"not found", "text/plain")
             if not self._trusted():
                 return self._send(403, json.dumps({"ok": False, "msg": "verweigert"}).encode(), "application/json")
             try:
                 with lock:
-                    res = mon.stop() if self.path == "/api/stop" else mon.start()
+                    res = mon.stop() if self.path == "/api/stop" else mon.start(resume=self.path == "/api/resume")
                 return self._send(200, json.dumps(res).encode("utf-8"), "application/json")
             except Exception as e:
                 return self._send(500, json.dumps({"ok": False, "msg": repr(e)}).encode("utf-8"), "application/json")

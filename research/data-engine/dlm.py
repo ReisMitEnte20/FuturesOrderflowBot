@@ -40,6 +40,9 @@ import tickdb2  # noqa: E402
 
 DONE = ("COMPLETE", "MARKET_CLOSED") + tickdb2.DONE_STATUSES
 REDO = ("PARTIAL", "CORRUPT", "UNVERIFIED", "SUSPECT")       # CONTRACT_UNCERTAIN: neu laden aendert nichts -> requalify
+# Tagesdatei liegt vollstaendig vor, offen ist nur die Kontrakt-Zuordnung -> nicht neu laden (sonst "existiert bereits"),
+# sondern spaeter per 'requalify' mit Rollkalender-Evidenz neu bewerten.
+SETTLED_KEEP = ("CONTRACT_UNCERTAIN",)
 SYSTEMATIC_RC = {3: "Konfiguration/Vorpruefung", 8: "Geschwindigkeit nicht setzbar", 9: "Kontrakt/Datentyp/Einstellungen (systematisch)"}
 TRANSIENT_RC = {4: "Replay-Fenster/Transport", 5: "Bedienung (Modul/Datum)", 6: "Laden/Recorder-Instanz", 7: "Ladebereich/Ende"}
 
@@ -613,7 +616,7 @@ def _cmd_run(c, max_days: int | None, dry: bool) -> int:
     done = 0
     for p in plan_days(c):
         d = st["days"][p["day"]]
-        if d.get("status") in DONE or d.get("status") == "UNAVAILABLE" or d.get("apiStable"):
+        if d.get("status") in DONE or d.get("status") in SETTLED_KEEP or d.get("status") == "UNAVAILABLE" or d.get("apiStable"):
             continue
         if max_days is not None and done >= max_days:
             break

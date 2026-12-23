@@ -527,6 +527,24 @@ class DownloadManagerTests(unittest.TestCase):
         self.assertEqual(d["status"], "COMPLETE", d.get("lastError"))
         self.assertNotIn("redo", d)
 
+    def test_contract_uncertain_day_is_kept_not_redownloaded(self):
+        # Datei liegt vor, nur Kontrakt-Zuordnung offen -> kein neuer Auftrag, keine Pause wegen "existiert bereits"
+        rec = os.path.join(self.tmp, "rec"); os.makedirs(rec)
+        rows, t = [], datetime(2026, 11, 30, 23, 0, 1, tzinfo=timezone.utc)
+        while t < datetime(2026, 12, 1, 22, 0, tzinfo=timezone.utc):
+            rows.append((t.strftime("%Y-%m-%dT%H:%M:%S.0000000Z"), 27000.0, 1, "Sell")); t += timedelta(seconds=30)
+        _rec(rec, "MNQZ6", rows)
+        tickdb.ingest(self.cfg["tickdbRoot"], rec, "MNQZ6", date(2026, 12, 1), "atas_replay", "ticks", "100x",
+                      "TradesAndGeneratedBestPrices", EV)
+        _, man = tickdb.day_paths(self.cfg["tickdbRoot"], "MNQ", "MNQZ6", date(2026, 12, 1))
+        m = json.load(open(man, encoding="utf-8")); m["status"] = "CONTRACT_UNCERTAIN"; json.dump(m, open(man, "w"))
+        self.cfg["to"] = "2026-12-01"; json.dump(self.cfg, open(self.cp, "w"))
+        self.assertEqual(self.dlm.main(["run", "--config", self.cp]), 0)
+        st = self._state(); d = st["days"]["2026-12-01"]
+        self.assertEqual(d["status"], "CONTRACT_UNCERTAIN")
+        self.assertNotIn("attempts", d)
+        self.assertIsNone(st.get("paused"))
+
     def test_parquet_only_retention_removes_ticks_after_verification(self):
         self.cfg["rawRetention"] = "parquet_only"; json.dump(self.cfg, open(self.cp, "w"))
         self.assertEqual(self.dlm.main(["run", "--config", self.cp, "--max-days", "1"]), 0)
