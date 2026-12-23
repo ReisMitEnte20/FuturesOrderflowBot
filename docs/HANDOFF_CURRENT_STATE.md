@@ -2,6 +2,20 @@
 
 > Stand: **2026-12-23** (oberster Abschnitt). Historische Phasen siehe unten.
 
+## GENESIS – Direktive 04: Stabilität, Register, Engines (2026-12-23, ~07:20Z) – `feature/project-genesis` @ afe688ee+
+
+- **Absturz 07:21 MEZ (selbst verursacht)**: DuckDB-Fensterabfrage über die ganze Tick-DB. Keine Datenverluste (131 Tage verifiziert).
+  Regel: nur tageweise über `research/data-engine/resource_guard.py` (60 % RAM-Budget, Pause < 25 % frei, DuckDB-Limit, Checkpoints).
+- **Download**: dlm PID 9120 (Lauf 2022–2026), danach startet `A:\FOB-Data\_state\genesis\chain_2019_2021.ps1` (PID 13944) den Lauf
+  ab 2019-05-06 (dm.json `from` geändert). Stand 08:18 MEZ: 340/1.985 Tage, 662,5 Mio. Trades, 13 s/Tag.
+  19 Problemtage (15 PARTIAL mit NY-Lücken 60–674 s, gehäuft Jan–Mär 2026; 3 CONTRACT_UNCERTAIN → requalify; 30.03.2026 MISSING → neu prüfen).
+- **Research Command Center**: `download_monitor.py` auf http://127.0.0.1:5911 (Handelstage vs. Schließtage, Kompression 33×, CPU/RAM/IO, Register).
+- **Neu in `research/genesis-engine/`**: `rangexv.py` (Parität ~51k Kerzen), `features.py` (kausal), `risk.py` (fail-closed),
+  `backtest.py` (tickgenau, Kosten aus config/), `verify_trades.py` (unabhängige Nachrechnung), Register v1.0 eingefroren
+  (`docs/genesis/GENESIS_RESEARCH_REGISTER.md` + Lock). Tests: genesis 24/24, data-engine 63/63.
+- **Bericht**: `docs/genesis/ASTRA_BERICHT_DIREKTIVE04_2026-12-23.md`. Offen: Astra-Freigaben (PULSE-Schwellen/Triggerlinie,
+  ATAS-Export für Parität Stufe 2, 8 Lucid-Codeänderungen), nach Download: 30.03.2026, requalify, roll_scan, 10k-Scan 2019–2021, Regime-Engine.
+
 ## GENESIS – Kalender 2022/2023 + maximale API-Historie (2026-12-23, ~05:45Z) – `feature/project-genesis`
 
 - **Kalender 2022 ergänzt, 2023 bestätigt:** `calendar_check.py` misst die Handelszeiten an allen Sondertagen aus API-Ticks:

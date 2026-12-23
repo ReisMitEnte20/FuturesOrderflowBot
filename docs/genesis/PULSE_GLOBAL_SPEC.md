@@ -67,8 +67,9 @@ Aggressor umgekehrt, d = +1 ↔ d = −1.
 - **Rolltage:** Der Endloskontrakt springt am Roll um den Kalenderspread.
   - Preislevels aus dem alten Kontrakt (P1–P3 in §1.4) sind am ersten Börsentag des neuen Kontrakts ungültig.
   - Kein Merkmal mit Preisdifferenzen über die Rollgrenze hinweg.
-  - Der Rollkalender kommt aus `config/calendars/cme-equity-rolls.json`. Fehlt er (vor 03/2023), sind die Rolltage aus dem
-    Volumen abzuleiten und zu dokumentieren, bevor DEV ausgewertet wird.
+  - Der Rollkalender kommt aus `config/calendars/cme-equity-rolls.json` (ab 03/2023) und für H19–Z22 aus
+    `research/data-engine/cme-equity-rolls-history.json` (`globex.HISTORY_ROLLS`). Die historischen Rolltage folgen der
+    CME-Regel und sind gegen die Preissprünge im Endloskontrakt zu prüfen (roll_scan), bevor DEV ausgewertet wird.
 - **Kalender:** Feiertage, Frühschlüsse und Schließtage aus `config/calendars/`. Für 2019–2021 gelten zusätzlich:
   - die tägliche 16:15-Pause bis Juni 2021;
   - COVID-Stopps und Limit-Down-Phasen 2020 als bekannte Marktereignisse.
@@ -704,7 +705,7 @@ Jede Konfiguration bekommt **einen** append-only Eintrag. Er wird vor dem Lauf a
 - **Scale 4 ab Session-Anker** ist gegen ATAS unbewiesen. Ebenso unbewiesen sind Sommerzeit-Anker und Feiertags-Sessions
   (RANGEXV §9).
 - **2019–2021:**
-  - Rollkalender vor 03/2023 fehlt;
+  - Rolltage vor 03/2023 stammen aus der CME-Regel (H19–Z22), ihr Abgleich mit den Preissprüngen steht noch aus;
   - ms-Zeitstempel bis Mitte 2022;
   - tägliche 16:15-Pause bis 06/2021.
   Das betrifft POI-Gültigkeit und Cluster-Definition.
