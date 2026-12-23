@@ -4,8 +4,11 @@ Start:  python download_monitor.py --config <dm.json> [--port 5911] [--open]
 Zeigt im Browser (nur 127.0.0.1): Fortschritt gesamt und je Jahr, aktuellen Tag, Tempo/Restzeit, Status-Zaehlung,
 Problemtage mit Begruendung, Fehler-/Warnmeldungen aus Ereignissen und Logs, freien Speicher.
 
-Sicherheit: schreibt nichts, startet/stoppt nichts. Statusdateien werden mit FILE_SHARE_READ|WRITE|DELETE gelesen,
-damit das atomare Ersetzen (os.replace) durch den laufenden Download nie blockiert wird.
+Sicherheit: liest Statusdateien mit FILE_SHARE_READ|WRITE|DELETE, damit das atomare Ersetzen (os.replace) durch den
+laufenden Download nie blockiert wird. Einzige Eingriffe (Knoepfe, nur mit Sitzungstoken + Host-Pruefung):
+  Stoppen  -> legt <stateDir>/STOP an; dlm beendet sich kontrolliert VOR dem naechsten Tag (der laufende Tag wird fertig).
+  Starten  -> startet 'dlm.py run' mit derselben Konfiguration, nur wenn kein Lauf aktiv und nicht pausiert ist.
+Fertige Tage werden beim Neustart uebersprungen, abgebrochene Tage aus dem Staging fortgesetzt (dlm-Resume).
 """
 from __future__ import annotations
 
@@ -13,8 +16,10 @@ import argparse
 import json
 import os
 import re
+import secrets
 import shutil
 import statistics
+import subprocess
 import sys
 import threading
 import time
@@ -47,6 +52,43 @@ class Monitor:
 
     def cfg(self) -> dict:
         return dlm.load_cfg(self.cfg_path)
+
+    def _alive(self, c: dict) -> tuple[bool, dict | None]:
+        txt = dlm._read_shared(os.path.join(c["stateDir"], "run.lock"))
+        try:
+            lock = json.loads(txt) if txt else None
+        except ValueError:
+            lock = None
+        return (bool(lock) and dlm._pid_alive(int(lock.get("pid", 0)))), lock
+
+    def stop(self) -> dict:
+        c = self.cfg()
+        alive, _ = self._alive(c)
+        if not alive:
+            return {"ok": False, "msg": "Kein laufender Download."}
+        p = os.path.join(c["stateDir"], "STOP")
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(f"Stopp angefordert ueber Download-Monitor {datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ}\n")
+        return {"ok": True, "msg": "Stopp angefordert: der aktuelle Tag wird noch fertig, dann endet der Download."}
+
+    def start(self) -> dict:
+        c = self.cfg()
+        alive, _ = self._alive(c)
+        if alive:
+            return {"ok": False, "msg": "Download laeuft bereits."}
+        raw = dlm._read_shared(dlm.state_path(c))
+        st = json.loads(raw) if raw else {}
+        if st.get("paused"):
+            return {"ok": False, "msg": f"Lauf ist pausiert ({st['paused']}) - erst Ursache pruefen, dann 'dlm.py resume'."}
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dlm.py")
+        cmd = [sys.executable, "-I", script, "run", "--config", os.path.abspath(self.cfg_path),
+               "--log", os.path.join(c["stateDir"], "run.log")]
+        flags = 0
+        if os.name == "nt":   # unabhaengig vom Monitor weiterlaufen (Monitor schliessen beendet den Download nicht)
+            flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
+        subprocess.Popen(cmd, cwd=c["stateDir"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, close_fds=True, creationflags=flags)
+        return {"ok": True, "msg": "Download gestartet (fertige Tage werden uebersprungen)."}
 
     def plan(self, c: dict) -> list[dict]:
         key = json.dumps([c.get("from"), c.get("to"), c.get("days"), c.get("forwardFrom")])
@@ -132,9 +174,8 @@ class Monitor:
         eta_s = per_day * remaining if per_day else None
 
         # Laufender Prozess?
-        lock_txt = dlm._read_shared(os.path.join(c["stateDir"], "run.lock"))
-        lock = json.loads(lock_txt) if lock_txt else None
-        alive = bool(lock) and dlm._pid_alive(int(lock.get("pid", 0)))
+        alive, lock = self._alive(c)
+        stop_requested = os.path.exists(os.path.join(c["stateDir"], "STOP"))
         upd = st.get("updatedUtc")
         stale_s = None
         if upd:
@@ -191,7 +232,8 @@ class Monitor:
             "config": {"from": c.get("from"), "to": c.get("to"), "order": c.get("order"), "path": self.cfg_path},
             "process": {"alive": alive, "pid": lock.get("pid") if lock else None,
                         "sinceUtc": lock.get("sinceUtc") if lock else None,
-                        "stateUpdatedUtc": upd, "stateAgeSeconds": stale_s, "paused": st.get("paused")},
+                        "stateUpdatedUtc": upd, "stateAgeSeconds": stale_s, "paused": st.get("paused"),
+                        "stopRequested": stop_requested},
             "progress": {"planned": len(plan), "ok": done, "remaining": remaining,
                          "secondsPerDay": per_day, "etaSeconds": eta_s,
                          "perYear": {y: dict(v) for y, v in sorted(per_year.items(), reverse=True)}},
@@ -226,8 +268,12 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;p
 th{color:var(--muted);font-weight:600}pre{margin:0;max-height:340px;overflow:auto;font:12px/1.4 Consolas,monospace;white-space:pre-wrap}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px}.tabs button{background:none;border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:3px 9px;margin-right:6px;cursor:pointer}
 .tabs button.on{border-color:var(--acc);color:var(--acc)}
+.btn{font:inherit;font-weight:600;padding:6px 14px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.btn:disabled{opacity:.4;cursor:default}
 </style></head><body>
-<header><h1>GENESIS Download-Monitor</h1><span id="run" class="pill">…</span><span id="upd" class="muted"></span></header>
+<header><h1>GENESIS Download-Monitor</h1><span id="run" class="pill">…</span><span id="upd" class="muted"></span>
+<span style="margin-left:auto;display:flex;gap:8px;align-items:center"><span id="actmsg" class="muted"></span>
+<button class="btn" id="bstop" onclick="act('stop')">■ Stoppen</button><button class="btn" id="bstart" onclick="act('start')">▶ Starten</button></span></header>
 <main>
 <section class="card"><h2>Fortschritt</h2><div class="big" id="pct">–</div><div class="bar" style="margin:8px 0"><i class="o" id="pbar"></i></div>
 <div class="kv" id="prog"></div></section>
@@ -251,8 +297,13 @@ function kv(el,rows){el.innerHTML=rows.map(([k,v])=>`<span class="muted">${k}</s
 function render(d){
  last=d;const p=d.process,g=d.progress;
  const run=document.getElementById("run");
- if(p.alive){run.textContent=p.paused?"PAUSIERT":"LÄUFT";run.className="pill "+(p.paused?"warn":"ok")}
- else{run.textContent=g.remaining?"GESTOPPT":"FERTIG";run.className="pill "+(g.remaining?"bad":"ok")}
+ if(p.alive&&p.stopRequested){run.textContent="STOPPT NACH AKTUELLEM TAG";run.className="pill warn"}
+ else if(p.alive){run.textContent="LÄUFT";run.className="pill ok"}
+ else if(p.paused){run.textContent="PAUSIERT";run.className="pill warn"}
+ else{run.textContent=g.remaining?"GESTOPPT":"FERTIG";run.className="pill "+(g.remaining?"muted":"ok")}
+ document.getElementById("bstop").disabled=!p.alive||p.stopRequested;
+ document.getElementById("bstart").disabled=p.alive||!!p.paused||!g.remaining;
+ document.getElementById("bstart").title=p.paused?"Pausiert: "+p.paused:"";
  document.getElementById("upd").textContent=`Stand der Statusdatei: ${loc(p.stateUpdatedUtc)} (vor ${dur(p.stateAgeSeconds)})`;
  const pct=g.planned?100*g.ok/g.planned:0;
  document.getElementById("pct").textContent=pct.toFixed(1)+" %";document.getElementById("pbar").style.width=pct+"%";
@@ -279,17 +330,48 @@ function render(d){
  document.getElementById("tabs").innerHTML=names.map(k=>`<button class="${k===logTab?"on":""}" onclick="logTab='${k}';render(last)">${k}</button>`).join("");
  const pre=document.getElementById("log");pre.textContent=(d.logs[logTab]||[]).join("\n");pre.scrollTop=pre.scrollHeight;
 }
+const TOKEN="__TOKEN__";
+async function act(what){
+ if(what==="stop"&&!confirm("Download stoppen?\n\nDer gerade laufende Tag wird noch fertig geladen und gesichert, danach endet der Download. Mit »Starten« geht es später genau dort weiter."))return;
+ const m=document.getElementById("actmsg");m.textContent="…";
+ try{const r=await fetch("/api/"+what,{method:"POST",headers:{"X-Monitor-Token":TOKEN}});const j=await r.json();m.textContent=j.msg;m.className=j.ok?"ok":"bad"}
+ catch(e){m.textContent="Fehler: "+e;m.className="bad"}
+ setTimeout(tick,800);
+}
 async function tick(){try{const r=await fetch("/api/status");render(await r.json())}catch(e){const el=document.getElementById("run");el.textContent="MONITOR GETRENNT";el.className="pill bad"}}
 tick();setInterval(tick,5000);
 </script></body></html>"""
 
 
-def make_handler(mon: Monitor):
+def make_handler(mon: Monitor, port: int):
     lock = threading.Lock()
+    token = secrets.token_urlsafe(24)                      # neu bei jedem Monitorstart, steht nur in der eigenen Seite
+    hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
+
+        def _trusted(self) -> bool:
+            # Schutz gegen fremde Webseiten (CSRF/DNS-Rebinding): Host, Herkunft und Sitzungstoken muessen passen
+            if self.headers.get("Host") not in hosts:
+                return False
+            origin = self.headers.get("Origin")
+            if origin and origin not in {f"http://{h}" for h in hosts}:
+                return False
+            return secrets.compare_digest(self.headers.get("X-Monitor-Token", ""), token)
+
+        def do_POST(self):
+            if self.path not in ("/api/stop", "/api/start"):
+                return self._send(404, b"not found", "text/plain")
+            if not self._trusted():
+                return self._send(403, json.dumps({"ok": False, "msg": "verweigert"}).encode(), "application/json")
+            try:
+                with lock:
+                    res = mon.stop() if self.path == "/api/stop" else mon.start()
+                return self._send(200, json.dumps(res).encode("utf-8"), "application/json")
+            except Exception as e:
+                return self._send(500, json.dumps({"ok": False, "msg": repr(e)}).encode("utf-8"), "application/json")
 
         def _send(self, code: int, body: bytes, ctype: str):
             self.send_response(code)
@@ -299,8 +381,10 @@ def make_handler(mon: Monitor):
             self.wfile.write(body)
 
         def do_GET(self):
+            if self.headers.get("Host") not in hosts:
+                return self._send(403, b"forbidden", "text/plain")
             if self.path in ("/", "/index.html"):
-                return self._send(200, PAGE.encode("utf-8"), "text/html; charset=utf-8")
+                return self._send(200, PAGE.replace("__TOKEN__", token).encode("utf-8"), "text/html; charset=utf-8")
             if self.path == "/api/status":
                 try:
                     with lock:
@@ -325,7 +409,7 @@ def main(argv=None) -> int:
         s = mon.status(); s.pop("logs", None)
         print(json.dumps(s, indent=1, ensure_ascii=False)[:6000])
         return 0
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), make_handler(mon))
+    srv = ThreadingHTTPServer(("127.0.0.1", a.port), make_handler(mon, a.port))
     url = f"http://127.0.0.1:{a.port}/"
     print(f"Download-Monitor: {url}  (Strg+C beendet nur den Monitor, nicht den Download)", flush=True)
     if a.open:
