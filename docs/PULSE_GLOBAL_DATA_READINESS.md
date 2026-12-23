@@ -109,3 +109,47 @@ Die Collector-Aufnahmen 2026 im Modus CandlesAndGeneratedBestPrices sind generie
 
 **Für PULSE GLOBAL heißt das:** Eine echte All-Session-Tickhistorie gibt es derzeit nur für 2 vollständige Tage. Ohne den
 Jahreslauf (Punkt 3) lässt sich keine Strategie belastbar auswerten. Ab 2026-12-14 gelten die Daten ohnehin nur als Forward-Daten.
+
+
+---
+
+## 7. Endloskontrakt über die ATAS-API – Reichweite und Datenqualität (geprüft 2026-12-23)
+
+Quelle: `FOB API-Probe` 1.2.0 auf dem Chart `#MNQH7` (ATAS-Endloskontrakt, Instrument `MNQ`), Live-Instanz, **kein Replay**.
+Aufträge per Datei (`<ticksRoot>\_api_probe\requests`), Ergebnisse in `…\results`. Nur lesend, keine Orders.
+
+**Reichweite (belegt):** echte Einzeltrades mit Aggressorseite (0 ohne Seite) in jedem geprüften Fenster:
+08.06.2022, 07.06.2023, 21.12.2023, 15.03.2024, 17.04.2024, 05.06.2024, 23.12.2024, 04.06.2025, 23.12.2025, 2026 laufend.
+Ältere Zeiträume als Juni 2022 wurden nicht geprüft. Monatskontrakte über die API: nur solange der Kontrakt gehandelt
+wurde (MNQH7 vor Oktober 2026: 0); abgelaufene Kontrakte (MNQH6) liefern nichts.
+
+**7-Tage-Grenze:** Länge einer Anfrage (ATAS kürzt auf 7 Tage), nicht Tiefe der Historie.
+
+**Roll und Preise (belegt):** Der Endloskontrakt ist **nicht rückwärts angepasst**. Bis Fr 11.12.2026 lag MNQZ6 darunter,
+ab Mo 14.12 MNQH7 (14.12: 54.033 Trades, identisch mit der MNQH7-API). Abstand zu MNQH7 vorher 270–330 Punkte
+(Kalenderspread). Rolltag laut ATAS-Volumen = Rolltag laut `config/calendars/cme-equity-rolls.json` (14.12).
+Folge: Am Roll springt der Preis um den Spread; Backtests müssen je Tag den Monat kennen und am Roll trennen.
+
+**Tick für Tick gegen eigene Daten:**
+
+| Vergleich | Ergebnis |
+|---|---|
+| 03.12 14:30–15:00 vs MNQZ6-Replay-Parquet (unabhängig) | 357.661 = 357.661 Trades, gleiche Folge Preis/Menge/Seite, Volumen/Delta je Minute 30/30 gleich; Zeitstempel ±ms (99,995 % in derselben Sekunde) |
+| 23.12 03:48:30–03:55 vs Recorder-**Live**-Mitschnitt (unabhängig) | 4.891 = 4.891, gleiche Folge, 100 % in derselben Sekunde |
+| 18.12 vs TickStore (selbst aus der API) | identisch (kein unabhängiger Nachweis) |
+| 21.12 14:30–15:00 vs TickStore | TickStore fehlen 4.193 Trades (≈1,1 % Volumen) im Burst 14:54:53–14:55:02Z → die API ist hier vollständiger |
+
+**Qualität:** Wiederholte Abrufe sind byte-gleich. Eine erste Abfrage alter Daten kann 0 liefern (23.11: 0, danach 106.498)
+→ Wiederholung eingebaut. Echte Server-Lücke: 05.01.2026 235 s ohne Trade ab 14:42:53Z (09:42 ET), reproduzierbar →
+neue Regel „Lücke > 60 s in der NY-Kernzeit = PARTIAL“.
+
+**Probetag 05.01.2026:** 1.148.773 Trades, Volumen 1.333.487, Abdeckung Asien/London/Spät 100 %, NY 99,2 %,
+Status PARTIAL (nur die 235-s-Lücke). Parquet 7,9 MB. 06.01 und 07.01: COMPLETE (1.189.697 / 1.213.312 Trades).
+
+**Automatik:** `dlm.py` mit `"source": "api"` schreibt je Tag einen Auftrag, wartet und übernimmt in eine **eigene**
+Datenbank `F:\ATAS_Data\TickDB-Continuous` (`MNQ.CONT`, nie gemischt). Gemessen ≈ 30 s je Tag (API 6–10 s + Import ≈ 20 s).
+
+**Zweite ATAS-Instanz:** nicht nötig und nicht getestet; der API-Weg läuft in der Live-Instanz ohne Replay.
+
+**Offen:** Rollkalender vor März 2023 fehlt (Monatszuordnung 2022); Data Center zeigt die Endlos-Datenbank noch nicht;
+Rohdateien ≈ 105 MB je Tag bleiben liegen (keine automatische Löschung); Recorder-Lücke im Burst (21.12) klären.

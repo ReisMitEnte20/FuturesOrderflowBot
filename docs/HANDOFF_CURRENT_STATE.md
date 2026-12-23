@@ -2,6 +2,19 @@
 
 > Stand: **2026-12-22** (oberster Abschnitt). Historische Phasen siehe unten.
 
+## Historische Ticks über die ATAS-API geklärt (2026-12-23, ~04:30Z) – Branch `feature/pulse-command-center` @ 78ab6fa5+docs
+
+- **Ergebnis:** Endloskontrakt `#MNQH7` (API-Instrument `MNQ`) liefert echte Einzeltrades mit Aggressor bis mind. Juni 2022,
+  ohne Replay, in der Live-Instanz. Nicht rückwärts angepasst; Roll Z6→H7 am 14.12 (= CME-Rollkalender). Tick-für-Tick
+  identisch mit MNQZ6-Replay (03.12) und Recorder-Live (23.12), Zeitstempel ±ms. Details: `docs/PULSE_GLOBAL_DATA_READINESS.md` §7.
+- **Installiert:** Recorder 1.3.3 (Lücke vor erstem Live-Trade; Nacht 22./23.12 nachgeholt, belegt), API-Probe 1.2.0
+  (Aufträge per Datei). Sicherungen in `D:\FOB-AppData\backups\`.
+- **Download-Manager:** `"source": "api"` → eigene DB `F:\ATAS_Data\TickDB-Continuous`; Test 05.–07.01.2026: PARTIAL/COMPLETE/COMPLETE,
+  ≈ 30 s je Tag. Neue Regel: Lücke > 60 s in NY-Kernzeit = PARTIAL. Fix: PARTIAL-Tage wurden nie ersetzt.
+- **Tests:** Data Engine 35/35, C# 1415/1415 (Stand 49f647db).
+- **Offen:** Jahreslauf nur nach Freigabe; Rollkalender vor 03/2023; Data Center für Endlos-DB; Rohdateien-Aufbewahrung;
+  Recorder-Burst-Verlust 21.12 (4.193 Trades) prüfen; PULSE starten/scharf nur durch Nutzer.
+
 ## Endloskontrakt als Research-Quelle, API-Reichweite, Verbindungsabbruch (2026-12-23, ~00:40Z) – Branch `feature/pulse-command-center` @ 39de90eb
 
 - **MNQH6 liefert keine Daten (abgelaufen)** → historische Beschaffung über den MNQ-Endloskontrakt (ATAS `#MNQH7@CME`).
