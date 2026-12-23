@@ -1,0 +1,111 @@
+{
+ "specVersion": "1.0",
+ "decidedBy": "Astra, Direktive 05 (23.12.2026); Rahmen aus PULSE_GLOBAL_SPEC v0.1",
+ "statement": "Ausgangshypothesen. Keine Behauptung ueber Profitabilitaet.",
+ "common": {
+  "scaleBySegmentCt": [{"fromCt": "17:00", "toCt": "08:30", "scale": 2}, {"fromCt": "08:30", "toCt": "16:00", "scale": 4}],
+  "setupExpiresAtScaleSwitch": true,
+  "signalLockClosedBars": 10,
+  "entryWindowCt": {"from": "17:00", "lastEntry": "14:25", "flat": "14:40"},
+  "earlyCloseNoEntryMinBefore": 15, "earlyCloseFlatMinBefore": 5,
+  "poiZoneTicks": 2,
+  "maxGapSecondsInSetup": 60,
+  "orderType": "MARKET",
+  "latencyMsPrimary": 100,
+  "latencyMsSensitivity": [50, 100, 250, 500],
+  "slippageTicksPrimary": 1,
+  "slippageTicksSensitivity": [1, 2, 3, 5],
+  "slipReserveTicks": 2,
+  "costsFrom": ["config/fees/amp-rithmic-mnq.example.json", "config/instruments/mnq.example.json"]
+ },
+ "risk": {
+  "riskBudgetUsd": 100, "minContracts": 1, "maxContracts": 5,
+  "maxOpenPositions": 1, "maxTradesPerDay": 10,
+  "dailyLossLimitUsd": 250, "dailyProfitStopUsd": 350,
+  "maxRiskPerTradeUsd": 100, "blockIfRiskExceedsDailyRoom": true,
+  "overrunRule": "KEEP", "overrunFactor": 1.5,
+  "rMinTicks": 8
+ },
+ "referenceManagement": {"stop": "STRUCTURAL (je Modul)", "target": {"model": "R_MULTIPLE_ACTUAL_FILL", "r": 2.0}, "breakEven": null, "trailing": null},
+ "delta": {
+  "D0": {"desc": "kein Deltafilter (Kontrolle)"},
+  "D1": {"desc": "Vorzeichenwechsel des laufenden Kerzendeltas in Handelsrichtung"},
+  "D2": {"desc": "D1 und |Delta_k| > Q75 der |Delta| der letzten 20 geschlossenen Kerzen derselben Kette", "lookbackBars": 20, "q": 0.75},
+  "D2P": {"desc": "D1 und |Delta_k| > Q75 der fortschrittsgleichen Deltas (gleiches kumuliertes Volumen) der letzten 20 Kerzen", "lookbackBars": 20, "q": 0.75},
+  "D3": {"desc": "D1 und Zeitfenster-Delta-Zuwachs ueber Q90 der 10-s-Fenster der letzten 30 min", "windowSeconds": 10, "refMinutes": 30, "q": 0.90, "minRefSeconds": 600},
+  "D4": {"desc": "D1 und aggressives Volumen mit Preisfortschritt im 10-s-Fenster", "windowSeconds": 10, "refMinutes": 30, "buyShareMin": 0.65, "volumeQ": 0.75, "progressTicks": 2, "minRefSeconds": 600}
+ },
+ "modules": {
+  "RETEST": {
+   "hypothesis": "Nach POI-Reaktion/-Ausbruch und Richtungsimpuls signalisiert der Bruch der Gegenkerze nach 1-3 Gegenkerzen mit Delta-Wechsel die Fortsetzung (Pullback in Trend, Liquiditaetsnachfrage kehrt zurueck).",
+   "impulseMinBars": 2, "counterBarsMax": 3, "poiContactMaxBarsBeforeImpulse": 3, "maxMinutesImpulseEndToBreak": 15,
+   "structure5m": {"pivotBars": 2},
+   "trigger": {"T1": "Hoch/Tief der letzten abgeschlossenen Gegenkerze (primaer)", "T2": "Extrem der gesamten Gegenkerzenfolge (Gegenvariante)"},
+   "stop": {"anchor": "PULLBACK_EXTREME", "offsetTicks": 2},
+   "variants": ["T1D0", "T1D1", "T1D2", "T1D2P", "T1D3", "T1D4", "T2D0", "T2D1", "T2D2", "T2D2P", "T2D3", "T2D4"]
+  },
+  "ABSORB": {
+   "hypothesis": "Hohe Gegen-Aggression ohne Preisfortschritt am POI zeigt einen grossen passiven Gegenpart; die Aggressoren muessen spaeter gegen sich aufloesen -> Umkehr (G02, Patzelt/Bouchaud 2018). Ohne Orderbuch nur Wirkung messbar.",
+   "contactMaxBarsBeforeTrigger": 10, "eventsN": 100, "imbalanceQ": 0.95, "maxProgressTicks": 1, "extremeBandTicks": 2,
+   "refSampleEveryTrades": 100, "minRefSamples": 50,
+   "trigger": "Hoch/Tief der letzten abgeschlossenen Gegenkerze + 1 Tick",
+   "stop": {"anchor": "PULLBACK_EXTREME", "offsetTicks": 2, "extreme": "Extrem seit POI-Kontakt"},
+   "variants": ["A0", "A1", "A2", "A3"]
+  },
+  "IMPULSE": {
+   "hypothesis": "Ein schneller, flussgestuetzter Impuls aus einem POI setzt sich fort (informierter Fluss), Einstieg ohne Pullback.",
+   "impulseMinBars": 3, "speedQ": 0.80, "speedRefDays": 20, "minRefDays": 10,
+   "stop": {"anchor": "STRUCTURAL_ABSOLUTE", "rule": "Umkehrgrenze der offenen Kerze - 2 Ticks"},
+   "variants": ["P"]
+  },
+  "SWEEP": {
+   "hypothesis": "Aggressiver Durchstoss ueber ein bekanntes Extrem mit grossem Cluster hat eine temporaere Impact-Komponente; Rueckkehr + Delta-Dreh -> Umkehr (G07).",
+   "levels": ["PDH", "PDL", "ONH", "ONL", "PSH", "PSL"], "overshootTicks": 2, "clusterQ": 0.99, "returnWindowSeconds": 120,
+   "stop": {"anchor": "PULLBACK_EXTREME", "offsetTicks": 2, "extreme": "Sweep-Peak"},
+   "variants": ["P"]
+  },
+  "FLOW": {
+   "hypothesis": "Nur der nicht vorhersagbare Teil des Aggressorflusses bewegt den Preis; extreme Ueberraschung mit gleichgerichteter Kerze setzt sich kurz fort (Falsifikationsmodul, Lillo/Farmer).",
+   "signModel": "online lineares Wahrscheinlichkeitsmodell, Lags 1-5 + Mittel 6-100 + Mittel 101-1000, Vergessensfaktor 0.9999",
+   "windowSeconds": 60, "q": 0.99, "minRefSeconds": 1800, "timeExitMinutes": 15,
+   "stop": {"anchor": "STRUCTURAL_ABSOLUTE", "rule": "Umkehrgrenze der offenen Kerze - 2 Ticks"},
+   "variants": ["P"]
+  }
+ },
+ "poi": ["PDH", "PDL", "PSH", "PSL", "NYPOC", "ONH", "ONL", "VWAP", "VAH", "VAL", "HVN", "LVN", "ORH", "ORL"],
+ "poiParams": {"valueAreaPct": 0.70, "openingRangeMinutes": 15, "hvnLvn": {"smoothTicks": 4, "hvnRatio": 1.5, "lvnRatio": 0.5, "maxEach": 5}},
+ "managementVariants": [
+  {"id": "M0", "desc": "Referenz: Strukturstop, 2R, kein BE, kein Trailing"},
+  {"id": "BE20", "beAfterTicks": 20}, {"id": "BE30", "beAfterTicks": 30}, {"id": "BE40", "beAfterTicks": 40},
+  {"id": "BE1R", "beAfterR": 1.0}, {"id": "BECOST", "beAfterR": 1.0, "costBe": true},
+  {"id": "TRSTRUCT", "desc": "Struktur-Trailing: Stop nach jeder geschlossenen Kerze auf die Umkehrgrenze der offenen Kerze - 1 Tick, ab MFE >= 1R"},
+  {"id": "TRVOL", "trailAtrMult": 2.0, "desc": "Volatilitaets-Trailing: 2 x mittlere Kerzenbewegung der letzten 20 Kerzen"},
+  {"id": "TP30", "targetTicks": 30}, {"id": "TP40", "targetTicks": 40}, {"id": "TP60", "targetTicks": 60}, {"id": "TP80", "targetTicks": 80},
+  {"id": "MOMX", "desc": "Exit bei Momentumverlust: 2 geschlossene Gegenkerzen in Folge mit Gegendelta"}
+ ],
+ "phases": [
+  {"id": "P1", "what": "Signalqualitaet: alle Modulvarianten mit Referenzmanagement + MAE/MFE + Zufallskontrollen", "data": "DEV"},
+  {"id": "P2", "what": "Exitqualitaet: Management-Varianten nur fuer P1-Ueberlebende", "data": "DEV"},
+  {"id": "P3", "what": "Risiko/Positionsgroesse (Budget 50/100/150 USD) nur fuer P2-Ueberlebende", "data": "DEV"},
+  {"id": "P4", "what": "vorab definierte Regimezuordnung gegen ungefiltert", "data": "DEV"},
+  {"id": "P5", "what": "einmalige Validierung der eingefrorenen Kandidaten", "data": "VAL"},
+  {"id": "P6", "what": "Stresstests 2019/2020 (beschreibend)", "data": "Y2019, Y2020"},
+  {"id": "P7", "what": "finaler Test, einmal", "data": "FINAL"},
+  {"id": "P8", "what": "Vergleich mit bisherigen Ergebnissen", "data": "CMP"}
+ ],
+ "gates": {
+  "P1": {"minTrades": 200, "minProfitFactor": 1.10, "expectancyPositive": true, "randomControlPairedP": 0.10,
+         "holmAdjustedPMax": 0.20, "mustStayPositiveAtSlippage": 2, "seedsRandomControl": 20},
+  "P2": {"pairedBootstrapVsM0P": 0.10},
+  "P4": {"pairedBootstrapVsUnfilteredP": 0.10}
+ },
+ "statistics": {"bootstrap": "Tages-Block-Bootstrap, Blocklaenge 5 Handelstage, 5000 Wiederholungen, Seed 1", "multipleTesting": ["Holm-Bonferroni", "Benjamini-Hochberg (berichtet)"], "deflatedSharpe": true},
+ "regime": {
+  "trendEr": {"windowMinutes": 60, "trendMin": 0.30, "rangeMax": 0.15},
+  "compressionAtr": {"fastMinutes": 15, "slowMinutes": 120, "compressionMax": 0.7, "expansionMin": 1.3},
+  "volatility": {"windowMinutes": 60, "refDays": 20, "highQ": 0.80, "lowQ": 0.20},
+  "activity": {"windowMinutes": 15, "refDays": 20, "highRatio": 1.5, "lowRatio": 0.67},
+  "mapping": {"RETEST": ["TREND", "EXPANSION"], "IMPULSE": ["TREND", "EXPANSION"], "FLOW": ["HIGH_ACTIVITY"], "ABSORB": ["RANGE", "NOT_HIGH_VOL"], "SWEEP": ["RANGE", "NOT_HIGH_VOL"]}
+ },
+ "budget": {"P1": 20, "P2max": 120, "P3max": 30, "P4max": 20, "cap": 220}
+}

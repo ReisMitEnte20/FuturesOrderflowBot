@@ -1,0 +1,10 @@
+{
+ "version": "1.0",
+ "frozenUtc": "2026-12-23T07:38:01Z",
+ "rule": "Spezifikation vor jedem Ergebnis eingefroren; Aenderung nur als neue Version, zaehlt im Budget.",
+ "experimentRunsAtFreeze": 0,
+ "sha256": {
+  "docs/genesis/PULSE_GLOBAL_RESEARCH_SPEC_v1.md": "6d086de3dd9f62ec25d7e1ca5131fa577d3ff2a3e6c9d9138c03f13a8a3d542e",
+  "research/genesis-engine/pulse_global_v1.json": "f5af34eabdcc383a288e91ff493f655224b0271c38f48c848c832239abec4122"
+ }
+}

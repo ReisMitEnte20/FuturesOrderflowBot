@@ -102,9 +102,37 @@ def freeze(version: str) -> dict:
     return lk
 
 
+PULSE_FILES = ["docs/genesis/PULSE_GLOBAL_RESEARCH_SPEC_v1.md", "research/genesis-engine/pulse_global_v1.json"]
+PULSE_LOCK = os.path.join(REPO, "docs", "genesis", "PULSE_GLOBAL_RESEARCH_SPEC_v1.lock.json")
+
+
+def freeze_files(lock_path: str, files: list[str], version: str, rule: str) -> dict:
+    """Allgemeines Einfrieren (z. B. Strategiespezifikation) - nur einmal; danach nur neue Version."""
+    if os.path.exists(lock_path):
+        raise RegisterViolation(f"{os.path.basename(lock_path)} ist bereits eingefroren - neue Version anlegen")
+    lk = {"version": version, "frozenUtc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "rule": rule,
+          "experimentRunsAtFreeze": counts()["runs"], "sha256": {p: sha256(os.path.join(REPO, p)) for p in files}}
+    with open(lock_path, "w", encoding="utf-8") as f:
+        json.dump(lk, f, indent=1)
+    return lk
+
+
+def load_pulse_spec(check: bool = True) -> dict:
+    """Parameter der eingefrorenen PULSE-GLOBAL-Spezifikation; verweigert, wenn sie nach dem Einfrieren geaendert wurde."""
+    if check:
+        v = verify_freeze(PULSE_LOCK)
+        if not v["ok"]:
+            raise RegisterViolation(f"PULSE-Spezifikation nicht eingefroren oder geaendert: {v}")
+    with open(os.path.join(REPO, PULSE_FILES[1]), encoding="utf-8") as f:
+        return json.load(f)
+
+
 if __name__ == "__main__":
     import sys
-    if len(sys.argv) > 2 and sys.argv[1] == "freeze":
+    if len(sys.argv) > 2 and sys.argv[1] == "freeze-pulse":
+        print(json.dumps(freeze_files(PULSE_LOCK, PULSE_FILES, sys.argv[2],
+                                      "Spezifikation vor jedem Ergebnis eingefroren; Aenderung nur als neue Version, zaehlt im Budget."), indent=1))
+    elif len(sys.argv) > 2 and sys.argv[1] == "freeze":
         print(json.dumps(freeze(sys.argv[2]), indent=1))
     else:
         print(json.dumps({"freeze": verify_freeze(), "counts": counts()}, indent=1))
