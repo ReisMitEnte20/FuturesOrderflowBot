@@ -30,10 +30,16 @@
   - Tick-DB lesen: 41 ms pro Tag, 23 Mio. Trades/s.
   - Empfehlung: Auslagerungsdatei unverändert lassen. Der Engpass ist RAM bei Parallelbetrieb mit dem Spiel, nicht die Auslagerungsdatei.
   - Sampler gestoppt.
+- **Berichte fertig (24.12.):**
+  - `docs/genesis/GENESIS_ABSCHLUSSBERICHT_2026-12-24.md` (42 Fragen)
+  - `docs/genesis/ASTRA_BERICHT_DIREKTIVE05_2026-12-24.md` (14 Fragen)
+- **Audit-Paket:** `D:\ALPHA_RESEARCH_EXPORT\PROJECT_GENESIS_AUDIT.zip`
+  - 62 Dateien, SHA256 `1803a9b6…`; Prüfsummen geprüft, Leckprüfung sauber, keine Rohdaten.
+- **Tests (24.12.):** Python 136/136 OK, Lucid V2 (C#) 37/37 OK.
 - **Nächste Schritte:**
-  1. Astra-Bericht mit den 14 Fragen (§13).
-  2. Audit-Zip und Abschlussbericht mit 42 Antworten.
-  3. 4RxV Stufe 2, sobald der Nutzer exportiert hat.
+  1. 4RxV Stufe 2, sobald der Nutzer exportiert hat.
+  2. Neue Hypothese (z. B. Fade/Gegenrichtung) erst registrieren, dann P1 auf DEV. VAL und FINAL sind unberührt.
+  3. Lucid-Fragen Q1–Q15 klären und echte Gebühren hinterlegen.
 
 ## GENESIS – P1-DEV abgeschlossen + ORACLE 1.0 ausgewertet (2026-12-23, ~22:10Z) – `feature/project-genesis` @ 0e77c2bb+
 
