@@ -1,6 +1,7 @@
 ﻿"""Tests der Tick-Engine (Direktive 05 Â§2/Â§3). Start: python -m unittest test_tickengine"""
 import os
 import random
+import zlib
 import sys
 import unittest
 
@@ -147,11 +148,11 @@ class TargetModelTests(unittest.TestCase):
 
     def test_all_anchor_target_combinations(self):
         """6 Stop-Anker x 6 Zielmodelle, Latenz 50 ms, Slippage 2, grosse Spruenge: Invarianten + unabhaengige Nachrechnung."""
-        prices = walk(6000, 11, big=True)
+        prices = walk(15000, 11, big=True)
         n = len(prices); ts = [i * 20 * MS for i in range(n)]
         for anchor in te.STOP_ANCHORS:
             for model in te.TARGET_MODELS:
-                r = random.Random(hash((anchor, model)) & 0xffff)
+                r = random.Random(zlib.crc32(f"{anchor}/{model}".encode()))   # stabil (kein Hash-Zufall)
 
                 def mk(t, anchor=anchor, model=model, r=r):
                     s = 1 if r.random() < 0.5 else -1
