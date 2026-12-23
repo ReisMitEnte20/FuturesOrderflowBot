@@ -2,6 +2,39 @@
 
 > Stand: **2026-12-23** (oberster Abschnitt). Historische Phasen siehe unten.
 
+## GENESIS – Download komplett, gelbe Tage geprüft (2026-12-23, ~22:30Z) – `feature/project-genesis` @ 01191144
+
+- **Download 2019-05 bis 2026-12 komplett:** 1.985 Werktage, davon 1.917 komplett (`COMPLETE_SINGLE_SOURCE`).
+  Übrig sind 49 PARTIAL, 17 Markt geschlossen, 1 MISSING und 1 SOURCE_INVALID.
+- **Regel „dünner Markt“** (`1b0d3fec`, neuer Status `COMPLETE_THIN_MARKET`):
+  - Ein PARTIAL-Tag wird nur umgestuft, wenn alle drei Bedingungen gelten:
+    - er hat nur Lücken in der NY-Kernzeit;
+    - er wurde zweimal identisch geladen;
+    - jede Lücke erwartet höchstens 3 Trades bei der Rate der 30 Minuten davor.
+  - Research (P1/ORACLE) nutzt diesen Status nicht.
+  - Trockenlauf auf allen 49 PARTIAL-Tagen: **keiner erfüllt die Regel**, deshalb wurde kein Manifest geändert. Selbst auf den Feiertagen von 2019/2020 wären pro Lücke 5–12 Ereignisse zu erwarten gewesen. Die 12 Tage von 2019/2020 wurden ein zweites Mal geladen und bleiben PARTIAL.
+- **Preissprünge** (`01191144`, `evidence.jumpReview`):
+  - Im Rollfenster gilt ein Tag nur dann als freigegeben, wenn jeder Sprung exakt (Zeit und Größe) mit Begründung geprüft wurde.
+  - Alle 5 CONTRACT_UNCERTAIN-Tage sind echte Marktereignisse und jetzt `COMPLETE_SINGLE_SOURCE`:
+    - 2020-03-16 und 03-18: Ende einer Limit-Down-Sperre zur Kassa-Eröffnung, dazu der MWCB-Stopp.
+    - 2026-10-14, 11-23 und 12-09: Wiedereröffnung nach exakten 5- bzw. 15-Sekunden-Pausen (Velocity-Logic), kein bleibender Versatz.
+  - Für die 2026-Tage gilt `rollWindow` jetzt aus dem Kalender (False); beim Download deckte der Kalender sie noch nicht ab.
+  - Die alten Manifeste und `download_state` sind gesichert in `A:\FOB-Data\_state\genesis\manifest_history\20261223T222356Z_jump_review`.
+  - Keiner dieser Tage liegt in DEV, P1 und ORACLE bleiben also unverändert.
+- **Unverändert:**
+  - 2021-04-16 bleibt SOURCE_INVALID; die Rohdatei bleibt erhalten.
+  - 2026-03-30 bleibt MISSING: Die Quelle liefert zweimal 0 Trades, die Nachbartage sind lückenlos. Nachholen nur über einen ATAS-Export.
+- **Hardware** (1.696 Proben, 08:17–22:25Z):
+  - RAM: max 88,5 % belegt, min 3,9 GB frei (bei gleichzeitigem Spiel). Auslagerung: max 0,64 GB von 20 GB auf D:.
+  - CPU: max 67 %, Mittel 9 %. Frei mindestens: A: 384 GB, C: 20,8 GB, D: 109 GB, F: 117 GB.
+  - Tick-DB lesen: 41 ms pro Tag, 23 Mio. Trades/s.
+  - Empfehlung: Auslagerungsdatei unverändert lassen. Der Engpass ist RAM bei Parallelbetrieb mit dem Spiel, nicht die Auslagerungsdatei.
+  - Sampler gestoppt.
+- **Nächste Schritte:**
+  1. Astra-Bericht mit den 14 Fragen (§13).
+  2. Audit-Zip und Abschlussbericht mit 42 Antworten.
+  3. 4RxV Stufe 2, sobald der Nutzer exportiert hat.
+
 ## GENESIS – P1-DEV abgeschlossen + ORACLE 1.0 ausgewertet (2026-12-23, ~22:10Z) – `feature/project-genesis` @ 0e77c2bb+
 
 - **Download:** DEV 2021–06/2024 vollständig. 2 Fixes in `dlm.py`:
