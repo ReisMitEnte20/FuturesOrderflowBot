@@ -2,6 +2,27 @@
 
 > Stand: **2026-12-23** (oberster Abschnitt). Historische Phasen siehe unten.
 
+## GENESIS – P1-DEV abgeschlossen + ORACLE 1.0 ausgewertet (2026-12-23, ~22:10Z) – `feature/project-genesis` @ 0e77c2bb+
+
+- **Download:** DEV 2021–06/2024 vollständig. 2 Fixes in `dlm.py`:
+  - `fb3f97f6`: Ein einzelner Tag mit ungültigen Quelldaten bekommt `SOURCE_INVALID`, statt die ganze Warteschlange anzuhalten. Auslöser 2021-04-16: 24 Trades mit Menge 0.
+  - `17c6df21`: Ein hängendes Probe-Ergebnis wird aus der fertigen `.tmp` gerettet. Auslöser 2021-02-22: Windows blockierte das Umbenennen.
+  - Der Download läuft weiter mit 2020/2019 (PID vom Neustart in `A:\FOB-Data\_state\genesis\chain.log`).
+- **Rollprüfung DEV** (`A:\FOB-Data\_state\research\roll_scan_DEV.json`): Ab M22 ist der Wechsel eindeutig (am CME-Rolltag oder +1 Tag). 2021 bis Anfang 2022 gibt es wegen der Nullzinsen keinen erkennbaren Sprung.
+- **P1-DEV:** Keine der 19 Varianten besteht, siehe `docs/genesis/PULSE_P1_ERGEBNIS_DEV.md`.
+  - Die Aufwärmphase wurde vor der Ergebnisansicht auf 21 Tage korrigiert (`0e77c2bb`). Danach sind Parallel- und Einzellauf bitgleich (45/45 Tage).
+  - P2–P4 entfallen. Experimentlog: 19 Einträge.
+- **ORACLE 1.0** (Astra): Urteil „kein sichtbarer Zusatznutzen“.
+  - Flip 14,9 % gegen Kontrolle 19,8 % bei +50 vor −25; Differenz −4,9 pp, Intervall [−9,3; −0,5]; S1 −5,2 pp.
+  - Unabhängige Nachrechnung: 1.241/1.241 Paare identisch.
+  - Ablage außerhalb des Repos: `A:\FOB-Research\ORACLE-1.0\` (Prüfplan und Lock in `claude\`, Paket in `ergebnis\`). Lokaler Lauf: `A:\FOB-Data\_state\research\oracle-20261223-221141`.
+- **Nächste Schritte:**
+  1. Download 2019/2020 abwarten, dann Hardwarebericht (`hw_sampler.py --summary`) und Requalify.
+  2. 30.03.2026 erneut prüfen.
+  3. Astra-Bericht mit den 14 Fragen (Direktive 05 §13).
+  4. Audit-Zip und Abschlussbericht mit den 42 Antworten.
+- **Neue Hypothesen** nur mit eigener Registrierung vor dem Ergebnis. P1 ist abgeschlossen, keine Nachoptimierung auf DEV.
+
 ## GENESIS – Direktive 05: Tick-Engine, PULSE v1.0 eingefroren, P1-Läufer (2026-12-23, ~09:30Z) – `feature/project-genesis` @ 9d5e1178
 
 - **Tick-Engine** (`tickengine.py`): on_tick/bar/session/order/fill/position. Signal-, Order- und Fillzeit sind getrennt.
