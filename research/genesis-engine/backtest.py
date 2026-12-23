@@ -1,11 +1,11 @@
 """Tickbasierte Backtesting-Engine (GENESIS) - Trade fuer Trade, netto nach Kosten aus config/.
 
 Ablauf je Handelstag (eine Tagesdatei = eine Session, ueber den ResearchGuard gelesen):
-  1. 4RxV-Kerzen (rangexv) inkl. Index des ersten Trades.
+  1. Ausfuehrung ueber tickengine.run_day (Trade fuer Trade, Signal-/Order-/Fill-Zeit getrennt).
   2. Eine Kerze gilt als abgeschlossen, sobald der Bruchtrade (erster Trade der Folgekerze) eintrifft. Erst dann sieht die
      Strategie die Kerze + kausale Features und darf ein TradeSignal liefern (nie eine Order).
-  3. Der RiskManager (fail-closed) entscheidet. Genehmigt -> Markteinstieg zum Preis des NAECHSTEN Trades nach dem
-     Bruchtrade, Slippage gegen uns.
+  3. Der RiskManager (fail-closed) entscheidet zur Signalzeit. Genehmigt -> Markteinstieg zum Preis des naechsten Trades
+     nach dem Bruchtrade (bzw. nach Ablauf der Latenz), Slippage gegen uns.
   4. Ausstiege Trade fuer Trade: Stop, wenn ein Trade den Stop erreicht (Fuellung am Stop bzw. am schlechteren Trade-
      preis bei Luecke, minus Slippage). Ziel (Limit) nur, wenn ein Trade das Ziel um >= 1 Tick UEBERschreitet (konservativ,
      keine Queue-Annahme). Stop und Ziel im selben Trade -> Stop zuerst. Sessionende -> letzter Trade minus Slippage.
@@ -30,6 +30,7 @@ import features as fe  # noqa: E402
 import rangexv as rx  # noqa: E402
 import research_register as reg  # noqa: E402
 from risk import RiskManager, TradeSignal  # noqa: E402
+import tickengine as te  # noqa: E402
 
 def _load_json(path):
     with open(path, encoding="utf-8") as fh:
@@ -56,25 +57,7 @@ class CostModel:
         return 2 * self.fees_per_side * contracts
 
 
-@dataclass
-class Trade:
-    module: str
-    day: str
-    side: int
-    contracts: int
-    entry_ts: int
-    entry_idx: int
-    entry_px: int
-    exit_ts: int
-    exit_idx: int
-    exit_px: int
-    reason: str
-    gross_ticks: int
-    fees_usd: float
-    net_usd: float
-    tag: str = ""
-    stop_px: int | None = None
-    target_px: int | None = None
+Trade = te.TickTrade                              # gemeinsames Trade-Format (Tick-Engine)
 
 
 class Strategy:
@@ -106,85 +89,23 @@ class RandomEntry(Strategy):
 
 
 def simulate_day(day: str, price, volume, side, ts, strategy: Strategy, risk: RiskManager, cost: CostModel,
-                 scale: int, feat: fe.FeatureEngine | None = None, minute_utc_fn=None) -> list[Trade]:
-    p = np.asarray(price, dtype=np.int64); t = np.asarray(ts, dtype=np.int64)
-    n = len(p)
-    if n < 3:
+                 scale: int, feat: fe.FeatureEngine | None = None, minute_utc_fn=None,
+                 stop_anchor: str = "FIXED_DISTANCE_FROM_FILL", target_model: str = "FIXED_TICKS",
+                 latency_ms: float = 0.0, decision_log: list | None = None) -> list[Trade]:
+    """Kerzenschluss-Strategien ueber die Tick-Engine (ein einziger Ausfuehrungsweg).
+
+    Audit Direktive 05 §2: Frueher wurden Stop und Ziel IMMER um (Fill - Signalpreis) verschoben. Das ist nur fuer
+    Stops richtig, die als Abstand vom Fill gemeint sind (FIXED_DISTANCE_FROM_FILL). Ein Strukturstop
+    (STRUCTURAL_ABSOLUTE) bleibt jetzt auf seinem Preis; das tatsaechliche Risiko wird ausgewiesen.
+    Der Anker ist jetzt ausdruecklich zu waehlen; Standard bleibt das bisherige Verhalten fuer alte Strategien.
+    Risikopruefung zur Signalzeit (frueher: Zeit des spaeteren Fill-Trades).
+    """
+    if len(price) < 3:
         return []
-    bars = rx.build_session(p, volume, side, t, scale)
-    feat = feat or fe.FeatureEngine()
-    trades: list[Trade] = []
-    pos = None
-    checked = 0                                    # bis zu diesem Trade-Index sind Ausstiege geprueft
-    slip = cost.slippage_ticks
-
-    def scan_exits(upto: int) -> None:
-        """Ausstiege im Bereich [checked, upto) pruefen (vektorisiert)."""
-        nonlocal pos, checked
-        if pos is None or upto <= checked:
-            checked = max(checked, upto); return
-        seg = p[checked:upto]
-        s = pos["side"]
-        stop_hit = np.nonzero(seg <= pos["stop"])[0] if s > 0 else np.nonzero(seg >= pos["stop"])[0]
-        tgt_hit = np.array([], dtype=np.int64)
-        if pos["target"] is not None:
-            tgt_hit = np.nonzero(seg >= pos["target"] + 1)[0] if s > 0 else np.nonzero(seg <= pos["target"] - 1)[0]
-        ks = int(stop_hit[0]) if len(stop_hit) else None
-        kt = int(tgt_hit[0]) if len(tgt_hit) else None
-        if ks is None and kt is None:
-            checked = upto; return
-        if kt is None or (ks is not None and ks <= kt):
-            k = checked + ks
-            px = (min(int(p[k]), pos["stop"]) - slip) if s > 0 else (max(int(p[k]), pos["stop"]) + slip)
-            close(k, px, "stop")
-        else:
-            k = checked + kt
-            close(k, pos["target"], "target")
-        checked = k + 1
-
-    def close(k: int, px: int, why: str) -> None:
-        nonlocal pos
-        gross = (px - pos["entry_px"]) * pos["side"] * pos["contracts"]
-        fees = cost.round_trip_fees(pos["contracts"])
-        net = gross * cost.tick_value - fees
-        trades.append(Trade(pos["module"], day, pos["side"], pos["contracts"], pos["entry_ts"], pos["entry_idx"],
-                            pos["entry_px"], int(t[k]), k, int(px), why, int(gross), round(fees, 4), round(net, 4), pos["tag"],
-                            pos["stop"], pos["target"]))
-        risk.on_close(net); pos = None
-
-    for bi, bar in enumerate(bars):
-        known_at = bars[bi + 1].i0 if bi + 1 < len(bars) else n        # Abschluss erst mit dem Bruchtrade bekannt
-        if bar.closed_by == "session_end":
-            break
-        scan_exits(known_at + 1)                                       # Trades bis einschl. Bruchtrade
-        f = feat.on_bar(bar)
-        if pos is not None:
-            ns = strategy.manage(pos, bar, f)
-            if ns is not None and ((pos["side"] > 0 and ns > pos["stop"]) or (pos["side"] < 0 and ns < pos["stop"])):
-                pos["stop"] = int(ns)                                  # nur in Gewinnrichtung nachziehen
-            continue
-        sig = strategy.on_bar(bar, f, {"day": day, "barIndex": bi})
-        if sig is None:
-            continue
-        e = known_at + 1                                               # naechster Trade nach dem Bruchtrade
-        if e >= n:
-            continue
-        mu = minute_utc_fn(int(t[e])) if minute_utc_fn else None
-        d = risk.check(sig, mu)
-        if not d.approved:
-            continue
-        entry = int(p[e]) + slip * sig.side
-        shift = entry - sig.entry_ref                                  # Stop/Ziel relativ zum Fuellpreis beibehalten
-        pos = {"module": sig.module, "side": sig.side, "contracts": sig.contracts, "entry_ts": int(t[e]), "entry_idx": e,
-               "entry_px": entry, "stop": sig.stop + shift, "target": None if sig.target is None else sig.target + shift,
-               "tag": sig.tag}
-        risk.on_open(); checked = e + 1
-    if pos is not None:
-        scan_exits(n)
-    if pos is not None:
-        close(n - 1, int(p[n - 1]) - slip * pos["side"], "session_end")
-    feat.end_of_day(); strategy.end_of_day(); risk.new_day()
-    return trades
+    cfg = te.EngineConfig(scale=scale, tick_value=cost.tick_value, fees_per_side=cost.fees_per_side,
+                          slippage_ticks=cost.slippage_ticks, latency_ms=latency_ms, minute_utc_fn=minute_utc_fn)
+    ad = te.BarStrategyAdapter(strategy, feat or fe.FeatureEngine(), stop_anchor, target_model)
+    return te.run_day(day, price, volume, side, ts, ad, risk, cfg, decision_log=decision_log, module=strategy.name)
 
 
 def summarize(trades: list[Trade]) -> dict:

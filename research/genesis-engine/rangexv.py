@@ -103,3 +103,57 @@ def build_from_table(tbl, scale: int, footprint: bool = False) -> list[Bar]:
     return build_session(tbl.column("price_ticks").to_numpy(), tbl.column("volume").to_numpy(),
                          tbl.column("side").fill_null(0).to_numpy(zero_copy_only=False),
                          tbl.column("timestamp_utc").cast("int64").to_numpy(), scale, footprint=footprint)
+
+
+class RangeXvStream:
+    """Inkrementelle 4RxV-Kette (gleiche Regeln wie build_session, Trade fuer Trade).
+
+    push() verarbeitet genau einen Trade und gibt die dadurch abgeschlossene Kerze zurueck (oder None). `cur` ist die
+    offene Kerze NACH diesem Trade (nur Werte bis einschliesslich dieses Trades). finish() schliesst am Sessionende (R12).
+    Identitaet mit build_session ist per Test abgesichert.
+    """
+
+    def __init__(self, scale: int, period: int = PERIOD):
+        if scale not in (1, 2, 4):
+            raise ValueError("scale muss 1, 2 oder 4 sein")
+        self.scale = scale; self.R = period * scale
+        self.cur: Bar | None = None; self.oprev = None; self.direction = 0; self.n_sess = 0
+        self.closed: list[Bar] = []
+
+    def push(self, i: int, price: int, vol: int, side: int, ts: int) -> Bar | None:
+        p = (int(price) // self.scale) * self.scale
+        cur = self.cur; done = None
+        if cur is not None:
+            R = self.R
+            if self.direction == 0 or self.n_sess < 2:
+                up, dn = cur.o + R, cur.o - R
+            elif self.direction > 0:
+                up, dn = cur.o + R, self.oprev - R
+            else:
+                up, dn = self.oprev + R, cur.o - R
+            if p > up or p < dn:
+                cur.c = up if p > up else dn
+                if p > cur.h: cur.h = p
+                if p < cur.l: cur.l = p
+                cur.closed_by = "up" if p > up else "down"
+                self.direction = (cur.c > cur.o) - (cur.c < cur.o)
+                self.oprev = cur.o; self.n_sess += 1
+                self.closed.append(cur); done = cur; cur = None
+        if cur is None:
+            cur = Bar(t=ts, o=p, h=p, l=p, c=p, i0=i)
+        if p > cur.h: cur.h = p
+        if p < cur.l: cur.l = p
+        cur.c = p; cur.t_last = ts
+        cur.v += vol; cur.ticks += 1
+        if side > 0:
+            cur.ask += vol
+        elif side < 0:
+            cur.bid += vol
+        self.cur = cur
+        return done
+
+    def finish(self) -> Bar | None:
+        if self.cur is None:
+            return None
+        b = self.cur; b.closed_by = "session_end"; self.closed.append(b); self.cur = None
+        return b

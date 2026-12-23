@@ -8,6 +8,8 @@ Regeln (alle Werte aus der uebergebenen Konfiguration, nichts fest eingebaut):
   * Tagesverlust: nach realisiertem Tagesverlust >= dailyLossLimitUsd keine neuen Trades
   * Prop-Grenzen (optional): Abstand zur nachgezogenen Verlustgrenze muss > Trade-Risiko + Puffer sein
   * Handelsfenster (UTC-Minuten des Tages) und Flat-Zeit
+  * optional: maxTradesPerDay, dailyProfitStopUsd (nach Tagesgewinn >= Wert keine neuen Trades)
+  * Kostenreserve: Risiko + Kostenreserve muessen in den verbleibenden Tagesspielraum passen
   * fehlender Stop, Stop auf falscher Seite, NaN-Werte -> Ablehnung
 """
 from __future__ import annotations
@@ -37,6 +39,7 @@ class Decision:
 @dataclass
 class RiskState:
     open_positions: int = 0
+    trades_today: int = 0
     day_realized_usd: float = 0.0
     equity_usd: float = 0.0
     peak_equity_usd: float = 0.0
@@ -54,7 +57,8 @@ class RiskManager:
     def _reject(self, s: TradeSignal, why: str) -> Decision:
         self.st.log.append(("REJECT", s.module, s.ts, why)); return Decision(False, why)
 
-    def check(self, s: TradeSignal, minute_utc: int | None = None) -> Decision:
+    def check(self, s: TradeSignal, minute_utc: int | None = None, cost_reserve_usd: float = 0.0) -> Decision:
+        """minute_utc = Minute der ENTSCHEIDUNG (Signalzeit), nie die spaetere Fill-Zeit."""
         c = self.cfg
         try:
             vals = (s.side, s.entry_ref, s.stop, s.contracts)
@@ -73,7 +77,14 @@ class RiskManager:
                 return self._reject(s, f"Risiko {risk:.2f} > {c['maxRiskPerTradeUsd']}")
             if -self.st.day_realized_usd >= c["dailyLossLimitUsd"]:
                 return self._reject(s, "Tagesverlustgrenze erreicht")
-            if -self.st.day_realized_usd + risk > c["dailyLossLimitUsd"] and c.get("blockIfRiskExceedsDailyRoom", True):
+            mt = c.get("maxTradesPerDay")
+            if mt is not None and self.st.trades_today >= mt:
+                return self._reject(s, "maximale Tradeanzahl des Tages erreicht")
+            ps = c.get("dailyProfitStopUsd")
+            if ps is not None and self.st.day_realized_usd >= ps:
+                return self._reject(s, "Tagesgewinnziel erreicht")
+            if (-self.st.day_realized_usd + risk + max(cost_reserve_usd, 0.0) > c["dailyLossLimitUsd"]
+                    and c.get("blockIfRiskExceedsDailyRoom", True)):
                 return self._reject(s, "Trade-Risiko groesser als verbleibender Tagesspielraum")
             dd = c.get("trailingDrawdownUsd")
             if dd:
@@ -89,7 +100,7 @@ class RiskManager:
         self.st.log.append(("APPROVE", s.module, s.ts, "")); return Decision(True, "ok")
 
     def on_open(self) -> None:
-        self.st.open_positions += 1
+        self.st.open_positions += 1; self.st.trades_today += 1
 
     def on_close(self, pnl_usd: float) -> None:
         self.st.open_positions = max(0, self.st.open_positions - 1)
@@ -97,4 +108,4 @@ class RiskManager:
         self.st.peak_equity_usd = max(self.st.peak_equity_usd, self.st.equity_usd)
 
     def new_day(self) -> None:
-        self.st.day_realized_usd = 0.0
+        self.st.day_realized_usd = 0.0; self.st.trades_today = 0
