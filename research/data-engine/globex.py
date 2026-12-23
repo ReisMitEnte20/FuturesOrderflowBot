@@ -77,7 +77,7 @@ def _h(d: str, kind: str, close: str | None, name: str) -> None:
 
 for _y, _rows in {
     2023: [("2023-01-02", "CLOSED", None, "Neujahr (beobachtet)"), ("2023-01-16", "EARLY", "13:00", "Martin Luther King Jr. Day"),
-           ("2023-02-20", "EARLY", "13:00", "Presidents Day"), ("2023-04-07", "CLOSED", None, "Karfreitag"),
+           ("2023-02-20", "EARLY", "13:00", "Presidents Day"), ("2023-04-07", "EARLY", "09:15", "Karfreitag: Kurzsitzung (NFP), kein Settlement"),
            ("2023-05-29", "EARLY", "13:00", "Memorial Day"), ("2023-06-19", "EARLY", "13:00", "Juneteenth"),
            ("2023-07-03", "EARLY", "13:15", "Vortag Independence Day"), ("2023-07-04", "EARLY", "13:00", "Independence Day"),
            ("2023-09-04", "EARLY", "13:00", "Labor Day"), ("2023-11-23", "EARLY", "13:00", "Thanksgiving"),
@@ -97,7 +97,7 @@ for _y, _rows in {
            ("2025-11-27", "EARLY", "13:00", "Thanksgiving"), ("2025-11-28", "EARLY", "13:15", "Tag nach Thanksgiving"),
            ("2025-12-24", "EARLY", "13:15", "Heiligabend"), ("2025-12-25", "CLOSED", None, "Weihnachten")],
     2026: [("2026-01-01", "CLOSED", None, "Neujahr"), ("2026-01-19", "EARLY", "13:00", "Martin Luther King Jr. Day"),
-           ("2026-02-16", "EARLY", "13:00", "Presidents Day"), ("2026-04-03", "CLOSED", None, "Karfreitag"),
+           ("2026-02-16", "EARLY", "13:00", "Presidents Day"), ("2026-04-03", "EARLY", "09:15", "Karfreitag: Kurzsitzung (NFP), kein Settlement"),
            ("2026-05-25", "EARLY", "13:00", "Memorial Day"), ("2026-06-19", "EARLY", "13:00", "Juneteenth"),
            ("2026-07-03", "EARLY", "13:00", "Independence Day (beobachtet)"), ("2026-09-07", "EARLY", "13:00", "Labor Day"),
            ("2026-11-26", "EARLY", "13:00", "Thanksgiving"), ("2026-11-27", "EARLY", "13:15", "Tag nach Thanksgiving"),
@@ -113,6 +113,13 @@ for _y, _rows in {
         _h(*_r)
 
 HOLIDAY_TABLE_RANGE = (date(2023, 1, 1), date(2027, 12, 31))
+
+# Bekannte Boersenausfaelle (kein Handel an der Boerse -> keine Datenluecke). Fenster grosszuegig um den belegten Zeitraum;
+# eine Luecke zaehlt nur als Ausfall, wenn sie vollstaendig im Fenster liegt. Quellen: docs/genesis/calendar.
+KNOWN_OUTAGES: dict[date, list[tuple[str, str, str]]] = {
+    date(2025, 11, 28): [("2025-11-28T02:30:00Z", "2025-11-28T14:45:00Z",
+                          "CME-Globex-Ausfall 27./28.11.2025 (Rechenzentrum), Quelle sekundaer (CME-Sprecher via Presse)")],
+}
 HOLIDAY_TABLE_VERIFIED = False
 
 

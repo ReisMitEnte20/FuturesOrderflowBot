@@ -43,7 +43,9 @@ class GlobexTests(unittest.TestCase):
 
     def test_holidays(self):
         self.assertEqual(globex.session(date(2026, 1, 1)).kind, "CLOSED")
-        self.assertEqual(globex.session(date(2026, 4, 3)).kind, "CLOSED")
+        self.assertEqual(globex.session(date(2025, 4, 18)).kind, "CLOSED")       # Karfreitag 2025: geschlossen
+        s = globex.session(date(2026, 4, 3))            # Karfreitag 2026 = NFP-Tag: Kurzsitzung bis 09:15 ET (CME)
+        self.assertEqual(s.kind, "EARLY"); self.assertEqual(globex.iso(s.end_utc), "2026-04-03T13:15:00Z")
         s = globex.session(date(2026, 11, 27))
         self.assertEqual(s.kind, "EARLY"); self.assertEqual(globex.iso(s.end_utc), "2026-11-27T18:15:00Z")
         s = globex.session(date(2026, 1, 2))            # Tag nach Neujahr: Sitzung ab 01.01. 18:00 ET
@@ -452,6 +454,28 @@ class DownloadManagerTests(unittest.TestCase):
         m = json.load(open(os.path.join(self.tmp, "cont", "MNQ", "MNQ.CONT", "2026", "2026-12-01.manifest.json")))
         self.assertEqual(m["qualityChecks"]["Q12_lossless"]["result"], "PASS")
         self.assertEqual(m["qualityChecks"]["completeness"]["vsExchange"][:12], "NICHT BELEGB")
+
+    def test_api_import_resumes_when_crash_happened_while_waiting_for_the_answer(self):
+        api = os.path.join(self.tmp, "api"); stg = os.path.join(api, "_genesis_staging")
+        rid = "dlm-MNQ.CONT-2026-12-01-20261223T000000Z"; safe = "".join(ch if ch.isalnum() else "_" for ch in rid)
+        job = tickdb2.Job(stg, safe)
+        job.set("RAW_DOWNLOADING", day="2026-12-01", contract="MNQ.CONT", request=rid, requestUtc="2026-12-23T00:00:00Z")
+        os.makedirs(os.path.join(api, "results"))
+        open(os.path.join(api, "ticks_w.ndjson"), "wb").write(_raw_lines(n=100, start=datetime(2026, 12, 1, 14, 0, tzinfo=timezone.utc)))
+        json.dump({"probe": "fake", "instrument": "MNQ", "tickSize": 0.25, "isReplay": False, "result": "fertig",
+                   "steps": [{"tickFile": "ticks_w.ndjson", "answered": True, "errors": [],
+                              "requestedFromUtc": "2026-11-30T23:00:00Z", "requestedToUtc": "2026-12-01T22:00:00Z"}]},
+                  open(os.path.join(api, "results", safe + ".json"), "w"))
+        cfg = dict(self.cfg, source="api", apiDir=api, apiPollSeconds=0.05, apiTimeoutSeconds=2, maxRetries=0,
+                   tickdbRoot=os.path.join(self.tmp, "cont"), backupRoot=os.path.join(self.tmp, "bk"), to="2026-12-01",
+                   forwardFrom=None, reservesGB={"*": 0}, needPerDayGB={"db": 0, "backup": 0, "staging": 0})
+        json.dump(cfg, open(self.cp, "w"))
+        self.assertEqual(self.dlm.main(["run", "--config", self.cp]), 0)
+        d = self._state()["days"]["2026-12-01"]
+        self.assertEqual(d["trades"], 100, d.get("lastError"))
+        self.assertEqual(d["job"], safe)
+        self.assertFalse(os.path.isdir(os.path.join(api, "requests")))       # kein neuer Auftrag geschrieben
+        self.assertFalse(os.path.exists(os.path.join(api, "ticks_w.ndjson")))
 
     def test_api_source_unclaimed_request_is_withdrawn(self):
         api = os.path.join(self.tmp, "api")

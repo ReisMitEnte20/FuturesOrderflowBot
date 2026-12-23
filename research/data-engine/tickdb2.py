@@ -230,7 +230,26 @@ def assess(cols: dict, day: date, tick_size: float, continuous: bool, evidence: 
             "side": side, "seq": list(range(1, len(ts) + 1))}
     a = tickdb.analyze(ts, sess)
     qa = tickdb.quality(q_in, sess, day)
-    old, why = tickdb.decide_status(len(ts), a, evidence, qa)
+    # Luecken in bekannten Boersenausfaellen sind keine Datenluecken (fuer die Statusentscheidung herausgenommen, im
+    # Manifest weiter gelistet und als 'knownOutages' markiert)
+    wins = globex.KNOWN_OUTAGES.get(day, [])
+
+    def excused(g):
+        return next((w[2] for w in wins if w[0] <= g["fromUtc"][:19] + "Z" and g["toUtc"][:19] + "Z" <= w[1]), None)
+    a_dec, qa_dec, outages = a, qa, []
+    if wins:
+        big = [g for g in a["gapsOver120s"] if excused(g)]
+        outages = [dict(g, outage=excused(g)) for g in big]
+        rest = [g["seconds"] for g in a["gapsOver120s"] if not excused(g)]
+        if big and a["maxGapSeconds"] == max(g["seconds"] for g in big):
+            a_dec = dict(a, maxGapSeconds=max(rest) if rest else min(a["maxGapSeconds"], tickdb.GAP_FLAG_SECONDS))
+        rg = [g for g in qa.get("rthGaps", []) if not excused(g)]
+        qa_dec = dict(qa, rthGaps=rg, rthGapCount=qa.get("rthGapCount", 0) - (len(qa.get("rthGaps", [])) - len(rg)))
+    old, why = tickdb.decide_status(len(ts), a_dec, evidence, qa_dec)
+    if outages:
+        why = why + [f"Hinweis (kein Datenfehler): {len(outages)} Luecke(n) im bekannten Boersenausfall: {outages[0]['outage']}"] \
+            if old != "COMPLETE" else why
+        qa = dict(qa, knownOutages=outages)
     jumps = []
     if len(ts) > 1:
         dp = np.abs(np.diff(cols["price_ticks"]))
@@ -286,7 +305,8 @@ def qchecks(cols: dict, day: date, q: dict, evidence: dict, verification: dict, 
         "Q8_session_coverage": _q("PASS" if all(v is None or v >= 99.0 for v in q["sessionCoveragePct"].values()) else "WARN",
                                   q["sessionCoveragePct"]),
         "Q9_gaps": _q("PASS" if not q.get("rthGapCount") and q["maxGapSeconds"] <= tickdb.PARTIAL_GAP_SECONDS else "WARN",
-                      {"rthGaps": q.get("rthGaps"), "maxGapSeconds": q["maxGapSeconds"], "gapsOver120s": q.get("gapsOver120sCount")}),
+                      {"rthGaps": q.get("rthGaps"), "maxGapSeconds": q["maxGapSeconds"], "gapsOver120s": q.get("gapsOver120sCount"),
+                       "knownOutages": q.get("knownOutages")}),
         "Q10_volume_dropouts": _q("PASS" if not drops else "WARN", {"rthMedianMinuteVolume": med, "minutesBelow2pct": drops[:30],
                                                                    "count": len(drops)}),
         "Q11_independent_source": _q("NOT_AVAILABLE", "keine zweite unabhaengige Quelle fuer diesen Tag verglichen"),

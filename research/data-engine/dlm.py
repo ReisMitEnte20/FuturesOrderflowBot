@@ -316,10 +316,21 @@ def _staged_job(c, day: str, contract: str):
             j = json.load(open(jp, encoding="utf-8"))
         except ValueError:
             continue
+        if j.get("day") != day or j.get("contract") != contract or j.get("abandoned"):
+            continue
         raw = os.path.join(root, jid, j.get("rawFile") or "-")
-        if j.get("day") == day and j.get("contract") == contract and j.get("state") not in ("COMPLETE", "RAW_RETIRED") \
-                and os.path.exists(raw):
+        if j.get("state") not in ("COMPLETE", "RAW_RETIRED", "RAW_DOWNLOADING") and os.path.exists(raw):
             return tickdb2.Job(root, jid), raw, j
+        if j.get("state") == "RAW_DOWNLOADING" and j.get("request"):
+            # Absturz waehrend des Wartens: Ergebnis liegt schon vor oder der Auftrag ist noch offen -> weiter warten
+            rid = j["request"]
+            res_p = os.path.join(c["apiDir"], "results", _safe_id(rid) + ".json")
+            rq_dir = os.path.join(c["apiDir"], "requests")
+            pending = os.path.isdir(rq_dir) and any(f == rid + ".json" or f.startswith(rid + ".json.taken")
+                                                    for f in os.listdir(rq_dir))
+            if os.path.exists(res_p) or pending:
+                return tickdb2.Job(root, jid), None, j
+            job = tickdb2.Job(root, jid); job.data["abandoned"] = now_utc().strftime("%Y-%m-%dT%H:%M:%SZ"); job.save()
     return None
 
 
@@ -330,25 +341,31 @@ def run_day_api(c, st, d: dict, dry: bool) -> str:
     day = d["day"]; contract = d["contract"]
     resumed = None if dry else _staged_job(c, day, contract)
     secs = 0
-    if resumed:
+    if resumed and resumed[1] is not None:
         job, raw_path, jd = resumed
         res = jd.get("result") or {}
         event(st, "resume", f"{day}: Import aus Staging fortgesetzt ({job.id}, Zustand {jd.get('state')})")
     else:
-        rid = f"dlm-{contract}-{day}-{now_utc():%Y%m%dT%H%M%SZ}"
-        req = {"id": rid, "instrument": c["apiInstrument"], "emptyRetries": 2,
-               "windows": [{"from": d["startUtc"], "to": d["endUtc"]}]}
-        if dry:
-            event(st, "dry-run", f"{day} {contract}: API-Auftrag (nicht geschrieben)", request=req)
-            return "dry"
-        rq_dir = os.path.join(c["apiDir"], "requests"); os.makedirs(rq_dir, exist_ok=True)
-        rq = os.path.join(rq_dir, rid + ".json")
-        req_utc = now_utc().strftime("%Y-%m-%dT%H:%M:%SZ")
-        job = tickdb2.Job(c["stagingDir"], _safe_id(rid))
-        job.set("RAW_DOWNLOADING", day=day, contract=contract, request=rid, requestUtc=req_utc)
-        with open(rq + ".tmp", "w", encoding="utf-8") as f:
-            json.dump(req, f)
-        os.replace(rq + ".tmp", rq)
+        if resumed:                                   # Download-Schritt unterbrochen: denselben Auftrag weiter verfolgen
+            job, _, jd = resumed
+            rid, req_utc = jd["request"], jd["requestUtc"]
+            rq = os.path.join(c["apiDir"], "requests", rid + ".json")
+            event(st, "resume", f"{day}: offener API-Auftrag {rid} wird weiter verfolgt (kein neuer Auftrag)")
+        else:
+            rid = f"dlm-{contract}-{day}-{now_utc():%Y%m%dT%H%M%SZ}"
+            req = {"id": rid, "instrument": c["apiInstrument"], "emptyRetries": 2,
+                   "windows": [{"from": d["startUtc"], "to": d["endUtc"]}]}
+            if dry:
+                event(st, "dry-run", f"{day} {contract}: API-Auftrag (nicht geschrieben)", request=req)
+                return "dry"
+            rq_dir = os.path.join(c["apiDir"], "requests"); os.makedirs(rq_dir, exist_ok=True)
+            rq = os.path.join(rq_dir, rid + ".json")
+            req_utc = now_utc().strftime("%Y-%m-%dT%H:%M:%SZ")
+            job = tickdb2.Job(c["stagingDir"], _safe_id(rid))
+            job.set("RAW_DOWNLOADING", day=day, contract=contract, request=rid, requestUtc=req_utc)
+            with open(rq + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(req, f)
+            os.replace(rq + ".tmp", rq)
         res_path = os.path.join(c["apiDir"], "results", _safe_id(rid) + ".json")
         t0 = time.monotonic(); res = None
         while time.monotonic() - t0 < c["apiTimeoutSeconds"]:
