@@ -23,7 +23,7 @@ class GlobexTests(unittest.TestCase):
         except Exception:  # noqa: BLE001
             self.skipTest("tzdata nicht verfuegbar")
         b = globex._UsEastern()
-        t = datetime(2023, 1, 1, tzinfo=timezone.utc)
+        t = datetime(2019, 1, 1, tzinfo=timezone.utc)
         while t < datetime(2028, 1, 1, tzinfo=timezone.utc):
             self.assertEqual(t.astimezone(b).replace(tzinfo=None), t.astimezone(iana).replace(tzinfo=None), t)
             t += timedelta(minutes=30)
@@ -40,6 +40,27 @@ class GlobexTests(unittest.TestCase):
         s = globex.session(date(2026, 3, 9))            # Montag nach DST-Umstellung (So 08.03.)
         self.assertEqual(globex.iso(s.start_utc), "2026-03-08T22:00:00Z")
         self.assertEqual(globex.iso(s.end_utc), "2026-03-09T21:00:00Z")
+
+    def test_holidays_2022_from_api_trading_hours(self):
+        # belegt durch calendar_check.py (API-Handelszeiten 2026-12-23): Halt 13:00 ET, 25.11. 13:15 ET, 15.04./26.12. zu
+        for d in ("2022-01-17", "2022-02-21", "2022-05-30", "2022-06-20", "2022-07-04", "2022-09-05", "2022-11-24"):
+            s = globex.session(date.fromisoformat(d))
+            self.assertEqual((s.kind, s.end_utc.astimezone(globex._UsEastern()).strftime("%H:%M")), ("EARLY", "13:00"), d)
+        self.assertEqual(globex.session(date(2022, 11, 25)).end_utc.astimezone(globex._UsEastern()).strftime("%H:%M"), "13:15")
+        for d in ("2022-04-15", "2022-12-26"):
+            self.assertEqual(globex.session(date.fromisoformat(d)).kind, "CLOSED", d)
+        for d in ("2021-12-31", "2022-07-01", "2022-12-23", "2022-12-30"):
+            self.assertEqual(globex.session(date.fromisoformat(d)).kind, "REGULAR", d)
+        self.assertEqual(globex.iso(globex.session(date(2022, 12, 27)).start_utc), "2022-12-26T23:00:00Z")
+        self.assertEqual(globex.session(date(2022, 3, 1)).note, "")                    # 2022 liegt in der Tabelle
+
+    def test_historical_rolls_eight_day_rule_until_h22_then_monday(self):
+        r = globex.load_rolls(globex.default_rolls_path())
+        f = lambda d: globex.front("MNQ", date.fromisoformat(d), r)   # noqa: E731
+        self.assertEqual((f("2022-03-09"), f("2022-03-10")), ("MNQH2", "MNQM2"))      # Do, 8 Tage vor Verfall
+        self.assertEqual((f("2022-06-10"), f("2022-06-13")), ("MNQM2", "MNQU2"))      # ab M22 Montag vor 3. Freitag
+        self.assertEqual(f("2019-05-06"), "MNQM9")                                    # MNQ-Start
+        self.assertEqual((f("2023-03-10"), f("2023-03-13")), ("MNQH3", "MNQM3"))      # produktiver Kalender unveraendert
 
     def test_holidays(self):
         self.assertEqual(globex.session(date(2026, 1, 1)).kind, "CLOSED")
@@ -59,7 +80,8 @@ class GlobexTests(unittest.TestCase):
 
     def test_front_contract_history_and_bounds(self):
         rolls = globex.load_rolls(globex.default_rolls_path())
-        self.assertIsNone(globex.front("MNQ", date(2023, 3, 10), rolls))
+        self.assertIsNone(globex.front("MNQ", date(2019, 3, 6), rolls))           # vor dem ersten Rolltermin (H19)
+        self.assertEqual(globex.front("MNQ", date(2023, 3, 10), rolls), "MNQH3")
         self.assertEqual(globex.front("MNQ", date(2024, 6, 17), rolls), "MNQU4")
         self.assertEqual(globex.front("MNQ", date(2026, 1, 2), rolls), "MNQH6")
         self.assertEqual(globex.front("MNQ", date(2026, 12, 11), rolls), "MNQZ6")

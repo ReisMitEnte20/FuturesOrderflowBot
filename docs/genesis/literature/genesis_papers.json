@@ -1,0 +1,5591 @@
+[
+ {
+  "title": "Universal scaling and nonlinearity of aggregate price impact in financial markets",
+  "authors": [
+   "Felix Patzelt",
+   "Jean‐Philippe Bouchaud"
+  ],
+  "year": 2018,
+  "doi": "10.1103/physreve.97.012304",
+  "url": "https://arxiv.org/abs/1706.04163",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "fulltext_sections",
+  "core_claim": "Aggregierter Preis-Impact ueber N Trades ist sigmoid und skaliert universell (Aktien klein/gross Tick, EUREX-Futures). Extreme Vorzeichen-Imbalance geht NICHT mit grossen Renditen einher, sondern mit 'gepinnten' Preisen; die Wahrscheinlichkeit, dass ein Trade den Mid aendert, faellt bei hoher |Vorzeichen-Imbalance| bogenfoermig gegen null.",
+  "mechanism": "Liquiditaetsanbieter passen sich an einseitigen Fluss an (bilaterale Adaption): starke einseitige Aggression trifft auf nachgelegte passive Liquiditaet -> Preis bleibt stehen ('Absorption'). Preise bewegen sich nur bei ausgeglichenem lokalem Fluss.",
+  "data_requirements": {
+   "needs": "Trades mit Aggressor-Seite und Mid (Paper: Mid vor jedem Trade). Mit Trades-only: Vorzeichen-Imbalance E_N exakt; Preisaenderung ueber Trade-Preis oder aggressor-implizierten Mid.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Kontemporaer, nicht praediktiv getestet; keine Kosten; Daten 2011-2015, keine CME-Index-Futures (EUREX DAX/EuroStoxx/SMI).",
+  "mnq_transferability": {
+   "level": "high",
+   "reason": "Direkt aus MNQ-Trades messbar; liefert die erste empirisch fundierte, operationalisierbare Definition von 'Absorption'."
+  },
+  "implementation_idea": "G02: Ereignis |E_N|>=q97.5 bei |Preisaenderung|<=1 Tick ueber N in {50,100,200} Trades; Vorwaertsrendite ueber naechste N Trades/1-5 min (Umkehr vs. Ausbruch vorregistriert).",
+  "notes": "Gelesen: Abstract, Einleitung, Daten, Abschnitte III.A-C. Volltext arXiv 1706.04163.",
+  "genesis_mechanisms": [
+   "G02",
+   "G15"
+  ],
+  "alpha_overlap": "neu (nicht in ALPHA-IV-Reviews)",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Forecasting High Frequency Order Flow Imbalance",
+  "authors": [
+   "Aditya Nittur Anantha",
+   "Shashi Jain"
+  ],
+  "year": 2024,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2408.03594",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "fulltext_sections",
+  "core_claim": "Bivariate Hawkes-Prozesse (Summe von Exponentialkernen) auf Kauf-/Verkaufs-Trade-Ankuenften prognostizieren die Verteilung der Trade-Imbalance der naechsten Minute besser als Poisson/VAR (SPA-Test, NSE-Tickdaten).",
+  "mechanism": "Selbst- und Kreuzanregung von Kauf- und Verkaufs-Market-Orders (Clustering) macht kurzfristige Trade-Imbalance prognostizierbar.",
+  "data_requirements": {
+   "needs": "Trade-Zeitstempel + Aggressor-Seite. Trades-only erfuellt.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Prognostiziert Imbalance, NICHT Rendite; keine Handelsstrategie, keine Kosten; Indien-Daten.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Methode direkt uebertragbar; ob prognostizierte Imbalance Preis vorhersagt, ist laut Lillo/Farmer und Taranto zweifelhaft (vorhersagbarer Fluss ist eingepreist)."
+  },
+  "implementation_idea": "G16: Hawkes-Delta-Lambda als Merkmal; muss EWMA-Zaehl-Imbalance OOS schlagen (Diebold-Mariano), sonst verworfen.",
+  "notes": "Gelesen: Abstract, Einleitung, Ergebnisse 6.1, Fazit. arXiv 2408.03594; Journalversion Comput. Econ. 2025 (10.1007/s10614-025-11039-3).",
+  "genesis_mechanisms": [
+   "G16"
+  ],
+  "alpha_overlap": "L4-M32 (Hawkes) verwandt",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Hawkes model for price and trades high-frequency dynamics",
+  "authors": [
+   "Emmanuel Bacry",
+   "Jean–François Muzy"
+  ],
+  "year": 2014,
+  "doi": "10.1080/14697688.2014.897000",
+  "url": "https://doi.org/10.1080/14697688.2014.897000",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "fulltext_sections",
+  "core_claim": "4-Kern-Hawkes-Modell (Trade-Selbstanregung, Preis-Mean-Reversion, Trade->Preis-Impact, Preis->Trade-Feedback) auf EuroStoxx- und Bund-Futures; Impact eines Market-Orders auf den Mid ist nur in einem sehr kurzen Intervall signifikant; Preis auf HF-Ebene mean-reverting; Trade-Kernel nahe Stabilitaetsgrenze (Potenzgesetz).",
+  "mechanism": "Kauf-Market-Order erhoeht kurzzeitig die Wahrscheinlichkeit eines Aufwaerts-Ticks; Long-Memory der Vorzeichen wird durch Mean-Reversion des Preises kompensiert (Effizienz).",
+  "data_requirements": {
+   "needs": "Trades (Zeit, Seite) + Mid-Aenderungen. Trades-only: Preisaenderungen aus Trade-Preisen/aggressor-Mid ableitbar.",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "Selbst belegt: Richtungsinformation ist extrem kurzlebig (Sub-Sekunde bis Sekunden).",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Index-Futures-Evidenz (FSXE/FGBL); kurze Wirkdauer spricht gegen Retail-Latenz-Scalping, aber Kernschaetzung als Diagnose sehr nuetzlich."
+  },
+  "implementation_idea": "G11/G16: Kernelschaetzung auf MNQ; Abklingzeit des Trade->Preis-Kerns bestimmt minimalen sinnvollen Signal-Horizont (Kill, wenn < Ausfuehrungslatenz).",
+  "notes": "Gelesen: Abstract, Einleitung, Abschnitt 7 (Realdaten), Teile Abschnitt 8. arXiv 1301.1135.",
+  "genesis_mechanisms": [
+   "G11",
+   "G16"
+  ],
+  "alpha_overlap": "L4-M32",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Linear models for the impact of order flow on prices I. Propagators: Transient vs. History Dependent Impact",
+  "authors": [
+   "Damian Eduardo Taranto",
+   "Giacomo Bormetti",
+   "Jean‐Philippe Bouchaud",
+   "Fabrizio Lillo",
+   "Bence Tóth"
+  ],
+  "year": 2016,
+  "doi": "10.48550/arxiv.1602.02735",
+  "url": "https://doi.org/10.48550/arxiv.1602.02735",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "fulltext_sections",
+  "core_claim": "Transient-Impact-Modell (Propagator) und History-Dependent-Impact-Modell; Zwei-Ereignis-Erweiterung (preisaendernde vs. nicht-preisaendernde Trades) beschreibt Impact deutlich besser, v. a. fuer Large-Tick-Aktien. Impact eines Trades kleiner, wenn er einer Serie gleicher Vorzeichen folgt ('asymmetric liquidity').",
+  "mechanism": "Preis = gewichtete Summe vergangener Vorzeichen (Propagator G); Liquiditaetsanbieter stapeln gegen Trends; nur die Ueberraschung im Vorzeichen bewegt den Preis permanent (HDIM).",
+  "data_requirements": {
+   "needs": "Trades mit Vorzeichen + Mid vor jedem Trade; Kennzeichnung preisaendernder Trades. Trades-only: Vorzeichen exakt, Mid nur via aggressor-implizierten Mid.",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "Beschreibungsmodell, keine Strategie; keine Kosten.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Ermoeglicht saubere Zerlegung 'vorhersagbarer Fluss vs. Ueberraschung' fuer MNQ; MNQ-Tickregime muss vorher bestimmt werden (G15)."
+  },
+  "implementation_idea": "G03 (Ueberraschungszerlegung) und G20 (Propagator-Residuum).",
+  "notes": "Gelesen: Abstract, Abschnitte 1-2.1. arXiv 1602.02735; QF 2018 (10.1080/14697688.2017.1395903).",
+  "genesis_mechanisms": [
+   "G03",
+   "G20"
+  ],
+  "alpha_overlap": "L4-M31 verwandt; Bouchaud et al. 2004 bereits in ALPHA-IV bewertet",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Why is equity order flow so persistent?",
+  "authors": [
+   "Bence Toth",
+   "Imon Palit",
+   "Fabrizio Lillo",
+   "J. Doyne Farmer"
+  ],
+  "year": 2015,
+  "doi": "10.1016/j.jedc.2014.10.007",
+  "url": "https://arxiv.org/abs/1108.1632",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "fulltext_sections",
+  "core_claim": "Persistenz der Ordervorzeichen (LSE) auf kurzen Skalen (<500 Trades, ca. 1 h) ueberwiegend durch Order-Splitting einzelner Mitglieder, nicht durch Herding; Mitglieder-Fluss teils antikorreliert.",
+  "mechanism": "Metaorder-Splitting erzeugt Long-Memory der Vorzeichen.",
+  "data_requirements": {
+   "needs": "Mitglieds-/Konto-IDs. Trades-only: nicht erfuellbar (nur aggregierte Vorzeichen-ACF messbar).",
+   "satisfiable_with_trades_only": "nein"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Erklaert, WARUM CVD persistent ist, ohne handelbaren Vorteil; IDs fehlen."
+  },
+  "implementation_idea": "Nur als Begruendung fuer G03 (vorhersagbarer Fluss ist kein Preissignal).",
+  "notes": "Gelesen: Abstract, Einleitung, Fazit. arXiv 1108.1632.",
+  "genesis_mechanisms": [
+   "G03"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Memory effects in stock price dynamics: evidences of technical trading",
+  "authors": [
+   "Federico Garzarelli",
+   "Matthieu Cristelli",
+   "Andrea Zaccaria",
+   "Luciano Pietronero"
+  ],
+  "year": 2014,
+  "doi": "10.1038/srep04487",
+  "url": "https://arxiv.org/abs/1110.5197",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "fulltext_sections",
+  "core_claim": "LSE-Aktien, Tick-Daten: Preise prallen an Unterstuetzung/Widerstand haeufiger ab als sie durchbrechen; p(Abprall|b_prev) steigt mit Zahl frueherer Abpraller (ca. 0,55-0,65 vs. ~0,5 bei gemischten Renditen) auf 45-90 s-Skalen, bei 180 s nicht mehr.",
+  "mechanism": "Selbsterfuellende technische Erwartung + Liquiditaetsballung an bekannten Niveaus.",
+  "data_requirements": {
+   "needs": "Nur Preiszeitreihe. Trades-only erfuellt.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Keine Kosten/PnL; Aktien 2002; Effekt nur auf kurzen Skalen; Abprall-Definition parameterabhaengig.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Messung direkt auf MNQ-Trades moeglich; Kontrollverfahren (gemischte Renditen) ist sauber und uebernehmbar."
+  },
+  "implementation_idea": "G06: Abprall-Statistik auf MNQ mit Shuffle-Kontrolle und Platzebo-Niveaus; handelbar nur, wenn Abprallweite > Kosten.",
+  "notes": "Gelesen: Abstract, Einleitung, Ergebnisgrafiken, Fazit. Chung & Bellotti 2021 (gleiche Methode, FX/Brent) ist in ALPHA-IV bereits auf Stufe 4 bewertet und hier nicht dupliziert.",
+  "genesis_mechanisms": [
+   "G06"
+  ],
+  "alpha_overlap": "Chung/Bellotti 2021 in ALPHA-IV (Abprall-Zaehlung neu, ungetestet)",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "The Flash Crash: The Impact of High Frequency Trading on an Electronic Market (CFTC-Fassung 2014; JF 2017)",
+  "authors": [
+   "Andrei Kirilenko",
+   "Albert S. Kyle",
+   "Mehrdad Samadi",
+   "Tugkan Tuzun"
+  ],
+  "year": 2017,
+  "doi": "10.1111/jofi.12498",
+  "url": "https://www.cftc.gov/sites/default/files/idc/groups/public/@economicanalysis/documents/file/oce_flashcrash0314.pdf",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "fulltext_sections",
+  "core_claim": "E-mini S&P 500, 6.5.2010: HFTs verursachten den Crash nicht, verstaerkten ihn aber durch Nachfrage nach Sofortigkeit; HFTs raeumen im Normalbetrieb die letzten Kontrakte an der Spitze aggressiv ab und stellen neue Quotes eine Stufe weiter ('immediacy absorption').",
+  "mechanism": "Aggressive HFT-Taker beschleunigen Preisbewegungen fuer Millisekunden und belasten langsamere Teilnehmer mit Kosten.",
+  "data_requirements": {
+   "needs": "Kontoebene (Haendlerkategorien) + Orderbuch. Trades-only: nicht erfuellbar.",
+   "satisfiable_with_trades_only": "nein"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Gegenpartei-Realitaet: Bei Retail-Latenz zahlen wir die 'immediacy absorption'-Kosten."
+  },
+  "implementation_idea": "Nur Kostenannahme fuer G01 (Slippage in schnellen Phasen hoeher).",
+  "notes": "Upgrade: JF-Fassung war in ALPHA II/III-Bibliothek als bewertet markiert; hier CFTC-Volltext 2014 (Abstract, Einleitung) gelesen.",
+  "genesis_mechanisms": [
+   "G01"
+  ],
+  "alpha_overlap": "Upgrade ALPHA II/III",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Empirical Limitations on High Frequency Trading Profitability",
+  "authors": [
+   "Michael Kearns",
+   "Alex Kulesza",
+   "Yuriy Nevmyvaka"
+  ],
+  "year": 2019,
+  "doi": "10.2139/ssrn.1678758",
+  "url": "https://arxiv.org/abs/1007.2593",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "fulltext_sections",
+  "core_claim": "Obere Schranke der Gewinne rein aggressiver (nur Market-Orders) HFT mit kurzen Haltedauern ist ueberraschend klein: Simulation eines 'omniszienten' Haendlers mit voller Buchtiefe (NASDAQ 2008) -> max. 21 Mrd USD bei langen, <=21 Mio USD bei kuerzesten Haltedauern fuer den gesamten US-Aktienmarkt.",
+  "mechanism": "Spannungsfeld Ausfuehrungskosten vs. Haltedauer: je kuerzer, desto weniger Preisbewegung steht den Kosten gegenueber.",
+  "data_requirements": {
+   "needs": "Paper: volles Buch. Fuer MNQ-Variante: Trades-only + Kostenmodell (Spread-Proxy 1 Tick + Slippage + Gebuehren aus config).",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "Schranke ist Ueberschaetzung (Allwissenheit); Aktien, nicht Futures.",
+  "mnq_transferability": {
+   "level": "high",
+   "reason": "Machbarkeitshuelle fuer jeden MNQ-Scalping-Horizont ist mit Trades direkt berechenbar und verhindert Suche in unmoeglichen Horizonten."
+  },
+  "implementation_idea": "G01: Omniszienter Obergrenzen-Test je Haltedauer (10 s ... 15 min) nach Kosten; Horizonte mit unzureichender Huelle werden gestrichen.",
+  "notes": "Gelesen: Abstract, Einleitung, Abschnitt 7 (Teile). arXiv 1007.2593; SSRN 1678758.",
+  "genesis_mechanisms": [
+   "G01"
+  ],
+  "alpha_overlap": "neu (L4-M59 Friktionsuntergrenze verwandt)",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Explainable Deep Learning for Price-Trade Dynamics: From Black-Box Forecasts to Effective Parametric Models",
+  "authors": [
+   "Manuel Naviglio",
+   "Fabrizio Lillo"
+  ],
+  "year": 2026,
+  "doi": "10.2139/ssrn.7436140",
+  "url": "https://doi.org/10.2139/ssrn.7436140",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "fulltext_sections",
+  "core_claim": "NN schlaegt VAR bei Prognose von HF-Renditen/signierten Volumina (NASDAQ, 5 Large-/5 Small-Tick-Aktien); Information sitzt in den juengsten Lags; kontemporaere Innovation im signierten Volumen erklaert ca. 16-18 % der Renditeinnovation.",
+  "mechanism": "Nichtlineare, zustandsabhaengige Rueckkopplung Rendite<->signiertes Volumen auf Ereignisebene.",
+  "data_requirements": {
+   "needs": "Trades mit Vorzeichen + Mid (LOBSTER). Trades-only: weitgehend erfuellbar (signiertes Volumen exakt).",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "Ereignisebene, keine Kosten; Vorhersagekraft konzentriert auf allerkuerzeste Lags (Latenzproblem).",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Erkenntnis 'nur juengste Lags zaehlen' spricht gegen Minuten-Horizont-Nutzung."
+  },
+  "implementation_idea": "Diagnose fuer G03/G20; keine eigenstaendige Strategie.",
+  "notes": "Gelesen: Abstract, Daten, Ergebnisse Tab. 3, Fazit. arXiv 2609.06085.",
+  "genesis_mechanisms": [
+   "G03"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Order flow and price formation",
+  "authors": [
+   "Fabrizio Lillo"
+  ],
+  "year": 2021,
+  "doi": "10.48550/arxiv.2105.00521",
+  "url": "https://arxiv.org/abs/2105.00521",
+  "status": "FULLTEXT_READ",
+  "read_depth": "fulltext_sections",
+  "core_claim": "Uebersicht: Stylized Facts des Orderflows (Long-Memory der Vorzeichen, konkaver Impact, Square-Root-Law, transienter Impact), Kosten algorithmischer Ausfuehrung.",
+  "mechanism": "Review; keine eigene Handelsregel.",
+  "data_requirements": {
+   "needs": "-",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Hintergrund fuer G03/G20."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "Gelesen: Abstract, Einleitung, Fazit. arXiv 2105.00521.",
+  "genesis_mechanisms": [
+   "G03"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Assessing Measures of Order Flow Toxicity via Perfect Trade Classification",
+  "authors": [
+   "Torben G. Andersen",
+   "Oleg Bondarenko"
+  ],
+  "year": 2013,
+  "doi": null,
+  "url": "https://openalex.org/W181996864",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "fulltext_sections",
+  "core_claim": "E-mini S&P 500: Mit (nahezu) perfekter Trade-Klassifikation aus CME-BBO verhaelt sich VPIN genau entgegengesetzt zu BVC-VPIN (negativ korreliert mit Volumen/VIX/RV). Die Vola-Prognosekraft von BVC-VPIN entsteht nur aus systematischen Klassifikationsfehlern; nach Kontrolle von Handelsintensitaet/Vola kein Zusatznutzen. VPIN hat keine nuetzliche Beziehung zu Toxizitaet im S&P-Future.",
+  "mechanism": "Gegenevidenz: Toxizitaetsmass ist Artefakt der Klassifikation.",
+  "data_requirements": {
+   "needs": "Exakte Aggressor-Klassifikation -> genau das, was ATAS liefert.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Easley/Lopez de Prado/O'Hara-Repliken (in ALPHA-IV bewertet) behaupten Gegenteil.",
+  "mnq_transferability": {
+   "level": "high",
+   "reason": "Gleiche Boerse, gleiches Produktdesign, gleiche Datenqualitaet wie unsere Aggressor-Daten."
+  },
+  "implementation_idea": "G14: VPIN aus exakten Aggressor-Flags als vorregistrierte Negativkontrolle der Pipeline (Erwartung: kein Zusatznutzen).",
+  "notes": "Gelesen: Abstract, Einleitung, Abschnitt 7.2, Fazit (CREATES RP 2013-43, frei). Journal: Andersen & Bondarenko, RoF 2015 (in ALPHA-IV bewertet als 'Assessing measures of order flow toxicity and early warning signals...').",
+  "genesis_mechanisms": [
+   "G14"
+  ],
+  "alpha_overlap": "L4-M29 VPIN",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "On the Profitability of Deep Learning Models for Short-Term Price Movement Prediction",
+  "authors": [
+   "Leonardo Berti",
+   "Eugen Barbu",
+   "Bogdan Degeratu"
+  ],
+  "year": 2026,
+  "doi": "10.5281/zenodo.25386085",
+  "url": "https://doi.org/10.5281/zenodo.25386085",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "fulltext_sections",
+  "core_claim": "DeepLOB/TLOB/LSTM/XGBoost auf EUR/USD-Futures, TTF-Gas-Futures, NVIDIA: schlagen Konstantprognose knapp; Mid-zu-Mid ohne Kosten meist positiv; mit Spread+Gebuehren+100 ms Latenz verliert jedes Modell auf jedem Instrument (Round-Trip kostet 1,2-23x Brutto-Edge). F1-Rangfolge sagt Profitabilitaet nicht voraus.",
+  "mechanism": "Gegenevidenz: Kurzfrist-Richtungsprognose ist kleiner als Kosten; Edge gehoert schnelleren Teilnehmern.",
+  "data_requirements": {
+   "needs": "LOB 10 Ebenen (Paper). Uebertragbare Lehre ist datenunabhaengig.",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "high",
+   "reason": "Direkte Warnung fuer Sekunden-Scalping in MNQ; Pflicht-Kostenregel fuer alle G-Tests."
+  },
+  "implementation_idea": "G01: Labels nur fuer Bewegungen > Kosten; Halten exakt ueber Prognosehorizont; Bewertung nach Netto, nicht F1.",
+  "notes": "Gelesen: Abstract, Fazit, Ergebnisgrafik (Zenodo-PDF, frei).",
+  "genesis_mechanisms": [
+   "G01"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Order flow dynamics around extreme price changes on an emerging stock market",
+  "authors": [
+   "Guo-Hua Mu",
+   "Wei‐Xing Zhou",
+   "Wei Chen",
+   "János Kertész"
+  ],
+  "year": 2010,
+  "doi": "10.1088/1367-2630/12/7/075037",
+  "url": "https://arxiv.org/abs/1003.0168",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "fulltext_sections",
+  "core_claim": "Shenzhen-Aktien 2003: Nach grossen Intraday-Preisaenderungen signifikante Teilumkehr (z. B. +5 % in 100 min, dann -1 % in 15 min) bei permanentem Restimpact; Volumen, Spread, Vola, Volumen-Imbalance steigen vor dem Ereignis und klingen als Potenzgesetz ab.",
+  "mechanism": "Ueberschiessen durch Liquiditaetsnachfrage; Teilumkehr = temporaere Komponente.",
+  "data_requirements": {
+   "needs": "Orderdaten (Paper). Trades-only: Preis, Volumen, Volumen-Imbalance messbar; Spread nicht.",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "Emerging Market 2003, Aktien, Preislimits; negative Ereignisse verrauscht.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Mechanik plausibel, Markt sehr anders als MNQ."
+  },
+  "implementation_idea": "Stuetzt G05 (Extremumkehr).",
+  "notes": "Gelesen: Abstract, Einleitung, Fazit. arXiv 1003.0168.",
+  "genesis_mechanisms": [
+   "G05"
+  ],
+  "alpha_overlap": "L4-M14 verwandt",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Trade Classification Error Is Not Where You Would Expect: Evidence from a One-Tick Futures Market",
+  "authors": [
+   "Max Silverman"
+  ],
+  "year": 2026,
+  "doi": "10.2139/ssrn.7435320",
+  "url": "https://doi.org/10.2139/ssrn.7435320",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "14,3 Mio E-mini-S&P-Trades gegen CME-Aggressor-Flags: Quote-Regel praktisch exakt; Rest-Fehler durch gleichzeitige Gegenfuellungen im selben Buch-Snapshot; Tick-Regel versagt v. a. in ruhigen 1-Tick-Spread-Phasen.",
+  "mechanism": "Datenqualitaet/Klassifikation.",
+  "data_requirements": {
+   "needs": "Aggressor-Flags (vorhanden).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Bestaetigt Wert exchange-seitiger Aggressor-Flags; Warnung vor Mehrfach-Fills mit gleichem Zeitstempel."
+  },
+  "implementation_idea": "Datenpruefung: ATAS-Aggressor vs. Tick-Regel als Plausibilitaetscheck; Fills gleicher ms + Seite zu Ausfuehrungs-Clustern zusammenfassen (G07, G19).",
+  "notes": "SSRN; Volltext nicht abgerufen (SSRN-Download nicht automatisiert).",
+  "genesis_mechanisms": [
+   "G15",
+   "G07"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Does VPIN provide predictive information for realized volatility forecasting: evidence from Chinese stock index futures market",
+  "authors": [
+   "Conghua Wen",
+   "Fei Jia",
+   "Jianli Hao"
+  ],
+  "year": 2020,
+  "doi": "10.1108/cfri-05-2020-0049",
+  "url": "https://doi.org/10.1108/cfri-05-2020-0049",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "CSI-300-Futures: VPIN-basierte Order-Imbalance verbessert HAR-RV-Prognose.",
+  "mechanism": "Toxizitaet -> Volatilitaet.",
+  "data_requirements": {
+   "needs": "Trades mit Klassifikation.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Andersen/Bondarenko: Vola-Prognosekraft von BVC-VPIN ist Klassifikationsartefakt.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Vermutlich BVC-Artefakt; nur als Gegenposition zu G14."
+  },
+  "implementation_idea": "In G14 als Gegenhypothese.",
+  "notes": "",
+  "genesis_mechanisms": [
+   "G14"
+  ],
+  "alpha_overlap": "L4-M29",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Empirical Study of Market Impact Conditional on Order-Flow Imbalance",
+  "authors": [
+   "Anastasia Bugaenko"
+  ],
+  "year": 2020,
+  "doi": "10.2139/ssrn.3589220",
+  "url": "https://doi.org/10.2139/ssrn.3589220",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Oeffentliche Trade-/Quote-Daten: Impact waechst fuer kleine signierte Flows linear (Kyle-konsistent); ML-Prognose des Impacts.",
+  "mechanism": "Kontemporaerer Impact.",
+  "data_requirements": {
+   "needs": "Trades+Quotes.",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "Kontemporaer, nicht praediktiv.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Beschreibend."
+  },
+  "implementation_idea": "Keine eigenstaendige.",
+  "notes": "SSRN 3589220 / arXiv 2004.08290.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Do Proxies for Informed Trading Measure Informed Trading? Evidence from Illegal Insider Trades",
+  "authors": [
+   "Kenneth Robinson Ahern"
+  ],
+  "year": 2020,
+  "doi": "10.1093/rapstu/raaa004",
+  "url": "https://doi.org/10.1093/rapstu/raaa004",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "Illegale Insidertrades: Nur |Order-Imbalance| und effektiver Spread zeigen kurzlebige Information robust an; Kyle-Lambda, Amihud, Spreads versagen, wenn Information langlebig ist (Insider timen gegen Illiquiditaet).",
+  "mechanism": "Absolute Imbalance als Spur informierten Handels; Lambda unzuverlaessig.",
+  "data_requirements": {
+   "needs": "Trades (Imbalance) bzw. Quotes (Spread).",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Aktien-Querschnitt; fuer MNQ nur Hinweis, dass Lambda-Features vorsichtig zu behandeln sind."
+  },
+  "implementation_idea": "Begruendung, Lambda in G13 nur als Risiko-/Vola-Filter, nicht als Richtungssignal zu nutzen.",
+  "notes": "RAPS 2020 (auch NBER w24297).",
+  "genesis_mechanisms": [
+   "G13"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Market impact as anticipation of the order flow imbalance",
+  "authors": [
+   "Thibault Jaisson"
+  ],
+  "year": 2015,
+  "doi": "10.1080/14697688.2015.1013148",
+  "url": "https://doi.org/10.1080/14697688.2015.1013148",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Theorie: Lineares permanentes Metaorder-Impact + Martingal-Preis + nahezu instabiler Hawkes-Fluss -> Long-Memory des Flusses und Square-Root-Impact.",
+  "mechanism": "Preis = Antizipation kuenftiger Imbalance.",
+  "data_requirements": {
+   "needs": "-",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Theorie; impliziert: antizipierbare Imbalance ist eingepreist."
+  },
+  "implementation_idea": "Begruendung G03.",
+  "notes": "QF 2015 / arXiv 1402.1288.",
+  "genesis_mechanisms": [
+   "G03"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "U-Shaped Returns and Long-Short Gains from Market Order Imbalance Evidence from the Korean Stock Market",
+  "authors": [
+   "Mhin Kang"
+  ],
+  "year": 2025,
+  "doi": "10.2139/ssrn.6411294",
+  "url": "https://doi.org/10.2139/ssrn.6411294",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Korea 2011-2020, Tagesdaten: Extreme Market-Order-Imbalance-Portfolios uebertreffen neutrale ueber 30 Tage (U-Form).",
+  "mechanism": "Informierte Kaufdruckpersistenz + Ueberverkauft-Umkehr.",
+  "data_requirements": {
+   "needs": "Tages-Imbalance (Querschnitt).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Querschnitt Aktien, Leerverkaufsbeschraenkungen.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Kein Einzelkontrakt-Intraday-Bezug."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Why is the estimation of metaorder impact with public market data so challenging?",
+  "authors": [
+   "Manuel Naviglio",
+   "Giacomo Bormetti",
+   "Francesco Campigli",
+   "German Rodikov",
+   "Fabrizio Lillo"
+  ],
+  "year": 2025,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2501.17096",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Modelle auf oeffentlichen Daten liefern lineare statt konkave Metaorder-Trajektorien; Ursache: Herkunft der Fluss-Autokorrelation nicht modellierbar.",
+  "mechanism": "Methodische Grenze.",
+  "data_requirements": {
+   "needs": "-",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Warnung: Impact-Modelle aus anonymen Trades sind strukturell verzerrt."
+  },
+  "implementation_idea": "Vorsicht bei G20.",
+  "notes": "arXiv 2501.17096.",
+  "genesis_mechanisms": [
+   "G20"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Do High-Frequency Traders Anticipate Buying and Selling Pressure?",
+  "authors": [
+   "Nicholas Hirschey"
+  ],
+  "year": 2021,
+  "doi": "10.1287/mnsc.2020.3608",
+  "url": "https://doi.org/10.1287/mnsc.2020.3608",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "NASDAQ: Aggressive HFT-Kaeufe/-Verkaeufe laufen dem aggressiven Fluss anderer Investoren voraus (Antizipation), staerker morgens und an Volumentagen; Teilmenge von HFTs persistent besser.",
+  "mechanism": "Mustererkennung in vergangenen Trades/Orders -> Front-Running-artige Antizipation.",
+  "data_requirements": {
+   "needs": "HFT-Kennzeichnung (Konto-IDs). Trades-only: nur Proxy ueber Burst-Muster kleinster Trades.",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "Wirkhorizont sehr kurz.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Ohne IDs nur Proxy; Retail-Latenz ungeeignet."
+  },
+  "implementation_idea": "G22: 1-Lot-Aggressor-Bursts (<5 ms) als Proxy, Vorhersage spaeteren gleichgerichteten Flusses 1-10 s.",
+  "notes": "Management Science 2021; Vorversion 'Predictability in order flow' 2012 und SSRN 2238516 zusammengefasst.",
+  "genesis_mechanisms": [
+   "G22"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Endogenous trading and price overreaction",
+  "authors": [
+   "Liang Wu",
+   "Zhijie Tong",
+   "Yujia Liu",
+   "Chang Liu"
+  ],
+  "year": 2026,
+  "doi": "10.1016/j.iref.2026.105275",
+  "url": "https://doi.org/10.1016/j.iref.2026.105275",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "abstract",
+  "core_claim": "CSI-300-Index-Futures, Tickdaten: Hawkes-Verzweigungsrate (endogene Handelsintensitaet) treibt Preis-Ueberreaktion (Varianzquotient) staerker als externe Schocks; hohe kontemporaere Endogenitaet sagt staerkere Umkehr in der Folgeperiode voraus; Illiquiditaet daempft.",
+  "mechanism": "Selbstangeregter Handel ueberschiesst, danach Umkehr.",
+  "data_requirements": {
+   "needs": "Trade-Zeitstempel (+ Seite fuer Kauf/Verkaufs-Endogenitaet). Trades-only erfuellt.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Hawkes-Verzweigungsraten sind stark schaetzverzerrt (Filimonov/Sornette 2015; Wehrli et al. 2021); China-Markt.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Index-Future, Tickdaten, trades-only messbar; Schaetzverzerrung muss kontrolliert werden."
+  },
+  "implementation_idea": "G11: rollierende Verzweigungsrate (flexible Baseline) x Fensterrendite -> Umkehr naechstes Fenster; Basis reine Kurzfrist-Umkehr.",
+  "notes": "IREF 2026.",
+  "genesis_mechanisms": [
+   "G11"
+  ],
+  "alpha_overlap": "L4-M32",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "A Unified Theory of Order Flow, Market Impact, and Volatility",
+  "authors": [
+   "Johannes Muhle‐Karbe",
+   "Youssef Ouazzani Chahdi",
+   "Mathieu Rosenbaum",
+   "Grégoire Szymanski"
+  ],
+  "year": 2026,
+  "doi": "10.2139/ssrn.6155066",
+  "url": "https://doi.org/10.2139/ssrn.6155066",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Kern- und Reaktionsfluss als Hawkes; Skalengrenzwert reproduziert persistenten Fluss, raue Vola, Potenzgesetz-Impact; H0 ~ 3/4.",
+  "mechanism": "Theorie.",
+  "data_requirements": {
+   "needs": "Signierter Fluss.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Theorie, keine Handelsregel."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "arXiv 2601.23172.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Order flow imbalance effects on the German stock market",
+  "authors": [
+   "Michael Hanke",
+   "Michael Weigerding"
+  ],
+  "year": 2015,
+  "doi": "10.1007/s40685-015-0025-0",
+  "url": "https://doi.org/10.1007/s40685-015-0025-0",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Xetra, Tagesbasis: kontemporaere Imbalance-Rendite-Beziehung bestaetigt; Prognose aus vergangener Imbalance nur teilweise.",
+  "mechanism": "Imbalance -> Rendite.",
+  "data_requirements": {
+   "needs": "Tages-Imbalance.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Praediktiv schwach.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Tagesfrequenz, Aktien."
+  },
+  "implementation_idea": "Stuetzt G08 schwach.",
+  "notes": "",
+  "genesis_mechanisms": [
+   "G08"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Inferring Microscopic Financial Information from the Long Memory in Market-Order Flow: A Quantitative Test of the Lillo-Mike-Farmer Model",
+  "authors": [
+   "Yuki Sato",
+   "Kiyoshi Kanazawa"
+  ],
+  "year": 2023,
+  "doi": "10.1103/physrevlett.131.197401",
+  "url": "https://arxiv.org/abs/2301.13505",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "Tokio-Kontodaten: Erste quantitative Bestaetigung des Lillo-Mike-Farmer-Modells (Vorzeichen-ACF-Exponent aus Metaorder-Laengenverteilung).",
+  "mechanism": "Order-Splitting -> Long-Memory.",
+  "data_requirements": {
+   "needs": "Konto-IDs.",
+   "satisfiable_with_trades_only": "nein"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "IDs fehlen."
+  },
+  "implementation_idea": "Begruendung G03.",
+  "notes": "PRL 2023.",
+  "genesis_mechanisms": [
+   "G03"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Scale-, time- and asset-dependence of Hawkes process estimates on high frequency price changes",
+  "authors": [
+   "Alexander Wehrli",
+   "Spencer Wheatley",
+   "Didier Sornette"
+  ],
+  "year": 2021,
+  "doi": "10.1080/14697688.2020.1838602",
+  "url": "https://doi.org/10.1080/14697688.2020.1838602",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "EUR/USD (EBS) und E-mini S&P: Verzweigungsrate haengt kaum von Fenstergroesse ab und ist meist weit von Kritikalitaet entfernt, WENN Nicht-Stationaritaet der Immigrationsintensitaet kontrolliert wird; konstante Baseline erzeugt Verzerrung.",
+  "mechanism": "Methodik Hawkes-Schaetzung.",
+  "data_requirements": {
+   "needs": "Preisaenderungs-Zeitstempel (Trades ausreichend).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "high",
+   "reason": "Direkt E-mini; Pflicht-Methodik fuer G11."
+  },
+  "implementation_idea": "G11: Baseline stueckweise/Logspline, EM-Schaetzung.",
+  "notes": "QF 2021.",
+  "genesis_mechanisms": [
+   "G11"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Order-Flow Imbalance and Short-Horizon Return Predictability in Cryptocurrency Markets",
+  "authors": [
+   "Rem Vafin"
+  ],
+  "year": 2026,
+  "doi": "10.2139/ssrn.6938742",
+  "url": "https://doi.org/10.2139/ssrn.6938742",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Review-/Designartikel ohne eigene Schaetzung: Rahmen fuer OOS-Pruefung, Kostenmodell, Data-Snooping-Kontrolle bei Aggressor-gemeldetem Krypto-Orderflow.",
+  "mechanism": "Methodik.",
+  "data_requirements": {
+   "needs": "Aggressor-Trades.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Methodik passt zu unserer Datenlage."
+  },
+  "implementation_idea": "Pruefprotokoll-Vorlage.",
+  "notes": "SSRN 6938742.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Do fundamentals shape the price response? A critical assessment of linear impact models",
+  "authors": [
+   "Michele Vodret",
+   "Iacopo Mastromatteo",
+   "Bence Tóth",
+   "Michael Benzaquen"
+  ],
+  "year": 2022,
+  "doi": "10.1080/14697688.2022.2114376",
+  "url": "https://doi.org/10.1080/14697688.2022.2114376",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Stationaeres Kyle-Modell und Propagator liefern auf HF-Skala identische Preisdynamik; Uebergang von sublinearer (HF) zu linearer (NF) Reaktion auf Imbalance.",
+  "mechanism": "Theorie/Empirie Impact.",
+  "data_requirements": {
+   "needs": "Signierter Fluss + Preis.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Hintergrund G20."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "QF 2022 / arXiv 2112.04245.",
+  "genesis_mechanisms": [
+   "G20"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Trade signing in fast markets",
+  "authors": [
+   "Allen Carrion",
+   "Madhuparna Kolay"
+  ],
+  "year": 2019,
+  "doi": "10.1111/fire.12218",
+  "url": "https://doi.org/10.1111/fire.12218",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "NASDAQ/NYSE mit wahren Vorzeichen: Lee-Ready schlaegt Tick-Regel auch in schnellen Maerkten.",
+  "mechanism": "Klassifikation.",
+  "data_requirements": {
+   "needs": "-",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Silverman 2026: im CME-Future ist 5-s-Quote-Lag fatal.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Irrelevant, da Aggressor-Flags vorhanden."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Market depth and order size: an analysis of permanent price effects of DAX futures' trades",
+  "authors": [
+   "Alexander Kempf",
+   "Olaf Korn"
+  ],
+  "year": 1998,
+  "doi": null,
+  "url": "https://openalex.org/W1540603800",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "DAX-Futures-Intraday: Beziehung unerwarteter Netto-Orderfluss -> Preisaenderung ist deutlich nichtlinear (NN); Markttiefe sollte als ganze Impactfunktion gemessen werden.",
+  "mechanism": "Nichtlinearer permanenter Impact.",
+  "data_requirements": {
+   "needs": "Signierter Fluss + Preis (trades-only ok).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Kontemporaer.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Index-Future; stuetzt nichtlineare Merkmalsformen in G02/G07."
+  },
+  "implementation_idea": "Nichtlineare Impactkurve fuer MNQ als Diagnose.",
+  "notes": "1998.",
+  "genesis_mechanisms": [
+   "G02",
+   "G07"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Trade co-occurrence, trade flow decomposition and conditional order imbalance in equity markets",
+  "authors": [
+   "Yutong Lu",
+   "Gesine Reinert",
+   "Mihai Cucuringu"
+  ],
+  "year": 2024,
+  "doi": "10.1080/14697688.2024.2358963",
+  "url": "https://doi.org/10.1080/14697688.2024.2358963",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "abstract",
+  "core_claim": "Trades nach zeitlicher Naehe zu anderen Trades in 5 Typen klassifiziert; bedingte Order-Imbalance (COI) isolierter Trades korreliert positiv mit kuenftigen Renditen, die gemeinsam auftretender Trades negativ; Strategien mit hohen Sharpe (457 Aktien, Tagesdaten, 4 Jahre).",
+  "mechanism": "Isolierte Trades eher informiert/idiosynkratisch, Cluster-Trades eher mechanisch (Rebalancing, Arbitrage).",
+  "data_requirements": {
+   "needs": "Trades mit ms-Zeitstempel (+ andere Instrumente fuer Kreuz-Co-Occurrence).",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "Querschnitt, Tagesrenditen, keine Kosten im Abstract.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Intra-Instrument-Variante (Sweep-Cluster vs. isolierte Prints) auf MNQ messbar; Kreuzvariante braucht NQ/ES-Trades."
+  },
+  "implementation_idea": "G19.",
+  "notes": "QF 2024 (auch SSRN 4363082).",
+  "genesis_mechanisms": [
+   "G19"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Order Imbalance in the FTSE Index Futures Market: Electronic versus Open Outcry Trading",
+  "authors": [
+   "Zi Ning",
+   "Yiuman Tse"
+  ],
+  "year": 2009,
+  "doi": "10.1111/j.1468-5957.2008.02116.x",
+  "url": "https://doi.org/10.1111/j.1468-5957.2008.02116.x",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "FTSE-Future nach Wechsel zu elektronischem Handel: Tages-Imbalance stark persistent; Kaufueberhang ohne Preiswirkung, Verkaufsueberhang mit; Imbalance nicht mit Vola verbunden.",
+  "mechanism": "Asymmetrie Kauf/Verkauf.",
+  "data_requirements": {
+   "needs": "Tages-Imbalance.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Alt (2009), Tagesfrequenz."
+  },
+  "implementation_idea": "Stuetzt G12 schwach.",
+  "notes": "",
+  "genesis_mechanisms": [
+   "G12"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Regimes in the Order Flow",
+  "authors": [
+   "Ramzi Jebali"
+  ],
+  "year": 2026,
+  "doi": "10.48550/arxiv.2609.07989",
+  "url": "https://doi.org/10.48550/arxiv.2609.07989",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "Bayesian Online Changepoint Detection (und zwei Erweiterungen) auf signiertem Orderflow von NASDAQ-Aktien zur Echtzeit-Regimeerkennung.",
+  "mechanism": "Strukturbrueche im signierten Fluss.",
+  "data_requirements": {
+   "needs": "Signierter Fluss (trades-only ok).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Bericht ohne Renditebefund im Abstract.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Nur Werkzeug."
+  },
+  "implementation_idea": "Optionales Regime-Merkmal.",
+  "notes": "arXiv 2609.07989.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Apparent criticality and calibration issues in the Hawkes self-excited point process model: application to high-frequency financial data",
+  "authors": [
+   "Филимонов Владимир Александрович",
+   "Didier Sornette"
+  ],
+  "year": 2015,
+  "doi": "10.1080/14697688.2015.1032544",
+  "url": "https://doi.org/10.1080/14697688.2015.1032544",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "Verzweigungsrate n wird durch Ausreisser, Kernel-Regularisierung, Randeffekte und Regimewechsel stark nach oben verzerrt; Poisson-Mischungen erzeugen scheinbare Kritikalitaet.",
+  "mechanism": "Methodik.",
+  "data_requirements": {
+   "needs": "-",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "high",
+   "reason": "Pflicht-Negativkontrolle fuer G11 (Poisson mit Regimewechseln)."
+  },
+  "implementation_idea": "G11 Negativkontrolle.",
+  "notes": "QF 2015 (arXiv 1308.6756).",
+  "genesis_mechanisms": [
+   "G11"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Order flow and price formation in closing call auctions: Evidence from the Brazilian stock market",
+  "authors": [
+   "Marcel Cabral",
+   "Raul Yukihiro Matsushita"
+  ],
+  "year": 2026,
+  "doi": "10.12660/rbfin.v24n1.2026.97897",
+  "url": "https://doi.org/10.12660/rbfin.v24n1.2026.97897",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "B3-Schlussauktion: Market-Order-Aggressivitaet wirkt direkt positiv auf Schlussrendite.",
+  "mechanism": "-",
+  "data_requirements": {
+   "needs": "Auktionsdaten.",
+   "satisfiable_with_trades_only": "nein"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "CME-Future ohne entsprechende Schlussauktion."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Tracking toxicity in fast and complex markets",
+  "authors": [
+   "Agnieszka Jach"
+  ],
+  "year": 2024,
+  "doi": "10.21314/jor.2024.001",
+  "url": "https://doi.org/10.21314/jor.2024.001",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Neue VPIN-basierte Toxizitaetsmetrik ohne Lookahead verfolgt Flash-Crashes, antizipiert sie aber nicht.",
+  "mechanism": "-",
+  "data_requirements": {
+   "needs": "Trades.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Kein Vorlauf.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Kein Prognosenutzen."
+  },
+  "implementation_idea": "Stuetzt G14 (Null-Erwartung).",
+  "notes": "J. Risk 2024.",
+  "genesis_mechanisms": [
+   "G14"
+  ],
+  "alpha_overlap": "L4-M29",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Evaluating Trade Classification Algorithms: Bulk Volume Classification versus the Tick Rule and the Lee-Ready Algorithm",
+  "authors": [
+   "Bidisha Chakrabarty",
+   "Roberto Pascual Gascó",
+   "Andriy Shkilko"
+  ],
+  "year": 2012,
+  "doi": "10.2139/ssrn.2182819",
+  "url": "https://doi.org/10.2139/ssrn.2182819",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Tick-Regel und Lee-Ready klassifizieren besser als BVC und liefern genauere VPIN.",
+  "mechanism": "-",
+  "data_requirements": {
+   "needs": "-",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Panayides et al.: BVC erfasse Information besser.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Fuer uns irrelevant (Aggressor-Flags)."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "SSRN 2182819; JFM 2015.",
+  "genesis_mechanisms": [
+   "G14"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Hybrid Vector Auto Regression and Neural Network Model for Order Flow Imbalance Prediction in High Frequency Trading",
+  "authors": [
+   "Abdul Rahman",
+   "Neelesh Shankar Upadhye"
+  ],
+  "year": 2024,
+  "doi": "10.48550/arxiv.2411.08382",
+  "url": "https://doi.org/10.48550/arxiv.2411.08382",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "VAR+FNN prognostiziert OFI auf Binance besser.",
+  "mechanism": "-",
+  "data_requirements": {
+   "needs": "Trades.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Keine Renditeprognose, keine Kosten.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Krypto, schwach."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "arXiv 2411.08382.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Trading Activity and Spot-Market Uncertainty: Daily and Intraday Evidence from S&P500 Index Futures",
+  "authors": [
+   "Arian Røv Vikør",
+   "Vidar Tord Jensen"
+  ],
+  "year": 2025,
+  "doi": null,
+  "url": "https://openalex.org/W7236903603",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Masterarbeit: S&P-Futures-Aktivitaet und Vola wechselseitig gekoppelt, Eroeffnungsminuten dominieren (51 Tage 1-min).",
+  "mechanism": "-",
+  "data_requirements": {
+   "needs": "-",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Kleine Stichprobe.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Kein Richtungssignal."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "Thesis 2025.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Revisiting the ∪ -shaped patterns in volatility and price impacts: Novel results using trade-time estimates",
+  "authors": [
+   "Yashar H. Barardehi",
+   "Dan Bernhardt"
+  ],
+  "year": 2025,
+  "doi": "10.1016/j.finmar.2025.100971",
+  "url": "https://doi.org/10.1016/j.finmar.2025.100971",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "abstract",
+  "core_claim": "In Trade-Zeit bleiben Aktivitaetsmuster U-foermig, aber Vola und Kyle-Lambda fallen von Eroeffnung zu Schluss stark; U-Form in Kalenderzeit ist Aggregationsartefakt. In aktiven Maerkten werden erwartete Imbalances positiv bepreist.",
+  "mechanism": "Saisonalitaet des Impacts in Trade-Zeit; unvollkommener Wettbewerb der Liquiditaetsanbieter.",
+  "data_requirements": {
+   "needs": "Trades mit Vorzeichen (trades-only ok).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Aktien.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Trade-Zeit-Lambda ist direkt auf MNQ messbar und noetig zur Normierung aller Merkmale."
+  },
+  "implementation_idea": "G13 (Trade-Zeit-Lambda als Filter) + Saisonnormierung aller G-Merkmale.",
+  "notes": "JFM 2025.",
+  "genesis_mechanisms": [
+   "G13",
+   "G23"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Beyond Trade Direction: A Hawkes Analysis of Realized Trade",
+  "authors": [
+   "Wenxuan Wang",
+   "Yunshen Long"
+  ],
+  "year": 2026,
+  "doi": "10.2139/ssrn.7499418",
+  "url": "https://doi.org/10.2139/ssrn.7499418",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "China-Aktien: Trades mit negativem 60-s-Markout fuer Liquiditaetsanbieter ('toxisch') zeigen staerkere Selbstanregung und gehen gleichgerichteter Buch-Imbalance voraus.",
+  "mechanism": "Toxische Trades clustern.",
+  "data_requirements": {
+   "needs": "Markouts gegen Mid + Buchzustaende.",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "Ex-post-Klassifikation.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Buchzustaende fehlen."
+  },
+  "implementation_idea": "Keine (Markout nur mit Trade-Preis approximierbar).",
+  "notes": "SSRN 7499418.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Modeling Support and Resistance Zones in Financial Time Series with Stochastic and Volume-Weighted Methods",
+  "authors": [
+   "Nikita V. Martyushev",
+   "Vladislav Spitsin",
+   "Mark Khairov",
+   "Lubov Spitsina"
+  ],
+  "year": 2025,
+  "doi": "10.37256/cm.6620258482",
+  "url": "https://doi.org/10.37256/cm.6620258482",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Volumengewichtete Potenzialfunktion + SDE fuer S/R-Zonen; Precision/Recall +10-16 pp ggue. Extremum-Methoden.",
+  "mechanism": "-",
+  "data_requirements": {
+   "needs": "Preis/Volumen (+Spreads).",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "Keine Handels-/Kostenauswertung im Abstract.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Methodisch schwach belegt."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "",
+  "genesis_mechanisms": [
+   "G06"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "When large trades are not (automatically) news: liquidity tail risk and price discovery",
+  "authors": [
+   "Umut Çetin",
+   "Mingwei Lin",
+   "Giulia Livieri"
+  ],
+  "year": 2026,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2607.01198",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Theorie: Bei schwerschwaenzigem uninformiertem Fluss bleiben grosse Trades ueber weiten Bereich plausibel uninformiert -> flacherer Impact; nur extreme Trades informativ.",
+  "mechanism": "Theorie.",
+  "data_requirements": {
+   "needs": "-",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Begruendet Nichtlinearitaet in G07."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "arXiv 2607.01198.",
+  "genesis_mechanisms": [
+   "G07"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Decomposing High-Frequency Order Flow: Commonality and Idiosyncratic Trade Imbalance",
+  "authors": [
+   "Wenhao Cui",
+   "Haibin Zhu"
+  ],
+  "year": 2026,
+  "doi": "10.2139/ssrn.6535019",
+  "url": "https://doi.org/10.2139/ssrn.6535019",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Cox-Prozess-Zerlegung in gemeinsame und idiosynkratische Trade-Imbalance (IdTI).",
+  "mechanism": "-",
+  "data_requirements": {
+   "needs": "Mehrere Instrumente.",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Mehr-Instrument-Ansatz."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "SSRN 6535019.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Execution costs in money and futures markets",
+  "authors": [
+   "Jennifer Kruk"
+  ],
+  "year": 2009,
+  "doi": null,
+  "url": "https://openalex.org/W2148658226",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "Dissertation: Block-Trades in 14 Index-Futures (11 Maerkte): Teil des Anfangsimpacts temporaer (Liquiditaetspraemie); grosse kaeufer-/verkaeuferinitiierte Trades mit permanentem Effekt.",
+  "mechanism": "Temporaere + permanente Komponente grosser Trades.",
+  "data_requirements": {
+   "needs": "Trades mit Groesse und Initiator (trades-only ok).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Block-Trades (ausserboerslich) != Sweeps im CLOB.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Index-Futures; Sweep-Analogon messbar."
+  },
+  "implementation_idea": "G07.",
+  "notes": "",
+  "genesis_mechanisms": [
+   "G07"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "\"Microstructure Modes\" - Disentangling the Joint Dynamics of Prices & Order Flow",
+  "authors": [
+   "Salma Elomari-Kessab",
+   "Guillaume Maitrier",
+   "Julius Bonart",
+   "Jean‐Philippe Bouchaud"
+  ],
+  "year": 2024,
+  "doi": "10.54946/wilm.12074",
+  "url": "https://arxiv.org/abs/2405.10654",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "EuroStoxx order-by-order: PCA-'Mikrostrukturmoden' von Fluss/Rendite, VAR mit stabilen Parametern und relativ hohem R2 (v. a. symmetrische Liquiditaetsmoden).",
+  "mechanism": "Gemeinsame Dynamik Preis/Fluss.",
+  "data_requirements": {
+   "needs": "Order-by-order inkl. Limit/Cancel.",
+   "satisfiable_with_trades_only": "nein"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Benoetigt Buchereignisse."
+  },
+  "implementation_idea": "Nicht historisch testbar.",
+  "notes": "arXiv 2405.10654 / Wilmott 2024.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Hawkes Pressure versus Order-Flow Imbalance: A Capture-Level Comparison for Short-Horizon BTCUSDT Return Prediction",
+  "authors": [
+   "Rattan Deep"
+  ],
+  "year": 2026,
+  "doi": "10.5281/zenodo.23345062",
+  "url": "https://doi.org/10.5281/zenodo.23345062",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "BTCUSDT, drei 10-min-Aufnahmen: Hawkes-Kauf-minus-Verkauf-Intensitaet vs. L1-OFI explorativ; keine Profitabilitaetsaussage.",
+  "mechanism": "-",
+  "data_requirements": {
+   "needs": "Trades (+L1).",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "Winzige Stichprobe.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Explorativ."
+  },
+  "implementation_idea": "Stuetzt Spezifikation G16.",
+  "notes": "Zenodo 2026.",
+  "genesis_mechanisms": [
+   "G16"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Liquidity in the Futures Pits: Inferring Market Dynamics from Incomplete Data",
+  "authors": [
+   "Joel Hasbrouck"
+  ],
+  "year": 2004,
+  "doi": "10.1017/s0022109000003082",
+  "url": "https://doi.org/10.1017/s0022109000003082",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "Ohne zeitnahe Quotes: MCMC-Schaetzung von Liquiditaet (Orderfluss-Koeffizient) aus Pit-Transaktionsdaten; S&P 500 am liquidesten.",
+  "mechanism": "Lambda aus Trades.",
+  "data_requirements": {
+   "needs": "Nur Trades (Methode fuer fehlende Quotes).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Pit-Zeit, aelter.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Methodenvorbild fuer Trades-only-Liquiditaetsmasse; bei uns Vorzeichen sogar bekannt."
+  },
+  "implementation_idea": "G13/G15.",
+  "notes": "JFQA 2004.",
+  "genesis_mechanisms": [
+   "G13",
+   "G15"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Price Formation and Liquidity Surrounding Large Trades in Interest Rate and Equity Index Futures",
+  "authors": [
+   "James R. Cummings",
+   "Alex Frino"
+  ],
+  "year": 2008,
+  "doi": "10.2139/ssrn.1252782",
+  "url": "https://doi.org/10.2139/ssrn.1252782",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "Grosse Futures-Trades: Quotegroessen der Liquiditaetsanbieter wichtiger als in Aktien; Liquiditaetskosten grosser Trades als Externalitaet.",
+  "mechanism": "Buchreaktion auf grosse Trades.",
+  "data_requirements": {
+   "needs": "Quotes, Spreads, Tiefen.",
+   "satisfiable_with_trades_only": "nein"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Benoetigt Buch."
+  },
+  "implementation_idea": "Nicht historisch testbar.",
+  "notes": "SSRN 1252782.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Revisiting Trade-sign Long-memory and Square-root Law price impact",
+  "authors": [
+   "Christopher N. Angstmann",
+   "Tim J. Gebbie"
+  ],
+  "year": 2026,
+  "doi": "10.48550/arxiv.2606.16269",
+  "url": "https://doi.org/10.48550/arxiv.2606.16269",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Reaktions-Diffusions-Herleitung von LMF-Long-Memory und Square-Root-Law.",
+  "mechanism": "Theorie.",
+  "data_requirements": {
+   "needs": "-",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Theorie."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "arXiv 2606.16269.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Why financial prices exhibit Brownian motion despite predictable order flow: An exactly solvable nonlinear price impact model",
+  "authors": [
+   "Yuki Sato",
+   "藤原 駿太",
+   "Kiyoshi Kanazawa"
+  ],
+  "year": 2025,
+  "doi": "10.48550/arxiv.2502.17906",
+  "url": "https://doi.org/10.48550/arxiv.2502.17906",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Exakt loesbares Modell: Preise bleiben diffusiv trotz persistentem (vorhersagbarem) Orderflow unter Square-Root-Impact.",
+  "mechanism": "Theorie: vorhersagbarer Fluss != vorhersagbarer Preis.",
+  "data_requirements": {
+   "needs": "-",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Theoretische Begruendung, warum CVD-Momentum scheitern sollte (G03-Nullhypothese)."
+  },
+  "implementation_idea": "G03.",
+  "notes": "arXiv 2502.17906.",
+  "genesis_mechanisms": [
+   "G03"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Chapter 14 Price behaviour surrounding block transactions in stock index futures markets: International evidence",
+  "authors": [
+   "Alex Frino",
+   "Jennifer Kruk",
+   "Andrew Lepone"
+  ],
+  "year": 2007,
+  "doi": "10.1016/s1569-3767(07)00014-3",
+  "url": "https://doi.org/10.1016/s1569-3767(07)00014-3",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "14 Index-Futures: Anfangseffekt grosser Trades teilweise temporaer (Teilumkehr) mit permanentem Informationsanteil; Futures-Haendler informiert.",
+  "mechanism": "Temporaere vs. permanente Komponente.",
+  "data_requirements": {
+   "needs": "Trades mit Groesse/Initiator (trades-only ok).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Unterschiede je Markt.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Index-Futures."
+  },
+  "implementation_idea": "G07.",
+  "notes": "Buchkapitel 2007.",
+  "genesis_mechanisms": [
+   "G07"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Quantifying reflexivity in financial markets: towards a prediction of flash crashes",
+  "authors": [
+   "Vladimir Filimonov",
+   "Didier Sornette"
+  ],
+  "year": 2012,
+  "doi": "10.1103/physreve.85.056108",
+  "url": "https://arxiv.org/abs/1201.3572",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "E-mini S&P 1998-2010: Hawkes-Endogenitaet der Preisaenderungen stieg von ~30 % auf >70 %.",
+  "mechanism": "Endogenitaet/Reflexivitaet.",
+  "data_requirements": {
+   "needs": "Preisaenderungs-Zeitpunkte (trades-only ok).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Hardiman et al. 2013: immer nahe Kritikalitaet; Wehrli 2021: Artefakt konstanter Baseline.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "E-mini direkt; Schaetzung strittig."
+  },
+  "implementation_idea": "G11 (Regime-Mass, mit Bias-Kontrolle).",
+  "notes": "PRE 2012.",
+  "genesis_mechanisms": [
+   "G11"
+  ],
+  "alpha_overlap": "L4-M32",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Critical reflexivity in financial markets: a Hawkes process analysis",
+  "authors": [
+   "Stephen J. Hardiman",
+   "Nicolas Bercot",
+   "Jean‐Philippe Bouchaud"
+  ],
+  "year": 2013,
+  "doi": "10.1140/epjb/e2013-40107-3",
+  "url": "https://arxiv.org/abs/1302.1405",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "E-mini S&P: Hawkes-Kern potenzgesetzlich, integriert unabhaengig vom Zeitraum (1998-2011) zu ~1; Korrelationsskala ueber die Zeit gesunken.",
+  "mechanism": "Naehe zur Kritikalitaet.",
+  "data_requirements": {
+   "needs": "Mid-Aenderungen (trades-only approximierbar).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Filimonov/Sornette 2012.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "E-mini; methodisch fuer G11."
+  },
+  "implementation_idea": "G11.",
+  "notes": "EPJ B 2013.",
+  "genesis_mechanisms": [
+   "G11"
+  ],
+  "alpha_overlap": "L4-M32",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "The Information Content of Order Imbalance Volatility: Evidence From Account-Level Trading Activities on the Taiwan Futures Market",
+  "authors": [
+   "Ming‐Hung Wu",
+   "Hong-Gia Huang",
+   "Wei‐Che Tsai",
+   "Pei‐Shih Weng"
+  ],
+  "year": 2018,
+  "doi": null,
+  "url": "https://openalex.org/W3155980846",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Taiwan-Futures, Kontodaten: Imbalance-Volatilitaet auslaendischer Institutioneller sagt Folgetagsrendite voraus.",
+  "mechanism": "Informierte Haendlergruppe.",
+  "data_requirements": {
+   "needs": "Kontotyp-Daten.",
+   "satisfiable_with_trades_only": "nein"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Haendlertyp fehlt."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "2018.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Empirical Audit of Intraday Signals and 0DTE Options on SPY: A Pre-Registered Validation Framework Against Friction, Noise, and Selection Bias",
+  "authors": [
+   "Felipe de Jesus Flores Rangel"
+  ],
+  "year": 2026,
+  "doi": "10.5281/zenodo.25365798",
+  "url": "https://doi.org/10.5281/zenodo.25365798",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Vorregistriertes Audit (SHA-256-Registrierung, versiegelter OOS-Tresor, Placebo, Bonferroni) intraday Signale inkl. ES: Hauptbefund null; scheinbare 0DTE-Profite sind Konvexitaetsillusion.",
+  "mechanism": "Methodik + Negativbefund.",
+  "data_requirements": {
+   "needs": "-",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Methodenvorbild fuer GENESIS-Registereinfrierung."
+  },
+  "implementation_idea": "Pruefprotokoll.",
+  "notes": "Zenodo 2026.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Short-term stock price reversals after extreme downward price movements",
+  "authors": [
+   "Alexandru Rif",
+   "Sebastian Utz"
+  ],
+  "year": 2021,
+  "doi": "10.1016/j.qref.2021.05.004",
+  "url": "https://doi.org/10.1016/j.qref.2021.05.004",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "abstract",
+  "core_claim": "Nasdaq-100-Konstituenten, Nanosekundendaten: Nach extremen negativen 1-min-Renditen (1 von 1000) werden im Schnitt 31 % in der Folgeminute umgekehrt; staerker bei liquidesten/groessten Titeln.",
+  "mechanism": "Ueberreaktion/Liquiditaetsschock mit schneller Teilumkehr.",
+  "data_requirements": {
+   "needs": "Preis (trades-only ok).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Aktien, nur Abwaertsbewegungen; keine Kosten im Abstract; Bid-Ask-Bounce-Anteil unklar.",
+  "mnq_transferability": {
+   "level": "high",
+   "reason": "Gleicher Index (Nasdaq-100), 1-min-Skala, mit Trades messbar; ALPHA L4-M14 offen."
+  },
+  "implementation_idea": "G05: Extrem-1-min-Ereignis, Zerlegung nach signiertem Volumen (Inventar vs. Ueberreaktion), Rendite naechste 1-5 min.",
+  "notes": "QREF 2021.",
+  "genesis_mechanisms": [
+   "G05"
+  ],
+  "alpha_overlap": "L4-M14 (offen)",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "TickSSM 3: Nested Multi-Horizon Order-Flow Forecasting with Fused Continuous-Time Scans",
+  "authors": [
+   "Anubhav Pandey"
+  ],
+  "year": 2026,
+  "doi": "10.48550/arxiv.2612.26164",
+  "url": "https://doi.org/10.48550/arxiv.2612.26164",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Zeitkontinuierliches State-Space-Modell auf rohen Trade-Stroemen (BTC/ETH) prognostiziert RV, Trade-Zahl, Rendite, OFI 5 s-15 min; Zero-Shot fuehrt bei OFI.",
+  "mechanism": "ML auf Trades.",
+  "data_requirements": {
+   "needs": "Trades (trades-only ok).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Krypto; Renditeprognose nicht als Hauptbefund; keine Kosten.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Komplex, schwache Evidenz fuer Rendite."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "arXiv 2612.26164.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Informed Trading, Flow Toxicity and the Impact on Intraday Trading Factors",
+  "authors": [
+   "Wang Chun Wei",
+   "Dionigi Gerace",
+   "Alex Frino"
+  ],
+  "year": 2013,
+  "doi": "10.14453/aabfj.v7i2.2",
+  "url": "https://doi.org/10.14453/aabfj.v7i2.2",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Australien: Intraday-VPIN und Granger-Kausalitaet zu Quote-Imbalance, Vola, Trade-Frequenz.",
+  "mechanism": "-",
+  "data_requirements": {
+   "needs": "Trades/Quotes.",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "AB 2013/2015.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "-"
+  },
+  "implementation_idea": "Keine.",
+  "notes": "",
+  "genesis_mechanisms": [
+   "G14"
+  ],
+  "alpha_overlap": "L4-M29",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Order imbalances explain 90% of returns of Nikkei 225 futures",
+  "authors": [
+   "Meng Li",
+   "Misao Endo",
+   "Shiwei Zuo",
+   "Kazuo Kishimoto"
+  ],
+  "year": 2009,
+  "doi": "10.1080/00036840902881819",
+  "url": "https://doi.org/10.1080/00036840902881819",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "Nikkei-225-Futures: konventionelle + Limit-Order-Imbalance erklaeren >90 % der Intraday-Renditen (kontemporaer).",
+  "mechanism": "Kontemporaere Erklaerung.",
+  "data_requirements": {
+   "needs": "Limit-Order-Imbalance (Buch).",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "Kontemporaer, nicht praediktiv.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Keine Prognose."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "Appl. Econ. 2009.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Order Flow, Technical Analysis And Neural Network: Predicting Short-term Direction Of Futures Contract",
+  "authors": [
+   "Yiyang Zheng"
+  ],
+  "year": 2022,
+  "doi": "10.36227/techrxiv.19154276",
+  "url": "https://doi.org/10.36227/techrxiv.19154276",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Silber-Future SHFE: TabNet mit TA-, Orderflow-, Buchmerkmalen, Trefferquote 0,601, +24 % in 2 Monaten.",
+  "mechanism": "-",
+  "data_requirements": {
+   "needs": "Buch+Trades.",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "2 Monate, keine Kosten-/Mehrfachtestkontrolle.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Nicht belastbar."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "TechRxiv 2022.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "The Price Impact of Institutional Trades on S&P 500 Index Futures",
+  "authors": [
+   "Alex Frino",
+   "Andrew Lepone",
+   "George H. K. Wang"
+  ],
+  "year": 2007,
+  "doi": "10.2139/ssrn.1009071",
+  "url": "https://doi.org/10.2139/ssrn.1009071",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "abstract",
+  "core_claim": "CME S&P 500 Futures 1994-2004 (eindeutig klassifiziert): kaeuferinitiierte Trades mit groesserem permanentem Effekt; in Baermaerkten aber Verkaeufe staerker permanent, in Bullenmaerkten Kaeufe.",
+  "mechanism": "Marktlage bestimmt asymmetrischen Informationsgehalt von Kauf/Verkauf.",
+  "data_requirements": {
+   "needs": "Grosse Trades mit Initiator (trades-only: Sweep-Cluster-Proxy).",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "Institutionelle Kennzeichnung (CTR) fehlt uns; Pit-Aera.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Gleiche Boerse/Index-Klasse; Regime-Asymmetrie relevant fuer Short-only-P1."
+  },
+  "implementation_idea": "G12.",
+  "notes": "SSRN 1009071.",
+  "genesis_mechanisms": [
+   "G12"
+  ],
+  "alpha_overlap": "neu (Frino 2008 'Large trades...' in ALPHA-IV bewertet)",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Quantifying the High-Frequency Trading \"Arms Race\"",
+  "authors": [
+   "Matteo Aquilina",
+   "Eric B. Budish",
+   "Peter O’Neill"
+  ],
+  "year": 2021,
+  "doi": "10.1093/qje/qjab032",
+  "url": "https://doi.org/10.1093/qje/qjab032",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "LSE-Nachrichtendaten: Latenzarbitrage-Rennen ca. 1/min/Symbol, 5-10 Mikrosekunden, ~20 % des Volumens; Top-6-Firmen >80 % der Rennen.",
+  "mechanism": "Latenzrennen als versteckte Kosten.",
+  "data_requirements": {
+   "needs": "Nachrichtendaten inkl. gescheiterter Orders.",
+   "satisfiable_with_trades_only": "nein"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Nicht messbar; Implikation: Sub-Sekunden-Signale gehoeren HFTs."
+  },
+  "implementation_idea": "Kostenannahme G01.",
+  "notes": "QJE 2022.",
+  "genesis_mechanisms": [
+   "G01"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Spectral Volume Models: Universal High-Frequency Periodicities in Intraday Trading Activities",
+  "authors": [
+   "Lintong Wu",
+   "Ruixun Zhang",
+   "Yuehao Dai"
+  ],
+  "year": 2022,
+  "doi": "10.2139/ssrn.4230610",
+  "url": "https://doi.org/10.2139/ssrn.4230610",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "abstract",
+  "core_claim": "Fourier-Analyse: universelle HF-Periodizitaeten im Intraday-Volumen (USA, China), vermutlich durch Algorithmen mit regelmaessigen Instruktionen; verbessert Volumenprognose/VWAP-Ausfuehrung, liefert Ueberrenditen.",
+  "mechanism": "Periodische Algo-Ausfuehrung an Uhrzeitgrenzen.",
+  "data_requirements": {
+   "needs": "Trade-Zeitstempel/Volumen (trades-only ok).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Aktien; Renditeteil im Abstract unspezifisch.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Direkt auf MNQ messbar; ALPHA L4-M119 wartete auf Ticks."
+  },
+  "implementation_idea": "G18.",
+  "notes": "SSRN 4230610.",
+  "genesis_mechanisms": [
+   "G18"
+  ],
+  "alpha_overlap": "L4-M119",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Optimal Execution Tactics in Futures Markets",
+  "authors": [
+   "Aistis Raudys"
+  ],
+  "year": 2015,
+  "doi": null,
+  "url": "https://openalex.org/W2467629154",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "abstract",
+  "core_claim": "Simulation auf 0,4 Billionen Ticks US/EU-Futures: beste Taktik 'Limit dann Market' (Limit am letzten Preis, t Sekunden halten, dann Market) minimiert Slippage.",
+  "mechanism": "Kostenreduktion durch kurze passive Phase.",
+  "data_requirements": {
+   "needs": "Tickdaten; Fill-Modell (trades-only: konservativ ueber Durchhandeln).",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "Adverse Selection bei passiven Fills (Gatto 2026: Halbspread wird durch Drift aufgezehrt).",
+  "mnq_transferability": {
+   "level": "high",
+   "reason": "Direkt fuer MNQ-Ausfuehrung von P0/PULSE testbar."
+  },
+  "implementation_idea": "G09.",
+  "notes": "2015; ALPHA L4-M99 nennt die Taktik bereits.",
+  "genesis_mechanisms": [
+   "G09"
+  ],
+  "alpha_overlap": "L4-M99",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "The Inherent Value of Retail Prop Firms for Fixed-Size Trading Strategies",
+  "authors": [
+   "Zach Youngblood"
+  ],
+  "year": 2026,
+  "doi": "10.2139/ssrn.7514219",
+  "url": "https://doi.org/10.2139/ssrn.7514219",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "abstract",
+  "core_claim": "10.000 zufaellige Long/Short-Pfade auf ~10 J. 1-min-Nasdaq-Futures, 8 MNQ, 10:00 ET Einstieg, symmetrisch +-100 Ticks: brutto ~Break-even; unter modelliertem Topstep-50k-Rahmen mittlere Auszahlung 9.368 USD vs. Kosten 7.878 USD -> +1.490 USD je Konto; aber 39,7 % der Simulationen ... (Abstract abgeschnitten).",
+  "mechanism": "Vertragsgeometrie (begrenzter Verlust = Gebuehr, gedeckelte Pfade) kann bei Null-Edge positiven Erwartungswert erzeugen.",
+  "data_requirements": {
+   "needs": "1-min-Daten + Regelwerk (vorhanden).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Regeln/Gebuehren aendern sich; Auszahlungsrestriktionen; nicht fuer Lucid.",
+  "mnq_transferability": {
+   "level": "high",
+   "reason": "Gleiches Instrument (MNQ), gleiche Fragestellung wie Prioritaet 6."
+  },
+  "implementation_idea": "G10: Replikation auf LucidFlex/LucidPro-Regeln mit Null-Edge- und Negativ-Edge-Strategie.",
+  "notes": "SSRN 7514219.",
+  "genesis_mechanisms": [
+   "G10"
+  ],
+  "alpha_overlap": "L4-M124 verwandt",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Optimal Signal Extraction from Order Flow: A Matched Filter Perspective on Normalization and Market Microstructure",
+  "authors": [
+   "Sungwoo Kang"
+  ],
+  "year": 2025,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2512.18648",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Normierung von Orderfluss muss zum signalerzeugenden Prozess passen (Marktkapitalisierung vs. Handelswert); Korea-Tagesdaten.",
+  "mechanism": "Normierung.",
+  "data_requirements": {
+   "needs": "-",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Methodischer Hinweis: signiertes Volumen durch rollierendes Volumen normieren."
+  },
+  "implementation_idea": "Normierungsregel fuer G02-G08.",
+  "notes": "arXiv 2512.18648.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "The impact of order imbalance on returns, liquidity, and volatility in agricultural commodity markets",
+  "authors": [
+   "Steffen Volkenand",
+   "Guenther Filler",
+   "Martin Odening"
+  ],
+  "year": 2018,
+  "doi": "10.1108/afr-10-2017-0099",
+  "url": "https://doi.org/10.1108/afr-10-2017-0099",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "CME-Agrar-Futures (BBO): Imbalance positiv mit Rendite und Vola; nicht generell besser als Volumen; fuer einige Kontrakte Prognose aus verzoegerter Imbalance.",
+  "mechanism": "-",
+  "data_requirements": {
+   "needs": "Trades/Quotes.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Andere Kontrakte."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "AFR 2018.",
+  "genesis_mechanisms": [
+   "G04"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Support for Resistance: Technical Analysis and Intraday Exchange Rates",
+  "authors": [
+   "Carol L. Osler"
+  ],
+  "year": 2000,
+  "doi": null,
+  "url": "https://openalex.org/W2136854181",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "Von sechs FX-Firmen veroeffentlichte S/R-Niveaus sagen Intraday-Trendunterbrechungen voraus; Staerke variiert nach Firma/Waehrung.",
+  "mechanism": "Ordernhaeufung an veroeffentlichten Niveaus.",
+  "data_requirements": {
+   "needs": "Extern veroeffentlichte Niveaus (fehlen uns).",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Mechanismus uebertragbar, Niveauquelle nicht; eigene Niveaus aus Trades (G06)."
+  },
+  "implementation_idea": "Begruendung G06.",
+  "notes": "FRBNY EPR 2000.",
+  "genesis_mechanisms": [
+   "G06"
+  ],
+  "alpha_overlap": "Osler 2003/2005 in ALPHA II/III bewertet",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Profitability of Trading Strategies on High-Frequency Data, with Trading Costs",
+  "authors": [
+   "Tirthankar C. Patnaik",
+   "Susan Thomas"
+  ],
+  "year": 2004,
+  "doi": "10.2139/ssrn.568363",
+  "url": "https://doi.org/10.2139/ssrn.568363",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "NSE 1996-2002: kurzfristiges Intraday-Momentum nach Preis-Impact-Kosten teils profitabel.",
+  "mechanism": "-",
+  "data_requirements": {
+   "needs": "Buch.",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "Alte Daten, Emerging Market.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "-"
+  },
+  "implementation_idea": "Keine.",
+  "notes": "SSRN 568363.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "The profitability of day trading: An empirical study using high-quality data",
+  "authors": [
+   "Doojin Ryu"
+  ],
+  "year": 2012,
+  "doi": "10.1080/10293523.2012.11082543",
+  "url": "https://doi.org/10.1080/10293523.2012.11082543",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "KOSPI-200-Futures: inlaendische Privatanleger verlieren beim Daytrading substanziell (je haeufiger, desto mehr); Institutionelle/Auslaender profitieren.",
+  "mechanism": "Basisrate: Retail-Daytrader verlieren.",
+  "data_requirements": {
+   "needs": "Investorkategorien.",
+   "satisfiable_with_trades_only": "nein"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Index-Futures-Daytrading; Prior fuer GENESIS: negative Basisrate."
+  },
+  "implementation_idea": "Prior/Erwartungsmanagement.",
+  "notes": "2012.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Valuing Proprietary Trading Firm Evaluation Contracts: Closed Form, Cross-Firm Dispersion and the Source of the Margin",
+  "authors": [
+   "Martí Tomàs Fernández"
+  ],
+  "year": 2026,
+  "doi": "10.2139/ssrn.7260819",
+  "url": "https://doi.org/10.2139/ssrn.7260819",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "abstract",
+  "core_claim": "Erfolgswahrscheinlichkeit von Prop-Evaluationen in geschlossener Form als Kette von First-Passage-Problemen (Ziel, Drawdown-Puffer, Trailing-Stopp-Niveau, Aktualisierungs-/Pruefhaeufigkeit, Tagesverlustlimit); <1 % Fehler ggue. Simulation; bei 13 Produkten gleicher Groesse variiert sie um 62 %.",
+  "mechanism": "Unveroeffentlichte Vertragsdetails bestimmen Passquote.",
+  "data_requirements": {
+   "needs": "Regelwerk + Renditeverteilung.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Gueltigkeitsbereich begrenzt (im Paper genannt).",
+  "mnq_transferability": {
+   "level": "high",
+   "reason": "Direkt auf LucidFlex/LucidPro anwendbar; Pruefung unseres Monte-Carlo."
+  },
+  "implementation_idea": "G10.",
+  "notes": "SSRN 7260819.",
+  "genesis_mechanisms": [
+   "G10"
+  ],
+  "alpha_overlap": "L4-M124",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Trading behavior in S&P 500 index futures",
+  "authors": [
+   "Lee A. Smales"
+  ],
+  "year": 2015,
+  "doi": "10.1016/j.rfe.2015.11.001",
+  "url": "https://doi.org/10.1016/j.rfe.2015.11.001",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "E-mini/S&P-Futures (Positionsdaten): Spekulanten/Kleinhaendler Positive-Feedback; etwas Prognosekraft fuer kurzfristige Renditen OOS.",
+  "mechanism": "Feedback-Handel.",
+  "data_requirements": {
+   "needs": "COT-Positionen.",
+   "satisfiable_with_trades_only": "nein"
+  },
+  "counter_evidence": "Woechentliche Daten.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Andere Frequenz."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "RFE 2015.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Persistent Futures Price Patterns: Volatility Persistence, Market Making, and Limit Orders",
+  "authors": [
+   "Louis H. Ederington",
+   "Jae Ha Lee"
+  ],
+  "year": 2005,
+  "doi": "10.2139/ssrn.686601",
+  "url": "https://doi.org/10.2139/ssrn.686601",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "abstract",
+  "core_claim": "Index-, Zins-, FX-Futures: kaum lineare Autokorrelation jenseits Bid-Ask-Bounce, aber starke nichtlineare Muster: Kenntnis der Preisaenderungen vor 5, 10, sogar 25 Ticks verbessert Prognose der naechsten Aenderung; Umkehr wahrscheinlicher, wenn fruehere Aenderungen Umkehrungen waren, aber auch wenn t-1 Fortsetzung war.",
+  "mechanism": "Marktmacher-Inventar, Limit-Order-Ballung, Vola-Persistenz.",
+  "data_requirements": {
+   "needs": "Tick-Preisfolge (trades-only ok; Bounce-Kontrolle via aggressor-Mid).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Aelter (vor 2005); Handelbarkeit nach Kosten offen.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Gleiche Kontraktklasse; Muster eher fuer Ausfuehrungstiming als fuer Richtungstrades."
+  },
+  "implementation_idea": "G17.",
+  "notes": "SSRN 686601.",
+  "genesis_mechanisms": [
+   "G17"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Is Machine Learning Predictability Driven by Information or Liquidity? Evidence from Order Flow and AdjPIN Decomposition",
+  "authors": [
+   "Hyejin Park"
+  ],
+  "year": 2026,
+  "doi": "10.2139/ssrn.7119388",
+  "url": "https://doi.org/10.2139/ssrn.7119388",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Korea: ML-Trefferquote haengt an institutionellem AdjPIN (Informationsumfeld), nicht an Liquiditaet.",
+  "mechanism": "-",
+  "data_requirements": {
+   "needs": "Investortyp-Fluss.",
+   "satisfiable_with_trades_only": "nein"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "-"
+  },
+  "implementation_idea": "Keine.",
+  "notes": "SSRN 7119388.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Market Impact of Small Orders",
+  "authors": [
+   "Oleh Danyliv"
+  ],
+  "year": 2022,
+  "doi": "10.2139/ssrn.4004403",
+  "url": "https://doi.org/10.2139/ssrn.4004403",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Futures-Tickdaten: Impact kleiner Orders (Slices) linear oder konkav im Volumen, nach Normierung instrumentuebergreifend aehnlich; einfaches lineares Kostenmodell.",
+  "mechanism": "Kostenmodell.",
+  "data_requirements": {
+   "needs": "Buchereignisse.",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Fuer MNQ-Groessen (1-10 Kontrakte) Impact vernachlaessigbar ggue. Spread."
+  },
+  "implementation_idea": "Kostenmodell G01.",
+  "notes": "SSRN 4004403.",
+  "genesis_mechanisms": [
+   "G01"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Slippage Costs in Order Execution for a Public Futures Fund",
+  "authors": [
+   "Thomas V. Greer",
+   "B. Wade Brorsen",
+   "Shi-Miin Liu"
+  ],
+  "year": 1992,
+  "doi": "10.2307/1349507",
+  "url": "https://doi.org/10.2307/1349507",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "Slippage eines Futures-Fonds etwa doppelt so hoch wie fuer alle Haendler; am groessten an Tagen mit grossen Bewegungen und bei grossen Orders; Stop-Orders erleiden Slippage, wenn Preis vor Fuellung weiterlaeuft.",
+  "mechanism": "Stop-Slippage in schnellen Maerkten.",
+  "data_requirements": {
+   "needs": "Trades (Stop-Fill-Simulation ueber naechste Prints nach Ausloesung).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "1992, Pit-Handel.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Mechanismus besteht elektronisch fort; mit Trades simulierbar."
+  },
+  "implementation_idea": "G01: Stop-Slippage-Modell aus Trade-Pfad nach Stop-Durchbruch.",
+  "notes": "J. Futures Markets? (JSTOR 1349507).",
+  "genesis_mechanisms": [
+   "G01"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "The Long Memory of the Efficient Market",
+  "authors": [
+   "Fabrizio Lillo",
+   "J. Doyne Farmer"
+  ],
+  "year": 2004,
+  "doi": "10.2202/1558-3708.1226",
+  "url": "https://doi.org/10.2202/1558-3708.1226",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "abstract",
+  "core_claim": "LSE: Ordervorzeichen folgen Long-Memory (ACF ~ Potenzgesetz, Exponent 0,6; H=0,7) -> Vorzeichen gut vorhersagbar; kompensiert durch antikorrelierte Schwankungen von Transaktionsgroesse und Liquiditaet, die Renditen weissen.",
+  "mechanism": "Effizienz trotz vorhersagbarem Fluss (Liquiditaetsasymmetrie).",
+  "data_requirements": {
+   "needs": "Vorzeichen-Folge (trades-only ok).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "high",
+   "reason": "Vorzeichen-ACF auf MNQ sofort messbar; Kernbaustein der CVD-Falsifikation."
+  },
+  "implementation_idea": "G03.",
+  "notes": "SNDE 2004.",
+  "genesis_mechanisms": [
+   "G03"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Price Formation with Autocorrelated Order Flow: Theory and Evidence",
+  "authors": [
+   "Tarun Chordia",
+   "Avanidhar Subrahmanyam"
+  ],
+  "year": 2002,
+  "doi": "10.2139/ssrn.336060",
+  "url": "https://doi.org/10.2139/ssrn.336060",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "abstract",
+  "core_claim": "Imbalances sind persistent (Order-Splitting); verzoegerte Imbalance positiv mit Tagesrendite, Vorzeichen kehrt sich nach Kontrolle der aktuellen Imbalance um; Imbalance-Strategien moderat signifikant.",
+  "mechanism": "Inventar-Marktmacher akkommodieren persistente Imbalance; Preisdruck setzt sich fort.",
+  "data_requirements": {
+   "needs": "Signierter Fluss (trades-only ok).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Tagesfrequenz Aktien; intraday konvergiert in 5-30 min (Chordia/Roll/Subrahmanyam 2005).",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Testdesign direkt auf MNQ-Minutenaggregate uebertragbar."
+  },
+  "implementation_idea": "G04.",
+  "notes": "SSRN 336060 = JFE 2004 'Order imbalance and individual stock returns'.",
+  "genesis_mechanisms": [
+   "G04"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Switching Frictions, Heterogeneous Trading Horizons, and Long-Memory Order Flow",
+  "authors": [
+   "Alejandro Rodríguez Domínguez"
+  ],
+  "year": 2026,
+  "doi": "10.48550/arxiv.2609.02525",
+  "url": "https://doi.org/10.48550/arxiv.2609.02525",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Theorie: Wechselkosten bei Portfoliorepräsentationen erzeugen persistente signierte Flows.",
+  "mechanism": "Theorie.",
+  "data_requirements": {
+   "needs": "-",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "-"
+  },
+  "implementation_idea": "Keine.",
+  "notes": "arXiv 2609.02525.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Order Splitting and Liquidity Replenishment Are Jointly Necessary for the Square-Root Law of Market Impact:",
+  "authors": [
+   "Yang Zhou",
+   "Jianwen Chen",
+   "Ruipeng Wei"
+  ],
+  "year": 2026,
+  "doi": "10.48550/arxiv.2607.04280",
+  "url": "https://doi.org/10.48550/arxiv.2607.04280",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Agentenmodell: Square-Root-Law braucht Order-Splitting UND Liquiditaetsnachschub.",
+  "mechanism": "Theorie/Simulation.",
+  "data_requirements": {
+   "needs": "-",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "-"
+  },
+  "implementation_idea": "Keine.",
+  "notes": "arXiv 2607.04280.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Feedback Trading: The Intraday Case of Retail Derivatives",
+  "authors": [
+   "Rainer Baule",
+   "Bart Frijns",
+   "Sebastian Schlie"
+  ],
+  "year": 2024,
+  "doi": "10.1002/fut.22536",
+  "url": "https://doi.org/10.1002/fut.22536",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "Retail-Derivate: Privatanleger handeln intraday contrarian (negative Feedback), teils Tick-fuer-Tick; verlieren am Eroeffnungstag v. a. durch Spread und schlechtes Timing.",
+  "mechanism": "Retail-Feedback-Verluste.",
+  "data_requirements": {
+   "needs": "Retail-Kennzeichnung.",
+   "satisfiable_with_trades_only": "nein"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Retail-Anteil von MNQ unbekannt."
+  },
+  "implementation_idea": "Hypothese G25 (MNQ-spezifischer Fluss = Retail).",
+  "notes": "JFM 2024.",
+  "genesis_mechanisms": [
+   "G25"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Does the Opening Range Breakout Work in Nasdaq-100 Futures? Pre-Registered Falsification Tests on Ten Years of One-Minute Data",
+  "authors": [
+   "Matthew Yau"
+  ],
+  "year": 2026,
+  "doi": "10.2139/ssrn.7785739",
+  "url": "https://doi.org/10.2139/ssrn.7785739",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "NQ 1-min 2016-2026, vorregistriert, versiegelter 3-J.-Holdout: keine ORB-Hypothese gestuetzt; Basis-ORB brutto positiv (t=1,75 Dev; 1,35 Holdout) -> 'konsistent mit Edge, nicht bestaetigt'.",
+  "mechanism": "-",
+  "data_requirements": {
+   "needs": "1-min.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Bestaetigt ALPHA-Verwerfung von ORB; methodisches Vorbild."
+  },
+  "implementation_idea": "Keine (ORB verworfen).",
+  "notes": "SSRN 7785739.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "L4-M08 (verworfen)",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Modelling microstructure noise with mutually exciting point processes",
+  "authors": [
+   "Emmanuel Bacry",
+   "Sylvain Delattre",
+   "Marc Hoffmann",
+   "Jean–François Muzy"
+  ],
+  "year": 2012,
+  "doi": "10.1080/14697688.2011.647054",
+  "url": "https://doi.org/10.1080/14697688.2011.647054",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "Gegenseitig anregende Hawkes-Intensitaeten fuer Auf-/Abwaertsspruenge reproduzieren Mikrostrukturrauschen (starke mikroskopische Mean-Reversion Sekunden bis Minuten) und Epps-Effekt bei Brown'scher Grobskala.",
+  "mechanism": "Kreuzanregung Auf->Ab erzeugt Umkehr auf Sekunden-Minuten.",
+  "data_requirements": {
+   "needs": "Tick-Preisaenderungen (trades-only ok).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Rauschen ist i. W. Bounce/Tickgitter.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Signaturplot fuer MNQ messbar; erklaert, warum Tick-Umkehr nicht handelbar ist."
+  },
+  "implementation_idea": "G15/G17 Diagnose.",
+  "notes": "QF 2013.",
+  "genesis_mechanisms": [
+   "G15",
+   "G17"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Evaluating VPIN as a Trigger for Single-Stock Circuit Breakers",
+  "authors": [
+   "David Abad",
+   "Magdalena Massot",
+   "Roberto Pascual Gascó"
+  ],
+  "year": 2015,
+  "doi": "10.2139/ssrn.2584346",
+  "url": "https://doi.org/10.2139/ssrn.2584346",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Hohe VPIN-Werte signalisieren selten abnormale Illiquiditaet; Unterschiede verschwinden nach Kontrolle der Ex-ante-Vola.",
+  "mechanism": "Gegenevidenz VPIN.",
+  "data_requirements": {
+   "needs": "Trades.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Stuetzt G14-Nullerwartung."
+  },
+  "implementation_idea": "G14.",
+  "notes": "SSRN 2584346.",
+  "genesis_mechanisms": [
+   "G14"
+  ],
+  "alpha_overlap": "L4-M29",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "An Assessment of the Prediction Quality of VPIN",
+  "authors": [
+   "Antoine Bambade",
+   "Kesheng John Wu"
+  ],
+  "year": 2019,
+  "doi": "10.5772/intechopen.86532",
+  "url": "https://doi.org/10.5772/intechopen.86532",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "5 liquideste Futures, 5,6 Jahre: VPIN mit 0,99-Schwelle schlechte Flash-Crash-Prognose; etwas Prognosekraft fuer kleinere Flash-Ereignisse; Startpunktsensitivitaet.",
+  "mechanism": "Gegenevidenz VPIN.",
+  "data_requirements": {
+   "needs": "Trades.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Futures; stuetzt G14."
+  },
+  "implementation_idea": "G14 (Startpunkt-Robustheit pruefen).",
+  "notes": "IntechOpen 2019.",
+  "genesis_mechanisms": [
+   "G14"
+  ],
+  "alpha_overlap": "L4-M29",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Tick Size, Lot Size, and Liquidity in Futures Trading",
+  "authors": [
+   "Lars Nordén",
+   "Chengcheng Qu",
+   "Caihong Xu"
+  ],
+  "year": 2025,
+  "doi": "10.1002/fut.70044",
+  "url": "https://doi.org/10.1002/fut.70044",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Modell+Empirie: Tick- und Lotgroesse bestimmen Futures-Spread zusammen mit Vola und informiertem/uninformiertem Handel.",
+  "mechanism": "Kostenstruktur.",
+  "data_requirements": {
+   "needs": "Spreads.",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "MNQ/NQ-Tick fix 0,25."
+  },
+  "implementation_idea": "Hintergrund G15.",
+  "notes": "JFM 2025.",
+  "genesis_mechanisms": [
+   "G15"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "How and When are High-Frequency Stock Returns Predictable?",
+  "authors": [
+   "Yacine Aït-Sahalia",
+   "Jianqing Fan",
+   "Lirong Xue",
+   "Yifeng Zhou"
+  ],
+  "year": 2022,
+  "doi": "10.3386/w30366",
+  "url": "https://doi.org/10.3386/w30366",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "ML: Ultra-HF-Renditen und Dauern sind ueber kurze Horizonte gross, systematisch und flaechendeckend vorhersagbar; Praediktoren aus Trades und Quotes; Vorhersagbarkeit steigt mit Millisekunden-Aktualitaet (Wert jeder ms).",
+  "mechanism": "Kurzlebige Vorhersagbarkeit abhaengig von Latenz.",
+  "data_requirements": {
+   "needs": "Trades+Quotes, ms-Latenz.",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "Handelbarkeit nach Kosten nicht im Abstract.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Ultra-HF und latenzabhaengig -> fuer ATAS-Retail-Latenz ungeeignet."
+  },
+  "implementation_idea": "Begruendet Horizont-Untergrenze in G01.",
+  "notes": "NBER w30366 / SSRN 4196310 / Mgmt Sci 2025; NBER-PDF 403 (nicht gelesen).",
+  "genesis_mechanisms": [
+   "G01"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Risk and Return in High-Frequency Trading",
+  "authors": [
+   "Matthew Baron",
+   "Jonathan Brogaard",
+   "Björn Hagströmer",
+   "Andrei Kirilenko"
+  ],
+  "year": 2018,
+  "doi": "10.1017/s0022109018001096",
+  "url": "https://doi.org/10.1017/s0022109018001096",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "Relative Latenz erklaert grosse Leistungsunterschiede zwischen HFT-Firmen; Colocation-Upgrades verbessern Leistung (Kanal kurzlebige Information + Risikomanagement).",
+  "mechanism": "Latenzrente.",
+  "data_requirements": {
+   "needs": "Firmen-IDs.",
+   "satisfiable_with_trades_only": "nein"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Gegenevidenz fuer latenzsensitives Retail-Scalping."
+  },
+  "implementation_idea": "Kostenannahme G01.",
+  "notes": "JFQA 2019.",
+  "genesis_mechanisms": [
+   "G01"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Bulk Volume Classification and Information Detection",
+  "authors": [
+   "Marios A. Panayides",
+   "Thomas Shohfi",
+   "Jared D. Smith"
+  ],
+  "year": 2014,
+  "doi": "10.2139/ssrn.2503628",
+  "url": "https://doi.org/10.2139/ssrn.2503628",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "Europaeische Aktien mit bekanntem Aggressor: BVC weniger genau, aber als einzige Methode mit Informationsproxys verbunden, weil 'Trade-Aggressor keine Information mehr erfasst' (schnelle Maerkte, smarte Ausfuehrung).",
+  "mechanism": "Gegenevidenz: Aggressor-Seite verliert Informationsgehalt.",
+  "data_requirements": {
+   "needs": "Aggressor-Flags.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Andersen/Bondarenko (E-mini) widersprechen fuer VPIN.",
+  "mnq_transferability": {
+   "level": "high",
+   "reason": "Zentrale Gegenhypothese zu allen Aggressor-Signalen; direkt pruefbar (G03/G14)."
+  },
+  "implementation_idea": "G14: exakte vs. BVC-Imbalance im Vergleich als Praediktor.",
+  "notes": "SSRN 2503628; JBF 2019.",
+  "genesis_mechanisms": [
+   "G14",
+   "G03"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Hawkes Processes in Finance: An Application in Modeling Transactions in EUA Futures",
+  "authors": [
+   "Michele Bellomo",
+   "Francesco Grimaccia"
+  ],
+  "year": 2025,
+  "doi": "10.37256/cm.6520257184",
+  "url": "https://doi.org/10.37256/cm.6520257184",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Markierte Hawkes fuer EUA-Futures-Transaktionen, MLE in PyTorch; stabile Parameterbeziehung ueber Handelsstunden.",
+  "mechanism": "Methodik.",
+  "data_requirements": {
+   "needs": "Trades.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Werkzeug."
+  },
+  "implementation_idea": "Schaetzwerkzeug G11/G16.",
+  "notes": "2025.",
+  "genesis_mechanisms": [
+   "G16"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Universal features of price formation in financial markets: perspectives from deep learning",
+  "authors": [
+   "Justin A. Sirignano",
+   "Rama Cont"
+  ],
+  "year": 2019,
+  "doi": "10.1080/14697688.2019.1622295",
+  "url": "https://doi.org/10.1080/14697688.2019.1622295",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "DL auf Milliarden Quotes/Trades: universelle, stationaere Beziehung Orderfluss-Historie -> Richtung des naechsten Preisschritts, gueltig auch fuer nicht trainierte Aktien.",
+  "mechanism": "Universelle LOB-Preisbildung.",
+  "data_requirements": {
+   "needs": "LOB-Historie.",
+   "satisfiable_with_trades_only": "nein"
+  },
+  "counter_evidence": "Berti 2026: solche Signale verlieren nach Kosten.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Benoetigt Buch; naechster Preisschritt nicht handelbar."
+  },
+  "implementation_idea": "Nicht historisch testbar.",
+  "notes": "QF 2019.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Quantitative statistical analysis of order-splitting behavior of individual trading accounts in the Japanese stock market over nine years",
+  "authors": [
+   "Yuki Sato",
+   "Kiyoshi Kanazawa"
+  ],
+  "year": 2023,
+  "doi": "10.1103/physrevresearch.5.043131",
+  "url": "https://arxiv.org/abs/2308.01112",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Tokio 9 Jahre Kontoebene: Order-Splitting-Statistik stuetzt LMF quantitativ.",
+  "mechanism": "-",
+  "data_requirements": {
+   "needs": "Konto-IDs.",
+   "satisfiable_with_trades_only": "nein"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "-"
+  },
+  "implementation_idea": "Keine.",
+  "notes": "PRR 2023.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "S&P 500 Index‐Futures Price Jumps and Macroeconomic News",
+  "authors": [
+   "Hong Miao",
+   "Sanjay Ramchander",
+   "James Kenton Zumwalt"
+  ],
+  "year": 2013,
+  "doi": "10.1002/fut.21627",
+  "url": "https://doi.org/10.1002/fut.21627",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "S&P-500-Futures: >3/4 der Spruenge 8:30-8:35 und >3/5 der Spruenge 10:00-10:05 haengen an Makrodaten (NFP, Consumer Confidence).",
+  "mechanism": "Sprungfenster.",
+  "data_requirements": {
+   "needs": "Preis + Kalender (trades-only ok).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Ausschluss-/Risikofilter fuer Scalping."
+  },
+  "implementation_idea": "G21.",
+  "notes": "JFM 2014.",
+  "genesis_mechanisms": [
+   "G21"
+  ],
+  "alpha_overlap": "L4-M22 verwandt (verworfen als Sizing)",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "General Compound Hawkes Processes for Mid-Price Prediction",
+  "authors": [
+   "Myles Sjogren",
+   "Timothy DeLise"
+  ],
+  "year": 2021,
+  "doi": "10.48550/arxiv.2110.07075",
+  "url": "https://doi.org/10.48550/arxiv.2110.07075",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "GCHP-Modelle fuer Mid-Preis-Richtung/Vola auf Futures- und Aktiendaten.",
+  "mechanism": "-",
+  "data_requirements": {
+   "needs": "LOB.",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "-"
+  },
+  "implementation_idea": "Keine.",
+  "notes": "arXiv 2110.07075.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Hawkes Process: Fast Calibration, Application to Trade Clustering and Diffusive Limit",
+  "authors": [
+   "José Da Fonseca",
+   "Riadh Zaatour"
+  ],
+  "year": 2013,
+  "doi": "10.2139/ssrn.2294112",
+  "url": "https://doi.org/10.2139/ssrn.2294112",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "Momentenmethode fuer Hawkes (affine Eigenschaft) -> schnelle rollierende Kalibrierung auf Trade-Ankuenften; Verbindung HF-Parameter zu Tagesvola.",
+  "mechanism": "Schnelle Schaetzung.",
+  "data_requirements": {
+   "needs": "Trade-Zeitstempel.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Rechenpraktikabel fuer 4 Jahre MNQ-Ticks."
+  },
+  "implementation_idea": "Schaetzer fuer G11/G16.",
+  "notes": "SSRN 2294112.",
+  "genesis_mechanisms": [
+   "G11",
+   "G16"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Order Imbalance, Liquidity, and Returns of the U.S. Treasury Market",
+  "authors": [
+   "Junbo Wang",
+   "Chunchi Wu",
+   "Eden S. H. Yu"
+  ],
+  "year": 2012,
+  "doi": "10.1142/s0219091512500105",
+  "url": "https://doi.org/10.1142/s0219091512500105",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Treasuries: Imbalance beeinflusst Liquiditaet, Rendite, Vola; Inventarpraemie.",
+  "mechanism": "Inventar.",
+  "data_requirements": {
+   "needs": "Trades.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Anderer Markt."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "2012.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Trade Size Based Order Imbalance and the Cross-Section of Stock Returns",
+  "authors": [
+   "David A. Lesmond"
+  ],
+  "year": 2024,
+  "doi": "10.2139/ssrn.4968938",
+  "url": "https://doi.org/10.2139/ssrn.4968938",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "Mittelgrosse Trades (1000-4999 Aktien) sagten Ueberrenditen voraus, nach Strukturbruch 2000 mit umgekehrtem Vorzeichen (uninformiert).",
+  "mechanism": "Groessenklassen-Information instabil.",
+  "data_requirements": {
+   "needs": "Trade-Groessen (trades-only ok).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Warnung: Groessenklassen-Signale brechen strukturell."
+  },
+  "implementation_idea": "G07: Stabilitaet ueber Jahre pruefen.",
+  "notes": "SSRN 4968938.",
+  "genesis_mechanisms": [
+   "G07"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Exploring Accurate and Error-Reducing Techniques for Calculating Support and Resistance Prices on Forex Charts",
+  "authors": [
+   "Kritthanit Malathong",
+   "Jessada Konpang",
+   "Adisorn Sirikham",
+   "Pramote Anunvrapong",
+   "Thaweewong Akkaralaertsest",
+   "Phatsakul Thitimahatthanakusol"
+  ],
+  "year": 2024,
+  "doi": "10.1109/ieecon60677.2024.10537889",
+  "url": "https://doi.org/10.1109/ieecon60677.2024.10537889",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Konzeptpapier S/R-Mengen auf Forex-Charts.",
+  "mechanism": "-",
+  "data_requirements": {
+   "needs": "-",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Keine Statistik.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Schwach."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "IEECON 2024.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Refining intraday futures strategy through ICT concepts: a real-time trading performance analysis",
+  "authors": [
+   "Justin R. Hammer",
+   "Nirvik Patel"
+  ],
+  "year": 2025,
+  "doi": "10.64804/37pe1x85",
+  "url": "https://doi.org/10.64804/37pe1x85",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Erfahrungsbericht ICT-Konzepte im ES Feb-Mai 2025, Netto-Gewinn ohne Statistik.",
+  "mechanism": "-",
+  "data_requirements": {
+   "needs": "-",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Anekdotisch; ICT-AMD in ALPHA-IV verworfen.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Nicht belastbar."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "verwandt ICT-AMD (ALPHA-IV)",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Evidence on the Speed of Convergence to Market Efficiency",
+  "authors": [
+   "Tarun Chordia",
+   "Avanidhar Subrahmanyam",
+   "Richard W. Roll"
+  ],
+  "year": 2001,
+  "doi": "10.2139/ssrn.282408",
+  "url": "https://doi.org/10.2139/ssrn.282408",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "abstract",
+  "core_claim": "NYSE: Tagesrenditen nicht seriell abhaengig, Order-Imbalances aber hoch persistent; intraday zeigt die Abhaengigkeit 5-60 min, dass schlaue Investoren erst nach >5 min gegenhandeln und nach 30 min weitgehend fertig sind.",
+  "mechanism": "Imbalance -> kurzfristige Rendite-Fortsetzung, bis Gegenhandel die Abhaengigkeit beseitigt (5-30 min).",
+  "data_requirements": {
+   "needs": "Signierter Fluss, 5-min-Intervalle (trades-only ok).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "1996-Daten, vor HFT; heute vermutlich Sekunden statt Minuten.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Testdesign uebertragbar; Effizienzgeschwindigkeit im MNQ heute vermutlich viel hoeher."
+  },
+  "implementation_idea": "G04 (Horizonte 1/5/15/30 min).",
+  "notes": "SSRN 282408; JFE 2005.",
+  "genesis_mechanisms": [
+   "G04"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Marketmaker Behavior in an Auction Market: An Analysis of Scalpers in Futures Markets",
+  "authors": [
+   "WILLIAM L. SILBER"
+  ],
+  "year": 1984,
+  "doi": "10.1111/j.1540-6261.1984.tb03886.x",
+  "url": "https://doi.org/10.1111/j.1540-6261.1984.tb03886.x",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "Scalper im Futures-Pit verdienen als Liquiditaetsanbieter; Ertraege steigen mit Spread und fallen mit Haltedauer.",
+  "mechanism": "Scalping-Ertrag = Spread-Ernte, nicht Richtung.",
+  "data_requirements": {
+   "needs": "Haendler-Transaktionsdaten.",
+   "satisfiable_with_trades_only": "nein"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Grundsatz: profitable Scalper waren historisch Liquiditaetsanbieter; aggressives Retail-Scalping ist das Gegenteil."
+  },
+  "implementation_idea": "Prior G01/G09.",
+  "notes": "JF 1984.",
+  "genesis_mechanisms": [
+   "G01",
+   "G09"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "A Simple Implicit Measure of the Effective Bid‐Ask Spread in an Efficient Market",
+  "authors": [
+   "RICHARD ROLL"
+  ],
+  "year": 1984,
+  "doi": "10.1111/j.1540-6261.1984.tb03897.x",
+  "url": "https://doi.org/10.1111/j.1540-6261.1984.tb03897.x",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "abstract",
+  "core_claim": "Effektiver Spread aus negativer Autokovarianz aufeinanderfolgender Preisaenderungen: s = 2*sqrt(-cov).",
+  "mechanism": "Bid-Ask-Bounce misst Kosten.",
+  "data_requirements": {
+   "needs": "Nur Trade-Preise.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Bei Tickgitter/Ein-Tick-Spread verzerrt.",
+  "mnq_transferability": {
+   "level": "high",
+   "reason": "Kostenkalibrierung fuer MNQ ohne Quotes; mit aggressor-implizierten Kursen vergleichbar."
+  },
+  "implementation_idea": "G01/G15.",
+  "notes": "JF 1984.",
+  "genesis_mechanisms": [
+   "G01",
+   "G15"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "The Volume Clock: Insights into the High Frequency Paradigm",
+  "authors": [
+   "David Easley",
+   "Marcos López de Prado",
+   "Maureen O'Hara"
+  ],
+  "year": 2019,
+  "doi": "10.2139/ssrn.2034858",
+  "url": "https://doi.org/10.2139/ssrn.2034858",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "HFT ist durch Entscheidungen in Volumen-Uhrzeit gekennzeichnet; LFT kann sich anpassen.",
+  "mechanism": "Volumen-Zeit-Sampling.",
+  "data_requirements": {
+   "needs": "Trades.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Essay.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Sampling-Methode fuer G23."
+  },
+  "implementation_idea": "G23.",
+  "notes": "SSRN 2034858 (JPM 2012).",
+  "genesis_mechanisms": [
+   "G23"
+  ],
+  "alpha_overlap": "L4-M34",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "The Trading Profits of High Frequency Traders",
+  "authors": [
+   "Matthew Baron",
+   "Jonathan Brogaard",
+   "Andrei A. Kirilenko"
+  ],
+  "year": 2012,
+  "doi": "10.2139/ssrn.2106158",
+  "url": "https://doi.org/10.2139/ssrn.2106158",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "E-mini S&P, 1 Monat, Kontodaten: 31 HFTs verdienen >33 Mio USD, v. a. von fundamentalen und kleinen (Retail-)Haendlern; durchschnittlicher Sharpe 10,2.",
+  "mechanism": "Gegenpartei-Realitaet: Kleinhaendler finanzieren HFT-Gewinne.",
+  "data_requirements": {
+   "needs": "Konto-IDs.",
+   "satisfiable_with_trades_only": "nein"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Direkt E-mini; Basisrate fuer aggressive Kleinhaendler negativ."
+  },
+  "implementation_idea": "Prior G01.",
+  "notes": "SSRN 2106158.",
+  "genesis_mechanisms": [
+   "G01"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Orderimbalance, Liquidity and Market Returns",
+  "authors": [
+   "Tarun Chordia",
+   "Avanidhar Subrahmanyam",
+   "Richard W. Roll"
+  ],
+  "year": 2001,
+  "doi": "10.2139/ssrn.261876",
+  "url": "https://doi.org/10.2139/ssrn.261876",
+  "status": "IMPLEMENTABLE",
+  "read_depth": "abstract",
+  "core_claim": "NYSE aggregiert taeglich: Imbalance steigt nach Kursrueckgaengen (Contrarian-Investoren); Imbalance reduziert Liquiditaet; Marktrenditen haengen von aktueller und verzoegerter Imbalance ab; Umkehr nach Tagen mit stark negativer Imbalance und grossem Verlust.",
+  "mechanism": "Liquiditaetsschock-Umkehr auf Tagesebene.",
+  "data_requirements": {
+   "needs": "Tages-Aggressor-Imbalance (trades-only ok).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "1988-1998, Aktienindex; Post-Publikationsverfall wahrscheinlich; Overnight-Reversal (L4-M06) in ALPHA verworfen.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Tagesvariante auf MNQ messbar; geringe Stichprobe (~1.000 Tage)."
+  },
+  "implementation_idea": "G08.",
+  "notes": "SSRN 261876; JFE 2002.",
+  "genesis_mechanisms": [
+   "G08"
+  ],
+  "alpha_overlap": "L4-M06/L4-M15 verwandt",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "The Economics of Proprietary Trading Firm Challenge Models: Incentive Structures, Payout Dynamics, and Market Sustainability",
+  "authors": [
+   "Sergiy Lutsak"
+  ],
+  "year": 2026,
+  "doi": "10.2139/ssrn.6814738",
+  "url": "https://doi.org/10.2139/ssrn.6814738",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Mechanism-Design-Rahmen: dominantes Prop-Modell ist gebuehrenfinanziert mit Anreizfehlstellung ggue. Teilnehmern.",
+  "mechanism": "Anreizstruktur.",
+  "data_requirements": {
+   "needs": "-",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Kontext fuer Prioritaet 6."
+  },
+  "implementation_idea": "Kontext G10.",
+  "notes": "SSRN 6814738.",
+  "genesis_mechanisms": [
+   "G10"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Playing the Price: Informed Trading, Price Impact and Trade Splitting in Derivatives Markets",
+  "authors": [
+   "Jaikrit Ahuja"
+  ],
+  "year": 2026,
+  "doi": "10.2139/ssrn.6925038",
+  "url": "https://doi.org/10.2139/ssrn.6925038",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "Spieltheoretisches Modell informierter Handel/Impact/Splitting in Derivaten.",
+  "mechanism": "Theorie.",
+  "data_requirements": {
+   "needs": "-",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "-"
+  },
+  "implementation_idea": "Keine.",
+  "notes": "SSRN 6925038.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Beyond Chronological Charts: Why OHLCV Candlesticks Destroy Microstructure Alpha and How to Extract 38 Order-Flow Primitives from Raw CME Tick Streams",
+  "authors": [
+   "Gustavo Acosta"
+  ],
+  "year": 2026,
+  "doi": "10.2139/ssrn.7728844",
+  "url": "https://doi.org/10.2139/ssrn.7728844",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "1,66 Mrd CME-TBBO-Datensaetze 2021-2026: OHLCV-Projektion verliert >85 % der Buchinformation, verwechselt Absorption mit Ausbruchsfluss; 38 Orderflow-Primitive.",
+  "mechanism": "Methodik (Informationsverlust durch Aggregation).",
+  "data_requirements": {
+   "needs": "TBBO (Trades + Top-of-Book).",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "Selbst deklarierte Beweise, nicht geprueft.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Stuetzt Arbeit auf Tick- statt Kerzenebene; Quote-Teile fuer uns nicht verfuegbar."
+  },
+  "implementation_idea": "Merkmalsliste nur fuer Trade-Primitive pruefen.",
+  "notes": "SSRN 7728844.",
+  "genesis_mechanisms": [
+   "G02"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Microstructure Signals and Crypto Perpetual Futures Returns from Five Minutes to Twenty Days",
+  "authors": [
+   "Daniel Szemerey",
+   "Mark Aron Szulyovszky"
+  ],
+  "year": 2026,
+  "doi": "10.2139/ssrn.7780918",
+  "url": "https://doi.org/10.2139/ssrn.7780918",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "195 Masse auf Binance-Perps: Top-of-Book-Imbalance sagt 5-min-Renditen mit t=21,4 voraus, 178/975 Tests ueberleben Bootstrap-Korrektur - aber Information ist binnen eines Bars im Preis, vorhergesagte Bewegung kleiner als Spread; auf Tagesbasis nichts.",
+  "mechanism": "Gegenevidenz: statistisch signifikant != handelbar.",
+  "data_requirements": {
+   "needs": "Trades+L1.",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "high",
+   "reason": "Musterbeispiel fuer Kostenfalle; gilt fuer MNQ analog."
+  },
+  "implementation_idea": "G01-Regel: Effektgroesse in Ticks vs. Kosten vor Signifikanz.",
+  "notes": "SSRN 7780918.",
+  "genesis_mechanisms": [
+   "G01"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "On Distinguishing between Rationales for Short-Horizon Predictability of Stock Returns",
+  "authors": [
+   "Avanidhar Subrahmanyam"
+  ],
+  "year": 2003,
+  "doi": "10.2139/ssrn.436663",
+  "url": "https://doi.org/10.2139/ssrn.436663",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "Modell: Inventar-Erklaerung kurzfristiger Umkehr verlangt Beziehung Rendite<->vergangener Orderfluss; Ueberreaktion erzeugt Umkehr unabhaengig vom Fluss.",
+  "mechanism": "Diagnose Inventar vs. Ueberreaktion ueber Orderfluss.",
+  "data_requirements": {
+   "needs": "Signierter Fluss + Renditen (trades-only ok).",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Monatsdaten.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Testlogik fuer G05 (Zerlegung nach Fluss)."
+  },
+  "implementation_idea": "G05.",
+  "notes": "SSRN 436663.",
+  "genesis_mechanisms": [
+   "G05"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Market Design, Return Predictability, and Execution at High Frequency",
+  "authors": [
+   "Yian Wang",
+   "Qian Wang",
+   "Wenyu Zhou"
+  ],
+  "year": 2026,
+  "doi": "10.2139/ssrn.6156666",
+  "url": "https://doi.org/10.2139/ssrn.6156666",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "China-Aktien rekonstruierte Buecher 2018-2026: ML-R2 vermischt nicht handelbaren Bid-Ask-Bounce mit Preisfindung; ueber lineare Mikrostruktur-Benchmark hinaus +3,4 pp bei 30 s; direkte Handelsregeln verlieren nach Gebuehren; Nutzen nur fuer Timing institutioneller Ausfuehrung (3,25 bp).",
+  "mechanism": "Gegenevidenz + Nutzungsweg 'Timing statt Alpha'.",
+  "data_requirements": {
+   "needs": "LOB.",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "high",
+   "reason": "Uebertragbare Lehre: Kurzfristprognosen eher fuer Ausfuehrungstiming von P0/PULSE nutzen."
+  },
+  "implementation_idea": "G09/G17 als Timing-Overlay.",
+  "notes": "SSRN 6156666.",
+  "genesis_mechanisms": [
+   "G09",
+   "G17"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Price clustering in E‐mini and floor‐traded index futures",
+  "authors": [
+   "Huimin Chung",
+   "Shumei Chiang"
+  ],
+  "year": 2006,
+  "doi": "10.1002/fut.20196",
+  "url": "https://doi.org/10.1002/fut.20196",
+  "status": "ABSTRACT_READ",
+  "read_depth": "abstract",
+  "core_claim": "E-mini- und Pit-Index-Futures (DJIA, S&P, NASDAQ-100): Preisclustering allgegenwaertig, im Pit hoeher (NASDAQ-100 Pit 97 % auf Null-Ziffern).",
+  "mechanism": "Runde Preise.",
+  "data_requirements": {
+   "needs": "Trade-Preise.",
+   "satisfiable_with_trades_only": "ja"
+  },
+  "counter_evidence": "Alt; Rundzahl-Stopkaskade in ALPHA verworfen.",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "ALPHA-004 negativ."
+  },
+  "implementation_idea": "Keine.",
+  "notes": "JFM 2006.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "L4-M40 (verworfen)",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Resiliency in the E‐mini futures market",
+  "authors": [
+   "Raymond P. H. Fishe",
+   "Richard Haynes",
+   "Esen Onur"
+  ],
+  "year": 2021,
+  "doi": "10.1002/fut.22259",
+  "url": "https://doi.org/10.1002/fut.22259",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "E-mini: Wie schnell Buchliquiditaet nachgefuellt wird; Limit-Order-Nutzer schnell, Market-Order-Nutzer langsam; manche verzoegern Liquiditaet in aktiven Phasen (Adverse Selection).",
+  "mechanism": "Resilienz des Buches.",
+  "data_requirements": {
+   "needs": "Orderbuch + Haendlertypen.",
+   "satisfiable_with_trades_only": "nein"
+  },
+  "counter_evidence": "-",
+  "mnq_transferability": {
+   "level": "low",
+   "reason": "Nicht historisch testbar."
+  },
+  "implementation_idea": "-",
+  "notes": "JFM 2021.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "L4-M97",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "SLIPPAGE AND THE CHOICE OF MARKET OR LIMIT ORDERS IN FUTURES TRADING",
+  "authors": [
+   "Scott J. Brown",
+   "Timothy W. Koch",
+   "Eric A. Powers"
+  ],
+  "year": 2009,
+  "doi": "10.1111/j.1475-6803.2009.01252.x",
+  "url": "https://doi.org/10.1111/j.1475-6803.2009.01252.x",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "Retail-Broker-Daten CBOT-Agrar: Slippage substanziell; Haendler waehlen Limit-Orders eher, wenn adverse Slippage wahrscheinlich ist.",
+  "mechanism": "Slippage-Determinanten.",
+  "data_requirements": {
+   "needs": "Broker-Orderdaten.",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "Agrar, nicht Index.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Kostenmodell-Struktur uebertragbar."
+  },
+  "implementation_idea": "G01/G09.",
+  "notes": "JFR 2009.",
+  "genesis_mechanisms": [
+   "G01",
+   "G09"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Slippage in futures markets: Evidence from the Sydney Futures Exchange",
+  "authors": [
+   "Alex Frino",
+   "Teddy Oetomo"
+  ],
+  "year": 2005,
+  "doi": "10.1002/fut.20184",
+  "url": "https://doi.org/10.1002/fut.20184",
+  "status": "MECHANISM_EXTRACTED",
+  "read_depth": "abstract",
+  "core_claim": "SFE: Slippage bei Index- und Zins-Futures deutlich kleiner als Aktien-Impact, symmetrisch Kauf/Verkauf, reine Liquiditaetskosten ohne Information.",
+  "mechanism": "Kostenmodell.",
+  "data_requirements": {
+   "needs": "Trade-Pakete.",
+   "satisfiable_with_trades_only": "teilweise"
+  },
+  "counter_evidence": "Groessere Pakete als MNQ-Retail.",
+  "mnq_transferability": {
+   "level": "medium",
+   "reason": "Stuetzt symmetrisches Kostenmodell."
+  },
+  "implementation_idea": "G01.",
+  "notes": "JFM 2005.",
+  "genesis_mechanisms": [
+   "G01"
+  ],
+  "alpha_overlap": "neu",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Scalper behavior in futures markets: An empirical examination",
+  "authors": [
+   "Gregory J. Kuserk",
+   "Peter R. Locke"
+  ],
+  "year": 1993,
+  "doi": "10.1002/fut.3990130407",
+  "url": "https://doi.org/10.1002/fut.3990130407",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Nur Metadaten (kein frei abrufbarer Abstract/Volltext im Scan). Prioritaet fuer spaetere Lektuere: hoch (Klassiker/Futures-Kosten).",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "The cross-section of speculator skill: Evidence from day trading",
+  "authors": [
+   "Brad M. Barber",
+   "Yi-Tsung Lee",
+   "Yu-Jane Liu",
+   "Terrance Odean"
+  ],
+  "year": 2014,
+  "doi": "10.1016/j.finmar.2013.05.006",
+  "url": "https://doi.org/10.1016/j.finmar.2013.05.006",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Nur Metadaten (kein frei abrufbarer Abstract/Volltext im Scan). Prioritaet fuer spaetere Lektuere: hoch (Klassiker/Futures-Kosten).",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Execution Costs and Their Intraday Variation in Futures Markets",
+  "authors": [
+   "Michael F. Ferguson",
+   "Steven C. Mann"
+  ],
+  "year": 2001,
+  "doi": "10.1086/209666",
+  "url": "https://doi.org/10.1086/209666",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Nur Metadaten (kein frei abrufbarer Abstract/Volltext im Scan). Prioritaet fuer spaetere Lektuere: hoch (Klassiker/Futures-Kosten).",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Futures market transaction costs",
+  "authors": [
+   "Peter R. Locke",
+   "P. C. Venkatesh"
+  ],
+  "year": 1997,
+  "doi": "10.1002/(sici)1096-9934(199704)17:2<229::aid-fut5>3.0.co;2-l",
+  "url": "https://doi.org/10.1002/(sici)1096-9934(199704)17:2<229::aid-fut5>3.0.co;2-l",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Nur Metadaten (kein frei abrufbarer Abstract/Volltext im Scan). Prioritaet fuer spaetere Lektuere: hoch (Klassiker/Futures-Kosten).",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Price pressures",
+  "authors": [
+   "Terrence Hendershott",
+   "Albert J. Menkveld"
+  ],
+  "year": 2014,
+  "doi": "10.1016/j.jfineco.2014.08.001",
+  "url": "https://doi.org/10.1016/j.jfineco.2014.08.001",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Nur Metadaten (kein frei abrufbarer Abstract/Volltext im Scan). Prioritaet fuer spaetere Lektuere: hoch (Klassiker/Futures-Kosten).",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Intraday periodicity and volatility persistence in financial markets",
+  "authors": [
+   "Torben G. Andersen",
+   "Tim Bollerslev"
+  ],
+  "year": 1997,
+  "doi": "10.1016/s0927-5398(97)00004-2",
+  "url": "https://doi.org/10.1016/s0927-5398(97)00004-2",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Nur Metadaten (kein frei abrufbarer Abstract/Volltext im Scan). Prioritaet fuer spaetere Lektuere: hoch (Klassiker/Futures-Kosten).",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "The price impact of futures trades and their intraday seasonality",
+  "authors": [
+   "Robert I. Webb",
+   "Doojin Ryu",
+   "Doowon Ryu",
+   "JoongHo Han"
+  ],
+  "year": 2016,
+  "doi": "10.1016/j.ememar.2016.01.002",
+  "url": "https://doi.org/10.1016/j.ememar.2016.01.002",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Nur Metadaten (kein frei abrufbarer Abstract/Volltext im Scan). Prioritaet fuer spaetere Lektuere: hoch (Klassiker/Futures-Kosten).",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Intraday patterns in the S&P 500 index futures market",
+  "authors": [
+   "Peter D. Ekman"
+  ],
+  "year": 1992,
+  "doi": "10.1002/fut.3990120402",
+  "url": "https://doi.org/10.1002/fut.3990120402",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Nur Metadaten (kein frei abrufbarer Abstract/Volltext im Scan). Prioritaet fuer spaetere Lektuere: hoch (Klassiker/Futures-Kosten).",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Intraday Liquidity Levels in Nasdaq 100 Futures: Protection, Sweep and Reclaim, and Sweep and Continuation",
+  "authors": [
+   "Albert Acosta"
+  ],
+  "year": 2026,
+  "doi": "10.2139/ssrn.7797761",
+  "url": "https://doi.org/10.2139/ssrn.7797761",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Abstract enthaelt nur ein Motto, keinen Inhalt -> faktisch nur Metadaten; Volltext (SSRN) nicht abgerufen. Direkt NQ-relevant (Sweep/Reclaim-Niveaus) -> Kandidat fuer manuelle Lektuere.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "The sensitivity of VPIN to the choice of trade classification algorithm",
+  "authors": [
+   "Thomas Pöppe",
+   "Sebastian Moos",
+   "Dirk Schiereck"
+  ],
+  "year": 2016,
+  "doi": "10.1016/j.jbankfin.2016.08.006",
+  "url": "https://doi.org/10.1016/j.jbankfin.2016.08.006",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Nur Metadaten (kein frei abrufbarer Abstract/Volltext im Scan). Prioritaet fuer spaetere Lektuere: hoch (Klassiker/Futures-Kosten).",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "VPIN and the Flash Crash: A Comment",
+  "authors": [
+   "David Easley",
+   "Marcos M. Lopez de Prado",
+   "Maureen O'Hara"
+  ],
+  "year": 2012,
+  "doi": "10.2139/ssrn.2062450",
+  "url": "https://doi.org/10.2139/ssrn.2062450",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Nur Metadaten (kein frei abrufbarer Abstract/Volltext im Scan). Prioritaet fuer spaetere Lektuere: hoch (Klassiker/Futures-Kosten).",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "VPIN and the Flash Crash: A rejoinder",
+  "authors": [
+   "David Easley",
+   "Marcos M. López de Prado",
+   "Maureen O'Hara"
+  ],
+  "year": 2014,
+  "doi": "10.1016/j.finmar.2013.06.007",
+  "url": "https://doi.org/10.1016/j.finmar.2013.06.007",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Nur Metadaten (kein frei abrufbarer Abstract/Volltext im Scan). Prioritaet fuer spaetere Lektuere: hoch (Klassiker/Futures-Kosten).",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Informed trading and the price impact of block trades: A high frequency trading analysis",
+  "authors": [
+   "Yuxin Sun",
+   "Gbenga Ibikunle"
+  ],
+  "year": 2016,
+  "doi": "10.1016/j.irfa.2016.07.005",
+  "url": "https://doi.org/10.1016/j.irfa.2016.07.005",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Nur Metadaten (kein frei abrufbarer Abstract/Volltext im Scan). Prioritaet fuer spaetere Lektuere: hoch (Klassiker/Futures-Kosten).",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Price impact asymmetry of futures trades: Trade direction and trade size",
+  "authors": [
+   "Doojin Ryu"
+  ],
+  "year": 2012,
+  "doi": "10.1016/j.ememar.2012.11.005",
+  "url": "https://doi.org/10.1016/j.ememar.2012.11.005",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Nur Metadaten (kein frei abrufbarer Abstract/Volltext im Scan). Prioritaet fuer spaetere Lektuere: hoch (Klassiker/Futures-Kosten).",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Implementation and Evaluation of an Order Flow Imbalance Trading Algorithm",
+  "authors": [
+   "Carl Jessen"
+  ],
+  "year": 2015,
+  "doi": "10.2139/ssrn.2778743",
+  "url": "https://doi.org/10.2139/ssrn.2778743",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Nur Metadaten (kein frei abrufbarer Abstract/Volltext im Scan). Prioritaet fuer spaetere Lektuere: hoch (Klassiker/Futures-Kosten).",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Order-Flow Filtration and Directional Association with Short-Horizon Returns",
+  "authors": [
+   "Aditya Nittoor",
+   "Shashi Jain",
+   "Prithwish Maiti"
+  ],
+  "year": 2025,
+  "doi": "10.2139/ssrn.5934441",
+  "url": "https://doi.org/10.2139/ssrn.5934441",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "In ALPHA-IV bereits gelistet (kein Abstract); hier nur Verweis.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": "ALPHA-IV reviewed",
+  "source": "genesis-scan 2026-12-23"
+ },
+ {
+  "title": "Optimal execution with order flow",
+  "authors": [
+   "Kyle Bechler"
+  ],
+  "year": 2015,
+  "doi": null,
+  "url": "https://openalex.org/W2520007688",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 21.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Calibration of Passive Market Impact with a Queue-Sensitive Propagator Model",
+  "authors": [
+   "Grégoire Szymanski",
+   "Yadh Hafsi",
+   "Fabrizio Lillo"
+  ],
+  "year": 2026,
+  "doi": "10.2139/ssrn.7665023",
+  "url": "https://doi.org/10.2139/ssrn.7665023",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 20.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Market Microstructure of Stock Index Futures",
+  "authors": [
+   "顏君晃"
+  ],
+  "year": 2002,
+  "doi": null,
+  "url": "https://openalex.org/W2248243814",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 17.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "An Exploratory Statistical Analysis of NASDAQ-Provided Trade Data",
+  "authors": [
+   "Michael Foley"
+  ],
+  "year": 2014,
+  "doi": null,
+  "url": "https://openalex.org/W32537283",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 17.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Auction Market Theory as an Emergent Property of Inventory Dynamics: The First Formal Mathematical Treatment",
+  "authors": [
+   "Marijan anon"
+  ],
+  "year": 2026,
+  "doi": "10.2139/ssrn.6616280",
+  "url": "https://doi.org/10.2139/ssrn.6616280",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 17.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "PRICE IMPACTS OF LARGE TRADES IN FUTURES MARKETS: EVIDENCE FROM TURKEY",
+  "authors": [
+   "İbrahim Yaşar Gök",
+   "Meral ARSLAN"
+  ],
+  "year": 2017,
+  "doi": "10.17065/huniibf.340699",
+  "url": "https://doi.org/10.17065/huniibf.340699",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 16.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Effect of order flow imbalance on market impact across market states",
+  "authors": [
+   "Andrew Kromkowski",
+   "Mason Montgomery",
+   "Kaustav Saha",
+   "Feiyin Wu",
+   "Peter A. Beling"
+  ],
+  "year": 2016,
+  "doi": "10.1109/sieds.2016.7489318",
+  "url": "https://doi.org/10.1109/sieds.2016.7489318",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 16.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Order Flow Characteristics in Nordic Stock Exchanges",
+  "authors": [
+   "Eskelinen, Teemu"
+  ],
+  "year": 2015,
+  "doi": null,
+  "url": "https://openalex.org/W2265031734",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 16.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Intraday market dynamics",
+  "authors": [
+   "Yashar H. Barardehi"
+  ],
+  "year": 2015,
+  "doi": null,
+  "url": "https://openalex.org/W2592076383",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 16.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Pivot Points: Determine Key Price Support and Resistance Areas and the Importance of Confluence",
+  "authors": [
+   "John L. Person"
+  ],
+  "year": 2012,
+  "doi": "10.1002/9781119202233.ch5",
+  "url": "https://doi.org/10.1002/9781119202233.ch5",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 16.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Empirical Confirmation of the Square-Root Law of Market Impact in a U.S. Large-Cap Equity",
+  "authors": [
+   "Aniket Vasaikar"
+  ],
+  "year": 2026,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2606.24019",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 16.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Order Flow Decomposition for Price Impact Analysis in Equity Limit Order Books",
+  "authors": [
+   "Bogdan Sitaru",
+   "Anisoara Calinescu",
+   "Mihai Cucuringu"
+  ],
+  "year": 2023,
+  "doi": "10.1145/3604237.3626874",
+  "url": "https://doi.org/10.1145/3604237.3626874",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 15.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Multi-Asset Market Impact and Order Flow Commonality",
+  "authors": [
+   "Francesco Capponi",
+   "Rama Cont"
+  ],
+  "year": 2021,
+  "doi": "10.2139/ssrn.3706390",
+  "url": "https://doi.org/10.2139/ssrn.3706390",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 15.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "A unified theory of volume, volatility and impact",
+  "authors": [
+   "Mathieu Rosenbaum"
+  ],
+  "year": 2026,
+  "doi": "10.24350/cirm.v.20533703",
+  "url": "https://doi.org/10.24350/cirm.v.20533703",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 15.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Do IOC Orders Improve the Market Quality? Evidence from the KOSPI 200 Futures Market",
+  "authors": [
+   "Byungwook Choi"
+  ],
+  "year": 2023,
+  "doi": "10.26845/kjfs.2023.4.52.2.275",
+  "url": "https://doi.org/10.26845/kjfs.2023.4.52.2.275",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 15.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "PRICE IMPACT OF LARGE ORDERS USING HAWKES PROCESSES",
+  "authors": [
+   "L. R. AMARAL",
+   "Andrew C. Papanicolaou"
+  ],
+  "year": 2019,
+  "doi": "10.21914/anziamj.v61i0.12912",
+  "url": "https://doi.org/10.21914/anziamj.v61i0.12912",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 14.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Limit Order Flow, Market Impact and Optimal OrderSizes",
+  "authors": [
+   "Nikolaus Hautsch",
+   "Ruihong Huang"
+  ],
+  "year": 2011,
+  "doi": "10.18452/4344",
+  "url": "https://doi.org/10.18452/4344",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 14.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Order Spoofing, Price Impact, and Market Quality",
+  "authors": [
+   "Jianqiang Chen",
+   "Pei-Fang Hsieh",
+   "J. Jimmy Yang"
+  ],
+  "year": 2022,
+  "doi": "10.2139/ssrn.4304143",
+  "url": "https://doi.org/10.2139/ssrn.4304143",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 14.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "High-Frequency Financial Time Series Return Prediction Oriented Towards Transaction Costs: A Hierarchical Ensemble Learning and Regularized Meta-Learning Framework Incorporating Microstructural Features of Broussonetia Papyrifera",
+  "authors": [
+   "Haoyu You"
+  ],
+  "year": 2025,
+  "doi": "10.62517/jse.202511612",
+  "url": "https://doi.org/10.62517/jse.202511612",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 14.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Optimal Trade Execution Under Endogenous Order Flow",
+  "authors": [
+   "Ying Chen",
+   "Ulrich Horst",
+   "Hoang Hai Tran"
+  ],
+  "year": 2025,
+  "doi": "10.1287/opre.2023.0151",
+  "url": "https://doi.org/10.1287/opre.2023.0151",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 14.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Price Discovery in Bitcoin: The Role of Limit Orders",
+  "authors": [
+   "Carol Alexander",
+   "Daniel Heck",
+   "Andreas Kaeck"
+  ],
+  "year": 2022,
+  "doi": "10.2139/ssrn.4150979",
+  "url": "https://doi.org/10.2139/ssrn.4150979",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 14.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Causal Identification of Bid-Ask Spread Components: A Double Machine Learning Approach",
+  "authors": [
+   "Leah de Asis"
+  ],
+  "year": 2026,
+  "doi": "10.2139/ssrn.6816198",
+  "url": "https://doi.org/10.2139/ssrn.6816198",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 14.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Optimal execution and speculation with trade signals",
+  "authors": [
+   "Peter Bank",
+   "Álvaro Cartea",
+   "Laura Körber"
+  ],
+  "year": 2023,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2306.00621",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 14.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "A Markov duration model with power-law decay via level-slope matching",
+  "authors": [
+   "Kyungsub Lee"
+  ],
+  "year": 2026,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2607.20838",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 14.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Essays on Empirical Market Microstructure",
+  "authors": [
+   "Tugkan Tuzun"
+  ],
+  "year": 2011,
+  "doi": null,
+  "url": "https://openalex.org/W329269876",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 14.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Liquidity provision in the interbank foreign exchange market",
+  "authors": [
+   "Frederick Van Gysegem"
+  ],
+  "year": 2013,
+  "doi": null,
+  "url": "https://openalex.org/W1262350106",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 14.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Optimal Execution in Intraday Energy Markets under Hawkes Processes with Transient Impact",
+  "authors": [
+   "Konstantinos Chatziandreou",
+   "Sven Karbach"
+  ],
+  "year": 2025,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2504.10282",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 14.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Unwinding Toxic Flow with Partial Information",
+  "authors": [
+   "Alexander Barzykin",
+   "Robert Boyce",
+   "Eyal Neuman"
+  ],
+  "year": 2024,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2407.04510",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 14.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Underpricing of Index Futures prices, Prospect Theory and Intraday Momentum",
+  "authors": [
+   "Suhkyong Kim"
+  ],
+  "year": 2013,
+  "doi": "10.1108/jdqs-01-2013-b0003",
+  "url": "https://doi.org/10.1108/jdqs-01-2013-b0003",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 13.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "ESSAYS ON MARKET MICROSTRUCTURE",
+  "authors": [
+   "BAE, KYOUNG HUN"
+  ],
+  "year": 2015,
+  "doi": "10.13016/m2bs8q",
+  "url": "https://doi.org/10.13016/m2bs8q",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 13.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Trading networks",
+  "authors": [
+   "Lada A. Adamic",
+   "Celso Brunetti",
+   "Jeffrey H. Harris",
+   "Andrei Kirilenko"
+  ],
+  "year": 2017,
+  "doi": "10.1111/ectj.12090",
+  "url": "https://doi.org/10.1111/ectj.12090",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 13.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Informed trading, investor beliefs consensus and volatility: Evidence from the Limit Order Book dynamics during COVID-19 and short-selling ban",
+  "authors": [
+   "Sandra Ferreruela",
+   "Daniel Martín"
+  ],
+  "year": 2025,
+  "doi": "10.1016/j.mulfin.2025.100944",
+  "url": "https://doi.org/10.1016/j.mulfin.2025.100944",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 13.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Does Hidden Liquidity Harm Price Efficiency?",
+  "authors": [
+   "Gökhan Cebiroglu",
+   "Nikolaus Hautsch",
+   "Ulrich Horst"
+  ],
+  "year": 2013,
+  "doi": "10.2139/ssrn.2305171",
+  "url": "https://doi.org/10.2139/ssrn.2305171",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 13.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "The Accuracy of Trade Classification Rules: Evidence from Nasdaq",
+  "authors": [
+   "Katrina Ellis",
+   "Roni Michaely",
+   "Maureen O’Hara"
+  ],
+  "year": 2000,
+  "doi": "10.2307/2676254",
+  "url": "https://doi.org/10.2307/2676254",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 13.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Liquidity Premium and Investment Horizons",
+  "authors": [
+   "Irene Aldridge"
+  ],
+  "year": 2026,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2607.01377",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 13.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Spreads Don't Price a Rival Market Maker's Information",
+  "authors": [
+   "Oliver James Oberle",
+   "Damien Berriaud",
+   "Roger Wattenhofer"
+  ],
+  "year": 2026,
+  "doi": "10.1145/3858063.3858747",
+  "url": "https://arxiv.org/abs/2611.19289",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 13.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Market activity and price impact throughout time scales",
+  "authors": [
+   "Thibault Jaisson"
+  ],
+  "year": 2015,
+  "doi": null,
+  "url": "https://openalex.org/W2610071188",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 13.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Cross-sectional reversal of intraday returns and investor heterogeneity in an emerging market",
+  "authors": [
+   "Xiaojun Chu",
+   "Shuang Song"
+  ],
+  "year": 2023,
+  "doi": "10.1016/j.bir.2023.01.002",
+  "url": "https://doi.org/10.1016/j.bir.2023.01.002",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 13.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Modeling High-Frequency Order Flow Imbalance by Functional Limit Theorems for Two-Sided Risk Processes",
+  "authors": [
+   "Victor Korolev",
+   "Andrey Chertok",
+   "Alexander Korchagin",
+   "Alexander Zeifman"
+  ],
+  "year": 2014,
+  "doi": "10.2139/ssrn.2526053",
+  "url": "https://doi.org/10.2139/ssrn.2526053",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 13.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Exactly solvable model for the diffusive price-dynamics paradox under long-range correlated market-order flow",
+  "authors": [
+   "Yuki Sato",
+   "藤原 駿太",
+   "Kiyoshi Kanazawa"
+  ],
+  "year": 2026,
+  "doi": "10.48550/arxiv.2608.00988",
+  "url": "https://doi.org/10.48550/arxiv.2608.00988",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 13.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "LOB Modeling Using Hawkes Processes with a State-Dependent Factor",
+  "authors": [
+   "Emmanouil Sfendourakis",
+   "Ioane Muni Toke"
+  ],
+  "year": 2020,
+  "doi": "10.1142/s2382626620500148",
+  "url": "https://doi.org/10.1142/s2382626620500148",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 13.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Bitcoin wild moves: Evidence from order flow toxicity and price jumps",
+  "authors": [
+   "Atiwat Kitvanitphasu",
+   "Khine Kyaw",
+   "Tanakorn Likitapiwat",
+   "Sirimon Treepongkaruna"
+  ],
+  "year": 2025,
+  "doi": "10.1016/j.ribaf.2025.103163",
+  "url": "https://doi.org/10.1016/j.ribaf.2025.103163",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 13.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Queue-reactive Hawkes models for the order flow",
+  "authors": [
+   "Peng Wu",
+   "Marcello Rambaldi",
+   "Jean-François Muzy",
+   "Emmanuel Bacry"
+  ],
+  "year": 2019,
+  "doi": null,
+  "url": "https://arxiv.org/abs/1901.08938",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 13.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Robust Market Making with Hawkes Order Flow and Price Impact via Adversarial Reinforcement Learning",
+  "authors": [
+   "Hao Yang",
+   "Zhenguo Xu"
+  ],
+  "year": 2026,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2609.22785",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 13.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Optimal Execution under Incomplete Information",
+  "authors": [
+   "Etienne Chevalier",
+   "Yadh Hafsi",
+   "Vathana Ly Vath"
+  ],
+  "year": 2024,
+  "doi": null,
+  "url": "https://arxiv.org/abs/2411.04616",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 13.0); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Order-flow toxicity in cryptocurrency perpetual futures: Order flow signals, price-impact persistence, and the limits of volatility-based metrics",
+  "authors": [
+   "Suresh Rajendran",
+   "Divya Singaravelu"
+  ],
+  "year": 2026,
+  "doi": "10.1016/j.iref.2026.105876",
+  "url": "https://doi.org/10.1016/j.iref.2026.105876",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 12.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Three essays on international asset pricing",
+  "authors": [
+   "Tae-Hoon Lim"
+  ],
+  "year": 2013,
+  "doi": null,
+  "url": "https://openalex.org/W2139888009",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 12.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Order Flow",
+  "authors": [
+   "Fabrizio Lillo"
+  ],
+  "year": 2010,
+  "doi": "10.1002/9780470061602.eqf18010",
+  "url": "https://doi.org/10.1002/9780470061602.eqf18010",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 12.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Errors in Trade Classification: Consequences and Remedies",
+  "authors": [
+   "Carsten Tanggaard"
+  ],
+  "year": 2003,
+  "doi": "10.2139/ssrn.420680",
+  "url": "https://doi.org/10.2139/ssrn.420680",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 12.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Linear models for the impact of order flow on prices. II. The Mixture Transition Distribution model",
+  "authors": [
+   "Damian Eduardo Taranto",
+   "Giacomo Bormetti",
+   "Jean‐Philippe Bouchaud",
+   "Fabrizio Lillo",
+   "Bence Tóth"
+  ],
+  "year": 2018,
+  "doi": "10.1080/14697688.2017.1397283",
+  "url": "https://doi.org/10.1080/14697688.2017.1397283",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 12.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Cross-Sectional Identification of Private Information",
+  "authors": [
+   "Dion Bongaerts",
+   "Dominik M. Rösch",
+   "Mathijs A. van Dijk"
+  ],
+  "year": 2025,
+  "doi": "10.1093/rapstu/raaf009",
+  "url": "https://doi.org/10.1093/rapstu/raaf009",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 12.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Strategic Cross-Trading in the U.S. Stock Market",
+  "authors": [
+   "Paolo Pasquariello",
+   "Clara Vega"
+  ],
+  "year": 2013,
+  "doi": "10.1093/rof/rft055",
+  "url": "https://doi.org/10.1093/rof/rft055",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 12.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Power laws in market microstructure",
+  "authors": [
+   "Umut Çetın",
+   "Henri Waelbroeck"
+  ],
+  "year": 2023,
+  "doi": "10.3934/fmf.2023003",
+  "url": "https://doi.org/10.3934/fmf.2023003",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 12.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "State-dependent Hawkes processes and their application to limit order book modelling",
+  "authors": [
+   "Maxime Morariu-Patrichi",
+   "Mikko S. Pakkanen"
+  ],
+  "year": 2021,
+  "doi": "10.1080/14697688.2021.1983199",
+  "url": "https://doi.org/10.1080/14697688.2021.1983199",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 12.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Information Contents of Order Flow Toxicity in the Options Market : The Case of KOSPI200 Index Options",
+  "authors": [
+   "Jaeram Lee"
+  ],
+  "year": 2019,
+  "doi": "10.1108/jdqs-04-2019-b0001",
+  "url": "https://doi.org/10.1108/jdqs-04-2019-b0001",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 12.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Predicting a flash crash in the yen/dollar foreign exchange market",
+  "authors": [
+   "Yoshihiro Kitamura"
+  ],
+  "year": 2016,
+  "doi": "10.1080/13504851.2016.1245831",
+  "url": "https://doi.org/10.1080/13504851.2016.1245831",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 12.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Essays on the relations between derivatives and underlying asset or commodity markets",
+  "authors": [
+   "Li Wang"
+  ],
+  "year": 2015,
+  "doi": null,
+  "url": "https://openalex.org/W2539344435",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 12.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Trader types and fleeting orders: Evidence from Taiwan Futures Exchange",
+  "authors": [
+   "Wei‐Yu Kuo",
+   "Ching‐Ting Lin"
+  ],
+  "year": 2018,
+  "doi": "10.1002/fut.21963",
+  "url": "https://doi.org/10.1002/fut.21963",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 12.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "Neural Architecture Search with Intelligent Lock-up Strategy for Sub-millisecond Futures Trading",
+  "authors": [
+   "Huan Li",
+   "Xinyu Li"
+  ],
+  "year": 2025,
+  "doi": "10.1145/3772900.3772960",
+  "url": "https://doi.org/10.1145/3772900.3772960",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 12.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ },
+ {
+  "title": "What drives buyer and seller volume in exchange-traded stocks? A machine learning approach from high-granularity data",
+  "authors": [
+   "Mateus Slongo"
+  ],
+  "year": 2025,
+  "doi": null,
+  "url": "https://openalex.org/W7128880075",
+  "status": "METADATA_ONLY",
+  "read_depth": "metadata",
+  "core_claim": null,
+  "mechanism": null,
+  "data_requirements": {
+   "needs": null,
+   "satisfiable_with_trades_only": "unbekannt"
+  },
+  "counter_evidence": null,
+  "mnq_transferability": {
+   "level": null,
+   "reason": "nicht gelesen"
+  },
+  "implementation_idea": null,
+  "notes": "Automatisches Keyword-Screening (Score 12.5); Abstract vorhanden=True, aber nicht selbst gelesen.",
+  "genesis_mechanisms": [],
+  "alpha_overlap": null,
+  "source": "genesis-scan 2026-12-23 (auto-screen)"
+ }
+]

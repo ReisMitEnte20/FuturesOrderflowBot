@@ -334,6 +334,19 @@ def _staged_job(c, day: str, contract: str):
     return None
 
 
+def roll_day(c, day: str) -> bool | None:
+    """CME-Rolltag: Front-Kontrakt weicht vom vorherigen Handelstag ab (None, wenn unbestimmbar)."""
+    try:
+        rolls = globex.load_rolls(c["rollsPath"])
+        d0 = date.fromisoformat(day); p = d0 - timedelta(days=1)
+        while not globex.session(p).is_trading:
+            p -= timedelta(days=1)
+        a, b = globex.front(c["instrument"], d0, rolls), globex.front(c["instrument"], p, rolls)
+        return None if a is None or b is None else a != b
+    except (OSError, ValueError):
+        return None
+
+
 def run_day_api(c, st, d: dict, dry: bool) -> str:
     """Ein Handelstag ueber die ATAS-API: Auftragsdatei fuer die FOB API-Probe schreiben, auf das Ergebnis warten, dann die
     GENESIS-Importpipeline (tickdb2): Rohdatei ins eigene Staging, Parquet v2, Pruefung je Trade, Backup, Rohdatei erst
@@ -416,7 +429,7 @@ def run_day_api(c, st, d: dict, dry: bool) -> str:
           "contractKind": "continuous" if tickdb.is_continuous_label(contract) else "month",
           "apiAnswered": step.get("answered"), "apiSeconds": step.get("seconds"), "apiTicks": step.get("ticks"),
           "requestedFromUtc": req_from, "requestedToUtc": req_to, "requestCoversSession": covers,
-          "sourceInstrument": res.get("instrument"), "frontHint": d.get("frontHint")}
+          "sourceInstrument": res.get("instrument"), "frontHint": d.get("frontHint"), "rollDay": roll_day(c, day)}
     m = tickdb2.import_staged(job, raw_path, c["tickdbRoot"], c.get("backupRoot"), date.fromisoformat(day), contract,
                               c["instrument"], float(res.get("tickSize") or 0.25),
                               {"dataSource": "atas_api_cumulative", "atasDataType": "CumulativeTrades", "probe": res.get("probe"),

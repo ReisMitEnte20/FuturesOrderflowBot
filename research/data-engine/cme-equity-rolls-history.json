@@ -1,0 +1,135 @@
+{
+ "note": "Historische CME-Rolltermine fuer US-Aktienindex-Futures H19-Z22 (vor dem produktiven Kalender config/calendars/cme-equity-rolls.json). Nur von der Daten-Engine (globex.load_rolls) gelesen; der produktive Kalender bleibt unveraendert. Quelle: offizielle CME-Rolltabelle ueber Archiv-Snapshots (siehe docs/genesis/calendar/CALENDAR_VERIFICATION.md).",
+ "rule": "Offizielle CME-Konvention in ZWEI Epochen: (A) bis einschliesslich H22: 'the trading floor convention is to roll the expiring quarterly futures contract month eight calendar days before the contract expires' -> Donnerstag, 8 Kalendertage vor dem Verfall. (B) ab M22: 'Equity products roll date is the Monday prior to the third Friday of the expiration month.' Verfall/letzter Handelstag = dritter Freitag des Verfallsmonats; ist dieser kein Boersentag, der vorherige Boersentag (Beleg: M26 = Do 18.06.2026 laut offizieller CME-Tabelle). Handelsende des auslaufenden Kontrakts am letzten Handelstag: 08:30 CT = 09:30 ET (Special Opening Quotation).",
+ "conventionChange": "Die CME-Tabelle zeigte fuer M22 bis Snapshot 2022-06-09 05:54 UTC den Rolltermin 6/9/22 (8-Tage-Regel) und ab Snapshot 2022-06-10 06:08 UTC den Rolltermin 6/13/22 (Montagsregel). U22 und Z22 standen im Jan.-2022-Snapshot noch auf 9/8/22 bzw. 12/8/22 und wurden spaeter auf 9/12/22 bzw. 12/12/22 umgestellt. Massgeblich ist hier die zuletzt veroeffentlichte Fassung; fuer M22 ist der tatsaechliche Liquiditaetswechsel in den Tickdaten zu pruefen (Volumen-Crossover).",
+ "rolls": [
+  {
+   "contract": "H19",
+   "rollDate": "2019-03-07",
+   "lastTradeDate": "2019-03-15",
+   "status": "VERIFIED_OFFICIAL",
+   "rollConvention": "8 Kalendertage vor Verfall (Do)",
+   "source": "https://web.archive.org/web/20191207162155/https://www.cmegroup.com/trading/equity-index/rolldates.html (Tabelle: 2019|3|3/15/19|3/7/19)"
+  },
+  {
+   "contract": "M19",
+   "rollDate": "2019-06-13",
+   "lastTradeDate": "2019-06-21",
+   "status": "VERIFIED_OFFICIAL",
+   "rollConvention": "8 Kalendertage vor Verfall (Do)",
+   "source": "https://web.archive.org/web/20191207162155/https://www.cmegroup.com/trading/equity-index/rolldates.html (2019|6|6/21/19|6/13/19)"
+  },
+  {
+   "contract": "U19",
+   "rollDate": "2019-09-12",
+   "lastTradeDate": "2019-09-20",
+   "status": "VERIFIED_OFFICIAL",
+   "rollConvention": "8 Kalendertage vor Verfall (Do)",
+   "source": "https://web.archive.org/web/20191207162155/https://www.cmegroup.com/trading/equity-index/rolldates.html (2019|9|9/20/19|9/12/19)"
+  },
+  {
+   "contract": "Z19",
+   "rollDate": "2019-12-12",
+   "lastTradeDate": "2019-12-20",
+   "status": "VERIFIED_OFFICIAL",
+   "rollConvention": "8 Kalendertage vor Verfall (Do)",
+   "source": "https://web.archive.org/web/20191207162155/https://www.cmegroup.com/trading/equity-index/rolldates.html (2019|12|12/20/19|12/12/19)"
+  },
+  {
+   "contract": "H20",
+   "rollDate": "2020-03-12",
+   "lastTradeDate": "2020-03-20",
+   "status": "VERIFIED_OFFICIAL",
+   "rollConvention": "8 Kalendertage vor Verfall (Do)",
+   "source": "https://web.archive.org/web/20191207162155/https://www.cmegroup.com/trading/equity-index/rolldates.html (2020|3|3/20/20|3/12/20); identisch in Snapshot 20220106215031"
+  },
+  {
+   "contract": "M20",
+   "rollDate": "2020-06-11",
+   "lastTradeDate": "2020-06-19",
+   "status": "VERIFIED_OFFICIAL",
+   "rollConvention": "8 Kalendertage vor Verfall (Do)",
+   "source": "https://web.archive.org/web/20220106215031/https://www.cmegroup.com/trading/equity-index/rolldates.html (2020|6|6/19/20|6/11/20)"
+  },
+  {
+   "contract": "U20",
+   "rollDate": "2020-09-10",
+   "lastTradeDate": "2020-09-18",
+   "status": "VERIFIED_OFFICIAL",
+   "rollConvention": "8 Kalendertage vor Verfall (Do)",
+   "source": "https://web.archive.org/web/20220106215031/https://www.cmegroup.com/trading/equity-index/rolldates.html (2020|9|9/18/20|9/10/20)"
+  },
+  {
+   "contract": "Z20",
+   "rollDate": "2020-12-10",
+   "lastTradeDate": "2020-12-18",
+   "status": "VERIFIED_OFFICIAL",
+   "rollConvention": "8 Kalendertage vor Verfall (Do)",
+   "source": "https://web.archive.org/web/20220106215031/https://www.cmegroup.com/trading/equity-index/rolldates.html (2020|12|12/18/20|12/10/20; Beispieltext der Seite nennt ebenfalls Do 10.12.2020)"
+  },
+  {
+   "contract": "H21",
+   "rollDate": "2021-03-11",
+   "lastTradeDate": "2021-03-19",
+   "status": "VERIFIED_OFFICIAL",
+   "rollConvention": "8 Kalendertage vor Verfall (Do)",
+   "source": "https://web.archive.org/web/20220106215031/https://www.cmegroup.com/trading/equity-index/rolldates.html (2021|3|3/19/21|3/11/21)"
+  },
+  {
+   "contract": "M21",
+   "rollDate": "2021-06-10",
+   "lastTradeDate": "2021-06-18",
+   "status": "VERIFIED_OFFICIAL",
+   "rollConvention": "8 Kalendertage vor Verfall (Do)",
+   "source": "https://web.archive.org/web/20220106215031/https://www.cmegroup.com/trading/equity-index/rolldates.html (2021|6|6/18/21|6/10/21)"
+  },
+  {
+   "contract": "U21",
+   "rollDate": "2021-09-09",
+   "lastTradeDate": "2021-09-17",
+   "status": "VERIFIED_OFFICIAL",
+   "rollConvention": "8 Kalendertage vor Verfall (Do)",
+   "source": "https://web.archive.org/web/20220106215031/https://www.cmegroup.com/trading/equity-index/rolldates.html (2021|9|9/17/21|9/9/21)"
+  },
+  {
+   "contract": "Z21",
+   "rollDate": "2021-12-09",
+   "lastTradeDate": "2021-12-17",
+   "status": "VERIFIED_OFFICIAL",
+   "rollConvention": "8 Kalendertage vor Verfall (Do)",
+   "source": "https://web.archive.org/web/20220106215031/https://www.cmegroup.com/trading/equity-index/rolldates.html (2021|12|12/17/21|12/9/21)"
+  },
+  {
+   "contract": "H22",
+   "rollDate": "2022-03-10",
+   "lastTradeDate": "2022-03-18",
+   "status": "VERIFIED_OFFICIAL",
+   "rollConvention": "8 Kalendertage vor Verfall (Do)",
+   "source": "https://web.archive.org/web/20220817040258/https://www.cmegroup.com/trading/equity-index/rolldates.html (2022|3|3/18/22|3/10/22; identisch in Snapshot 20220106215031)"
+  },
+  {
+   "contract": "M22",
+   "rollDate": "2022-06-13",
+   "lastTradeDate": "2022-06-17",
+   "status": "VERIFIED_OFFICIAL",
+   "rollConvention": "Montag vor drittem Freitag (erste Anwendung)",
+   "source": "https://web.archive.org/web/20220817040258/https://www.cmegroup.com/trading/equity-index/rolldates.html (2022|6|6/17/22|6/13/22)"
+  },
+  {
+   "contract": "U22",
+   "rollDate": "2022-09-12",
+   "lastTradeDate": "2022-09-16",
+   "status": "VERIFIED_OFFICIAL",
+   "rollConvention": "Montag vor drittem Freitag",
+   "source": "https://web.archive.org/web/20220817040258/https://www.cmegroup.com/trading/equity-index/rolldates.html (2022|9|9/16/22|9/12/22)"
+  },
+  {
+   "contract": "Z22",
+   "rollDate": "2022-12-12",
+   "lastTradeDate": "2022-12-16",
+   "status": "VERIFIED_OFFICIAL",
+   "rollConvention": "Montag vor drittem Freitag",
+   "source": "https://web.archive.org/web/20220817040258/https://www.cmegroup.com/trading/equity-index/rolldates.html (2022|12|12/16/22|12/12/22); bestaetigt in Snapshot 20230529072749"
+  }
+ ]
+}

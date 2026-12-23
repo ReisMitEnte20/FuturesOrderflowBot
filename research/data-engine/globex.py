@@ -76,6 +76,14 @@ def _h(d: str, kind: str, close: str | None, name: str) -> None:
 
 
 for _y, _rows in {
+    # 2022: aus den API-Handelszeiten belegt (research/data-engine/calendar_check.py, 2026-12-23: kein Trade in Schliessungen,
+    # letzter Trade 12:59:59 bzw. 13:14:59 ET, Wiedereroeffnung 18:00 ET); Sekundaerquellen siehe docs/genesis/calendar.
+    # Kein beobachteter Neujahrs-Feiertag (01.01.2022 = Samstag; Fr 31.12.2021 regulaer gehandelt).
+    2022: [("2022-01-17", "EARLY", "13:00", "Martin Luther King Jr. Day"), ("2022-02-21", "EARLY", "13:00", "Presidents Day"),
+           ("2022-04-15", "CLOSED", None, "Karfreitag"), ("2022-05-30", "EARLY", "13:00", "Memorial Day"),
+           ("2022-06-20", "EARLY", "13:00", "Juneteenth (beobachtet, erstmals)"), ("2022-07-04", "EARLY", "13:00", "Independence Day"),
+           ("2022-09-05", "EARLY", "13:00", "Labor Day"), ("2022-11-24", "EARLY", "13:00", "Thanksgiving"),
+           ("2022-11-25", "EARLY", "13:15", "Tag nach Thanksgiving"), ("2022-12-26", "CLOSED", None, "Weihnachten (beobachtet)")],
     2023: [("2023-01-02", "CLOSED", None, "Neujahr (beobachtet)"), ("2023-01-16", "EARLY", "13:00", "Martin Luther King Jr. Day"),
            ("2023-02-20", "EARLY", "13:00", "Presidents Day"), ("2023-04-07", "EARLY", "09:15", "Karfreitag: Kurzsitzung (NFP), kein Settlement"),
            ("2023-05-29", "EARLY", "13:00", "Memorial Day"), ("2023-06-19", "EARLY", "13:00", "Juneteenth"),
@@ -112,7 +120,7 @@ for _y, _rows in {
     for _r in _rows:
         _h(*_r)
 
-HOLIDAY_TABLE_RANGE = (date(2023, 1, 1), date(2027, 12, 31))
+HOLIDAY_TABLE_RANGE = (date(2022, 1, 1), date(2027, 12, 31))
 
 # Bekannte Boersenausfaelle (kein Handel an der Boerse -> keine Datenluecke). Fenster grosszuegig um den belegten Zeitraum;
 # eine Luecke zaehlt nur als Ausfall, wenn sie vollstaendig im Fenster liegt. Quellen: docs/genesis/calendar.
@@ -170,7 +178,8 @@ def session(d: date) -> Session:
         return Session(d, "CLOSED", None, None, h[2], verified)
     if h and h[0] == "EARLY":
         return Session(d, "EARLY", start, to_utc(d, h[1]), h[2], verified)
-    note = "" if in_table else "ausserhalb der Feiertagstabelle 2023-2027 (Feiertage unbekannt)"
+    note = "" if in_table else (f"ausserhalb der Feiertagstabelle {HOLIDAY_TABLE_RANGE[0].year}-"
+                                f"{HOLIDAY_TABLE_RANGE[1].year} (Feiertage unbekannt)")
     return Session(d, "REGULAR", start, to_utc(d, CLOSE), note, verified)
 
 
@@ -196,11 +205,20 @@ class Roll:
     verified: bool
 
 
-def load_rolls(path: str) -> list[Roll]:
+HISTORY_ROLLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cme-equity-rolls-history.json")
+
+
+def load_rolls(path: str, history: str | None = HISTORY_ROLLS) -> list[Roll]:
+    """Produktiver Rollkalender plus (falls vorhanden) die historischen Rolltermine H19-Z22 der Daten-Engine davor."""
     with open(path, encoding="utf-8") as f:
         j = json.load(f)
+    rows = list(j["rolls"])
+    if history and os.path.exists(history):
+        known = {r["contract"] for r in rows}
+        with open(history, encoding="utf-8") as f:
+            rows = [r for r in json.load(f)["rolls"] if r["contract"] not in known] + rows
     out = []
-    for r in j["rolls"]:
+    for r in rows:
         c = r["contract"]
         out.append(Roll(c[0], 2000 + int(c[1:]), date.fromisoformat(r["rollDate"]), date.fromisoformat(r["lastTradeDate"]),
                         "verified" not in r))
