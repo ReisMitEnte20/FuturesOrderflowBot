@@ -282,8 +282,12 @@ def assess(cols: dict, day: date, tick_size: float, continuous: bool, evidence: 
     # Rollfenster (CME-Rolltermin -1 .. +5 Handelstage) ein Kontraktverdacht; sonst ein Marktereignis (Daten, Eroeffnung,
     # Velocity-Logic-Pausen) und bleibt als 'priceJumps' im Manifest stehen. Unbekanntes Rollfenster -> vorsichtig.
     if jumps and continuous and evidence.get("rollWindow") is not False:
-        status = "CONTRACT_UNCERTAIN"
-        why = why + [f"{len(jumps)} Preissprung/-spruenge >= {ROLL_JUMP_TICKS} Ticks im Rollfenster (Endloskontrakt unadjustiert)"]
+        if jumps_reviewed(jumps, evidence):
+            why = why + [f"Hinweis: {len(jumps)} Preissprung/-spruenge im Rollfenster einzeln geprueft -> Marktereignis, "
+                         f"kein Kontraktwechsel ({evidence['jumpReview'].get('reviewer', '?')})"]
+        else:
+            status = "CONTRACT_UNCERTAIN"
+            why = why + [f"{len(jumps)} Preissprung/-spruenge >= {ROLL_JUMP_TICKS} Ticks im Rollfenster (Endloskontrakt unadjustiert)"]
     return {"status": status, "statusReasons": why, "legacyStatus": old, "priceJumps": jumps, "sourceCapHours": capped,
             "thinMarket": thin, **a, **qa}
 
@@ -292,6 +296,16 @@ SOURCE_CAP = 10_000
 SOURCE_CAP_EARLY_S = 300
 THIN_LOOKBACK_S = 1800         # Handelsrate aus den 30 min vor der Luecke
 THIN_EXPECTED_MAX = 3.0        # erwartete Trades in der Luecke <= 3  <=>  P(Luecke ohne Trade bei dieser Rate) >= ~5 %
+
+
+def jumps_reviewed(jumps: list[dict], evidence: dict) -> bool:
+    """Alle gefundenen Spruenge (Zeit + Groesse exakt) sind in evidence.jumpReview als Marktereignis belegt.
+    Ein neuer/anderer Sprung -> False (Tag bleibt CONTRACT_UNCERTAIN)."""
+    r = evidence.get("jumpReview")
+    if not isinstance(r, dict) or not isinstance(r.get("jumps"), list):
+        return False
+    ok = {(j.get("utc"), j.get("ticks")) for j in r["jumps"] if j.get("verdict") == "MARKET_EVENT" and j.get("why")}
+    return bool(jumps) and all((j["utc"], j["ticks"]) in ok for j in jumps)
 
 
 def natural_silence(ts_ns, gaps: list[dict]) -> list[dict] | None:
@@ -379,10 +393,11 @@ def qchecks(cols: dict, day: date, q: dict, evidence: dict, verification: dict, 
                            {"perTradeEqual": verification.get("perTradeEqual"),
                             "rawRoundTripIdentical": verification.get("rawRoundTripIdentical")}),
         "Q13_calendar": _q("WARN" if "ausserhalb" in (sess.note or "") else "PASS", {"kind": sess.kind, "note": sess.note}),
-        "Q14_roll": _q("FAIL" if q.get("priceJumps") and evidence.get("rollWindow") is not False else
+        "Q14_roll": _q("FAIL" if q.get("priceJumps") and evidence.get("rollWindow") is not False
+                       and not jumps_reviewed(q["priceJumps"], evidence) else
                        ("WARN" if evidence.get("rollDay") or evidence.get("rollWindow") else "PASS"),
                        {"intradayJumps": q.get("priceJumps"), "rollDayByCalendar": evidence.get("rollDay"),
-                        "rollWindow": evidence.get("rollWindow"),
+                        "rollWindow": evidence.get("rollWindow"), "jumpReview": evidence.get("jumpReview"),
                         "note": "Endloskontrakt unadjustiert; Rollzeitpunkt von ATAS (volumenbasiert) nicht belegt"
                                 if evidence.get("contractKind") == "continuous" else None}),
         "Q15_provenance": _q("PASS" if verification.get("rawSha256") else "FAIL",

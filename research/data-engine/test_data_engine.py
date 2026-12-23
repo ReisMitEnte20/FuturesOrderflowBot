@@ -457,6 +457,36 @@ class Calendar2019To2021Tests(unittest.TestCase):
         full = [base + i * 360_000_000 for i in range(10_000)]                  # 10.000 Trades ueber die ganze Stunde -> kein Befund
         self.assertEqual(tickdb2.source_cap_hours(np.array(full, dtype="int64").astype("datetime64[ns]")), [])
 
+    def _jump_day(self, n_jumps=1):
+        d = date(2020, 6, 10); s = globex.session(d)
+        a = int(s.start_utc.timestamp()) * 10 ** 9; e = int(s.end_utc.timestamp()) * 10 ** 9
+        h0 = int(globex.to_utc(d, globex.time(16, 15)).timestamp()) * 10 ** 9
+        h1 = int(globex.to_utc(d, globex.time(16, 30)).timestamp()) * 10 ** 9
+        ts = [t for t in range(a + 137_000_123, e, 1_900_000_007) if not (h0 <= t < h1)]
+        c = self._cols(ts); pr = c["price_ticks"]
+        pr[len(ts) // 3:] -= 500                                                 # Sprung -500 Ticks, Niveau bleibt
+        if n_jumps == 2:
+            pr[2 * len(ts) // 3:] += 450
+        return d, c
+
+    def test_jump_review_releases_only_exact_reviewed_jumps(self):
+        ev = {"rollWindow": True, "contractVerified": True, "dataTypeVerified": True, "replayEndProven": True}
+        d, c = self._jump_day()
+        r = tickdb2.assess(c, d, 0.25, True, ev)
+        self.assertEqual(r["status"], "CONTRACT_UNCERTAIN")
+        j = r["priceJumps"]; self.assertEqual(len(j), 1)
+        good = {"reviewer": "test", "jumps": [dict(j[0], verdict="MARKET_EVENT", why="Limit-Down-Eroeffnung")]}
+        r2 = tickdb2.assess(c, d, 0.25, True, dict(ev, jumpReview=good))
+        self.assertEqual(r2["status"], "COMPLETE_SINGLE_SOURCE", r2["statusReasons"])
+        self.assertEqual(r2["priceJumps"], j)                                      # Sprung bleibt dokumentiert
+        bad_ticks = {"jumps": [dict(j[0], ticks=j[0]["ticks"] + 1, verdict="MARKET_EVENT", why="x")]}
+        no_why = {"jumps": [dict(j[0], verdict="MARKET_EVENT")]}
+        other = {"jumps": [dict(j[0], verdict="BAD_PRINT", why="x")]}
+        for rv in (bad_ticks, no_why, other, {"jumps": "x"}, "x"):
+            self.assertEqual(tickdb2.assess(c, d, 0.25, True, dict(ev, jumpReview=rv))["status"], "CONTRACT_UNCERTAIN", rv)
+        d, c2 = self._jump_day(2)                                                  # zweiter, ungepruefter Sprung
+        self.assertEqual(tickdb2.assess(c2, d, 0.25, True, dict(ev, jumpReview=good))["status"], "CONTRACT_UNCERTAIN")
+
     def test_covid_halts_are_known_market_events(self):
         self.assertTrue(globex.KNOWN_OUTAGES[date(2020, 3, 16)][0][2].startswith("Marktereignis"))
 
