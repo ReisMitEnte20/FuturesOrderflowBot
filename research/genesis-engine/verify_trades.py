@@ -77,7 +77,7 @@ def verify_day(trades: list[dict], price: list[int], ts: list[int], costs: dict,
         elif x["reason"] == "session_end":
             if k != n - 1 or x["exit_px"] != price[n - 1] - s * slip:
                 errs.append(f"{tag}: Sessionende-Ausstieg nicht am letzten Trade")
-        elif x["reason"].startswith(("protect_", "exit_signal", "strategy_")):
+        elif x["reason"].startswith(("protect_", "exit_signal", "strategy_", "time_exit", "flat_time")):
             if x["exit_px"] != px - s * slip:
                 errs.append(f"{tag}: Markt-Ausstieg {x['exit_px']} != Trade {px} - Slippage")
         else:

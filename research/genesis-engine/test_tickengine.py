@@ -1,4 +1,4 @@
-"""Tests der Tick-Engine (Direktive 05 §2/§3). Start: python -m unittest test_tickengine"""
+﻿"""Tests der Tick-Engine (Direktive 05 Â§2/Â§3). Start: python -m unittest test_tickengine"""
 import os
 import random
 import sys
@@ -389,3 +389,44 @@ class PrefixInvarianceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FastExecEquivalenceTests(unittest.TestCase):
+    """fastexec.run_signals muss fuer zufaellige Signale exakt dieselben Trades liefern wie die Tick-Engine."""
+
+    def test_equal_to_tick_engine(self):
+        import fastexec as fx
+        from dataclasses import asdict
+        for seed in range(80):
+            r = random.Random(seed)
+            n = r.choice((800, 3000, 9000))
+            prices = walk(n, seed, big=seed % 2 == 0)
+            ts = []
+            x = 0
+            for _ in range(n):
+                x += r.choice((0, 0, 1, 3, 10, 40, 200)) * MS
+                ts.append(x)
+            sigs = []
+            for i in sorted(r.sample(range(n), max(3, n // 150))):
+                s = 1 if r.random() < 0.5 else -1
+                kind = r.randrange(4)
+                st = (te.StopSpec("STRUCTURAL_ABSOLUTE", price=prices[i] - s * r.randint(2, 40)) if kind == 0 else
+                      te.StopSpec("FIXED_DISTANCE_FROM_FILL", ticks=r.randint(4, 40)) if kind == 1 else
+                      te.StopSpec("ATR_FROM_FILL", atr_ticks=r.uniform(2, 15), atr_mult=1.5) if kind == 2 else
+                      te.StopSpec("SIGNAL_REFERENCE", ticks=r.randint(3, 30)))
+                tk = r.randrange(4)
+                tg = (te.TargetSpec("R_MULTIPLE_ACTUAL_FILL", r=2) if tk == 0 else te.TargetSpec("FIXED_TICKS", ticks=r.randint(4, 60))
+                      if tk == 1 else te.TargetSpec("NEXT_POI", price=prices[i] + s * r.randint(-5, 50)) if tk == 2 else te.TargetSpec("NONE"))
+                sigs.append((i, te.Signal(s, st, tg, max_hold_ms=r.choice((None, None, 2000, 30000)),
+                                          meta={"atr_ticks": r.uniform(2, 9)})))
+            mg = r.choice((te.Management(), te.Management(be_after_ticks=r.randint(3, 20)), te.Management(be_after_r=1.0, cost_be=True),
+                           te.Management(trail_ticks=r.randint(3, 15)), te.Management(trail_atr_mult=2.0),
+                           te.Management(be_after_ticks=8, trail_ticks=12)))
+            c = cfg(risk_budget_usd=r.choice((None, 60, 150)), slippage_ticks=r.choice((1, 2)), latency_ms=r.choice((0, 50, 250)),
+                    management=mg, overrun_rule=r.choice(("KEEP", "EXIT_IF_OVER")), min_stop_ticks=r.choice((0, 8)),
+                    flat_ts=r.choice((None, ts[int(n * 0.8)])), last_entry_ts=r.choice((None, ts[int(n * 0.7)])))
+            rc = dict(RISK, maxTradesPerDay=r.choice((None, 5)), dailyLossLimitUsd=r.choice((100000, 60)))
+            a = te.run_day("d", prices, [1] * n, [1] * n, ts, fx.ReplaySignals(sigs), RiskManager(dict(rc), TV), c, module="m")
+            b = fx.run_signals("d", prices, ts, sigs, RiskManager(dict(rc), TV), c, module="m")
+            self.assertGreater(len(a), 0, seed)
+            self.assertEqual([asdict(x) for x in a], [asdict(x) for x in b], seed)

@@ -122,6 +122,7 @@ class Signal:
     order_type: str = "MARKET"            # MARKET | LIMIT
     limit_price: int | None = None
     valid_ms: int | None = None           # Gueltigkeit eines Limit-Auftrags
+    max_hold_ms: int | None = None        # Time-Exit (Markt) ab Fill
     tag: str = ""
     meta: dict = field(default_factory=dict)
 
@@ -152,6 +153,9 @@ class EngineConfig:
     overrun_factor: float = 1.5             # EXIT_IF_OVER: Ausstieg, wenn tatsaechliches Risiko > Faktor * Budget
     management: Management = field(default_factory=Management)
     minute_utc_fn: object = None            # ts_ns -> Minute fuer Handelsfenster (Signalzeit)
+    min_stop_ticks: int = 0                 # Mikroscalping-Schutz: geplanter Stopabstand < Wert -> Ablehnung
+    last_entry_ts: int | None = None        # keine neuen Signale ab diesem Zeitpunkt
+    flat_ts: int | None = None              # Flat-Zwang: offene Position/Auftrag am ersten Trade >= flat_ts schliessen
 
     @property
     def reserve(self) -> int:
@@ -192,6 +196,7 @@ class Position:
     tag: str
     meta: dict
     order_type: str = "MARKET"
+    exit_by_ts: int | None = None
     mfe: int = 0
     mae: int = 0
     notes: list = field(default_factory=list)
@@ -325,7 +330,7 @@ def run_day(day: str, price, volume, side, ts, strategy: TickStrategy, risk: Ris
     mg = cfg.management
     stream = rx.RangeXvStream(cfg.scale)
     ctx = Ctx(day, stream)
-    pend_stop: tuple[int, int, int] | None = None     # (neuer Stop, frueheste ts, Entscheidungsindex)
+    pend_stops: list = []                             # Warteschlange (neuer Stop, frueheste ts, Entscheidungsindex)
     pend_exit: tuple[int, int, str] | None = None     # (frueheste ts, Entscheidungsindex, Grund)
     be_done = False
     K = type(strategy)
@@ -337,7 +342,7 @@ def run_day(day: str, price, volume, side, ts, strategy: TickStrategy, risk: Ris
     strategy.on_session_start(ctx)
 
     def close(k: int, px: int, why: str) -> None:
-        nonlocal pend_stop, pend_exit
+        nonlocal pend_exit
         pos = ctx.position
         gross = (px - pos.entry_px) * pos.side * pos.contracts
         fees = fees_rt * pos.contracts
@@ -349,14 +354,13 @@ def run_day(day: str, price, volume, side, ts, strategy: TickStrategy, risk: Ris
                                 pos.mfe, pos.mae, pos.anchor, pos.target_model, pos.tag, list(pos.notes), dict(pos.meta),
                                 pos.order_type))
         log.append((k, "exit", why, int(px)))
-        risk.on_close(net); ctx.position = None; pend_stop = None; pend_exit = None
+        risk.on_close(net); ctx.position = None; pend_stops.clear(); pend_exit = None
 
     def request_stop(i: int, ns: int, why: str) -> None:
-        nonlocal pend_stop
         pos = ctx.position
-        cur = pend_stop[0] if pend_stop else pos.stop
+        cur = pend_stops[-1][0] if pend_stops else pos.stop
         if (pos.side > 0 and ns > cur) or (pos.side < 0 and ns < cur):      # nur in Gewinnrichtung
-            pend_stop = (int(ns), t[i] + lat, i)
+            pend_stops.append((int(ns), t[i] + lat, i))                      # jede Aenderung wirkt nach ihrer Latenz
             log.append((i, "stop_request", why, int(ns)))
 
     def handle_signal(i: int, sig: Signal | None, event: str) -> None:
@@ -364,6 +368,8 @@ def run_day(day: str, price, volume, side, ts, strategy: TickStrategy, risk: Ris
             return
         if ctx.position is not None or ctx.pending is not None or ctx.session_end:
             log.append((i, "ignored", event, "Position/Auftrag offen")); return
+        if cfg.last_entry_ts is not None and t[i] >= cfg.last_entry_ts:
+            log.append((i, "reject", event, "nach letzter Einstiegszeit")); return
         side_ = sig.side
         ref = p[i]
         entry_est = (sig.limit_price if sig.order_type == "LIMIT" else ref) + side_ * cfg.reserve
@@ -375,6 +381,8 @@ def run_day(day: str, price, volume, side, ts, strategy: TickStrategy, risk: Ris
         dist = side_ * (entry_est - stop_plan)
         if dist <= 0:
             log.append((i, "reject", event, "Stop auf falscher Seite")); return
+        if dist < cfg.min_stop_ticks:
+            log.append((i, "reject", event, f"Stopabstand {dist} < {cfg.min_stop_ticks} Ticks")); return
         if sig.contracts is not None:
             c = int(sig.contracts)
         elif cfg.risk_budget_usd:
@@ -410,7 +418,8 @@ def run_day(day: str, price, volume, side, ts, strategy: TickStrategy, risk: Ris
         exceeded = bool(budget) and actual > budget + 1e-9
         pos = Position(mod, s_, o["contracts"], o["signal_idx"], o["signal_ts"], o["order_ts"], j, t[j], fill, stop, stop,
                        target, o["entry_plan"], o["stop_plan"], planned, actual, budget, exceeded, sig.stop.anchor,
-                       sig.target.model, sig.tag, dict(sig.meta), order_type=o["type"], notes=notes)
+                       sig.target.model, sig.tag, dict(sig.meta), order_type=o["type"], notes=notes,
+                       exit_by_ts=(t[j] + int(sig.max_hold_ms) * 1_000_000) if sig.max_hold_ms else None)
         ctx.position = pos; ctx.pending = None; be_done = False
         risk.on_open()
         log.append((j, "fill", o["event"], (fill, stop, target)))
@@ -451,6 +460,11 @@ def run_day(day: str, price, volume, side, ts, strategy: TickStrategy, risk: Ris
         pi = p[i]; ti = t[i]
         # 1) Ausfuehrung bestehender Auftraege mit Trade i
         o = ctx.pending
+        if cfg.flat_ts is not None and ti >= cfg.flat_ts:
+            if o is not None:
+                log.append((i, "cancel", o["event"], "Flat-Zeit")); ctx.pending = None; o = None
+            if ctx.position is not None:
+                close(i, pi - ctx.position.side * slip, "flat_time")
         if o is not None and i > o["signal_idx"]:
             if o["expiry_ts"] is not None and ti > o["expiry_ts"]:
                 log.append((i, "cancel", o["event"], "abgelaufen")); ctx.pending = None
@@ -461,8 +475,10 @@ def run_day(day: str, price, volume, side, ts, strategy: TickStrategy, risk: Ris
                     open_position(i, o["limit"])
         elif ctx.position is not None:
             pos = ctx.position
-            if pend_stop and ti >= pend_stop[1] and i > pend_stop[2]:
-                pos.stop = pend_stop[0]; pend_stop = None
+            while pend_stops and ti >= pend_stops[0][1] and i > pend_stops[0][2]:
+                ns = pend_stops.pop(0)[0]
+                if (pos.side > 0 and ns > pos.stop) or (pos.side < 0 and ns < pos.stop):
+                    pos.stop = ns
             s_ = pos.side
             fav = s_ * (pi - pos.entry_px)
             if fav > pos.mfe: pos.mfe = fav
@@ -473,6 +489,8 @@ def run_day(day: str, price, volume, side, ts, strategy: TickStrategy, risk: Ris
                 close(i, pos.target, "target")
             elif pend_exit and ti >= pend_exit[0] and i > pend_exit[1]:
                 close(i, pi - s_ * slip, pend_exit[2])
+            elif pos.exit_by_ts is not None and ti >= pos.exit_by_ts:
+                close(i, pi - s_ * slip, "time_exit")
         # 2) Kerzenbau
         tk = Tick(i, ti, pi, vol[i], sd[i]); ctx.tick = tk
         done = stream.push(i, pi, vol[i], sd[i], ti)
