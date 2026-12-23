@@ -76,6 +76,29 @@ def _h(d: str, kind: str, close: str | None, name: str) -> None:
 
 
 for _y, _rows in {
+    # 2019-2021: aus den API-Handelszeiten belegt (calendar_check.py, Fenster genesis-calcheck-20261223b/c/d, 2026-12-23):
+    # Feiertage Stopp 13:00 ET (letzter Trade 12:59:xx), Wiedereroeffnung 18:00 ET; Fruehschluss 13:15 ET.
+    # 01.01.-19.04.2019 liegen VOR dem MNQ-Start (06.05.2019): nach CME-Regel eingetragen, nicht empirisch belegt.
+    # Juneteenth erst ab 2022 (2021 nicht beobachtet).
+    2019: [("2019-01-01", "CLOSED", None, "Neujahr (vor MNQ-Start, nicht belegt)"),
+           ("2019-01-21", "EARLY", "13:00", "Martin Luther King Jr. Day (vor MNQ-Start, nicht belegt)"),
+           ("2019-02-18", "EARLY", "13:00", "Presidents Day (vor MNQ-Start, nicht belegt)"),
+           ("2019-04-19", "CLOSED", None, "Karfreitag (vor MNQ-Start, nicht belegt)"),
+           ("2019-05-27", "EARLY", "13:00", "Memorial Day"), ("2019-07-03", "EARLY", "13:15", "Vortag Independence Day"),
+           ("2019-07-04", "EARLY", "13:00", "Independence Day"), ("2019-09-02", "EARLY", "13:00", "Labor Day"),
+           ("2019-11-28", "EARLY", "13:00", "Thanksgiving"), ("2019-11-29", "EARLY", "13:15", "Tag nach Thanksgiving"),
+           ("2019-12-24", "EARLY", "13:15", "Heiligabend"), ("2019-12-25", "CLOSED", None, "Weihnachten")],
+    2020: [("2020-01-01", "CLOSED", None, "Neujahr"), ("2020-01-20", "EARLY", "13:00", "Martin Luther King Jr. Day"),
+           ("2020-02-17", "EARLY", "13:00", "Presidents Day"), ("2020-04-10", "CLOSED", None, "Karfreitag"),
+           ("2020-05-25", "EARLY", "13:00", "Memorial Day"), ("2020-07-03", "EARLY", "13:00", "Independence Day (beobachtet)"),
+           ("2020-09-07", "EARLY", "13:00", "Labor Day"), ("2020-11-26", "EARLY", "13:00", "Thanksgiving"),
+           ("2020-11-27", "EARLY", "13:15", "Tag nach Thanksgiving"), ("2020-12-24", "EARLY", "13:15", "Heiligabend"),
+           ("2020-12-25", "CLOSED", None, "Weihnachten")],
+    2021: [("2021-01-01", "CLOSED", None, "Neujahr"), ("2021-01-18", "EARLY", "13:00", "Martin Luther King Jr. Day"),
+           ("2021-02-15", "EARLY", "13:00", "Presidents Day"), ("2021-04-02", "EARLY", "09:15", "Karfreitag: Kurzsitzung (NFP), kein Settlement"),
+           ("2021-05-31", "EARLY", "13:00", "Memorial Day"), ("2021-07-05", "EARLY", "13:00", "Independence Day (beobachtet)"),
+           ("2021-09-06", "EARLY", "13:00", "Labor Day"), ("2021-11-25", "EARLY", "13:00", "Thanksgiving"),
+           ("2021-11-26", "EARLY", "13:15", "Tag nach Thanksgiving"), ("2021-12-24", "CLOSED", None, "Weihnachten (beobachtet)")],
     # 2022: aus den API-Handelszeiten belegt (research/data-engine/calendar_check.py, 2026-12-23: kein Trade in Schliessungen,
     # letzter Trade 12:59:59 bzw. 13:14:59 ET, Wiedereroeffnung 18:00 ET); Sekundaerquellen siehe docs/genesis/calendar.
     # Kein beobachteter Neujahrs-Feiertag (01.01.2022 = Samstag; Fr 31.12.2021 regulaer gehandelt).
@@ -120,14 +143,39 @@ for _y, _rows in {
     for _r in _rows:
         _h(*_r)
 
-HOLIDAY_TABLE_RANGE = (date(2022, 1, 1), date(2027, 12, 31))
+HOLIDAY_TABLE_RANGE = (date(2019, 1, 1), date(2027, 12, 31))
 
 # Bekannte Boersenausfaelle (kein Handel an der Boerse -> keine Datenluecke). Fenster grosszuegig um den belegten Zeitraum;
 # eine Luecke zaehlt nur als Ausfall, wenn sie vollstaendig im Fenster liegt. Quellen: docs/genesis/calendar.
 KNOWN_OUTAGES: dict[date, list[tuple[str, str, str]]] = {
     date(2025, 11, 28): [("2025-11-28T02:30:00Z", "2025-11-28T14:45:00Z",
                           "CME-Globex-Ausfall 27./28.11.2025 (Rechenzentrum), Quelle sekundaer (CME-Sprecher via Presse)")],
+    # COVID-Maerz 2020: Limit-Down-Phasen ueber Nacht (Markt am Limit, nur vereinzelte Trades) und Marktweite Circuit Breaker
+    # (MWCB Level 1, 15 min Handelsstopp). Belegt aus den API-Trades (Fenster genesis-calcheck-20261223b); ET = UTC-4.
+    date(2020, 3, 9): [("2020-03-09T07:30:00Z", "2020-03-09T13:52:00Z",
+                        "Marktereignis: Limit-Down ab ca. 03:35 ET + MWCB-Stopp 09:35-09:49 ET (COVID)")],
+    date(2020, 3, 12): [("2020-03-12T13:35:00Z", "2020-03-12T13:52:00Z", "Marktereignis: MWCB-Stopp 09:36-09:50 ET (COVID)")],
+    date(2020, 3, 16): [("2020-03-16T00:30:00Z", "2020-03-16T13:47:00Z",
+                         "Marktereignis: Limit-Down ab 20:38 ET (So) + MWCB-Stopp 09:30-09:45 ET (COVID)")],
+    date(2020, 3, 18): [("2020-03-18T06:05:00Z", "2020-03-18T13:30:00Z", "Marktereignis: Limit-Down ab ca. 02:11 ET (COVID)"),
+                        ("2020-03-18T16:55:00Z", "2020-03-18T17:13:00Z", "Marktereignis: MWCB-Stopp 12:57-13:11 ET (COVID)")],
 }
+
+# Taegliche Handelspause 16:15-16:30 ET (Aktienindex-Futures) bis einschliesslich Session 25.06.2021; ab Session 28.06.2021
+# (Oeffnung So 27.06.) entfallen. Belegt: 24./25.06.2021 mit Pause, 28./29.06.2021 ohne (genesis-calcheck-20261223d).
+DAILY_HALT_LAST_DAY = date(2021, 6, 25)
+
+
+def scheduled_halts(d: date) -> list[tuple[str, str, str]]:
+    """Planmaessige Pausen innerhalb einer Session (keine Datenluecken), Format wie KNOWN_OUTAGES."""
+    if d > DAILY_HALT_LAST_DAY or d.weekday() >= 5:
+        return []
+    h = HOLIDAYS.get(d)
+    if h and (h[0] == "CLOSED" or (h[1] and h[1] <= time(16, 30))):
+        return []
+    a = to_utc(d, time(16, 14)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    b = to_utc(d, time(16, 31)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return [(a, b, "planmaessige Tagespause 16:15-16:30 ET (bis 25.06.2021)")]
 HOLIDAY_TABLE_VERIFIED = False
 
 

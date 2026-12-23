@@ -232,7 +232,7 @@ def assess(cols: dict, day: date, tick_size: float, continuous: bool, evidence: 
     qa = tickdb.quality(q_in, sess, day)
     # Luecken in bekannten Boersenausfaellen sind keine Datenluecken (fuer die Statusentscheidung herausgenommen, im
     # Manifest weiter gelistet und als 'knownOutages' markiert)
-    wins = globex.KNOWN_OUTAGES.get(day, [])
+    wins = globex.KNOWN_OUTAGES.get(day, []) + globex.scheduled_halts(day)
 
     def excused(g):
         return next((w[2] for w in wins if w[0] <= g["fromUtc"][:19] + "Z" and g["toUtc"][:19] + "Z" <= w[1]), None)
@@ -257,13 +257,40 @@ def assess(cols: dict, day: date, tick_size: float, continuous: bool, evidence: 
             jumps.append({"utc": tickdb._iso_ns(ts[i + 1]), "ticks": int(dp[i])})
     status = {"COMPLETE": "COMPLETE_SINGLE_SOURCE", "PARTIAL": "PARTIAL", "MISSING": "MISSING",
               "UNVERIFIED": "SUSPECT"}.get(old, "SUSPECT")
+    capped = source_cap_hours(cols["ts"])
+    if capped and status in ("COMPLETE_SINGLE_SOURCE", "SUSPECT"):
+        status = "PARTIAL"
+    if capped:
+        why = why + [f"{len(capped)} Stunde(n) mit exakt k*{SOURCE_CAP} Trades und fruehem Ende (Quellkappung, Befund 2020-12-24)"]
     # ATAS rollt den Endloskontrakt an Sitzungsgrenzen (Befund Z5->H6). Ein Sprung INNERHALB eines Tages ist nur im
     # Rollfenster (CME-Rolltermin -1 .. +5 Handelstage) ein Kontraktverdacht; sonst ein Marktereignis (Daten, Eroeffnung,
     # Velocity-Logic-Pausen) und bleibt als 'priceJumps' im Manifest stehen. Unbekanntes Rollfenster -> vorsichtig.
     if jumps and continuous and evidence.get("rollWindow") is not False:
         status = "CONTRACT_UNCERTAIN"
         why = why + [f"{len(jumps)} Preissprung/-spruenge >= {ROLL_JUMP_TICKS} Ticks im Rollfenster (Endloskontrakt unadjustiert)"]
-    return {"status": status, "statusReasons": why, "legacyStatus": old, "priceJumps": jumps, **a, **qa}
+    return {"status": status, "statusReasons": why, "legacyStatus": old, "priceJumps": jumps, "sourceCapHours": capped, **a, **qa}
+
+
+SOURCE_CAP = 10_000
+SOURCE_CAP_EARLY_S = 300
+
+
+def source_cap_hours(ts) -> list[dict]:
+    """Stunden (UTC) mit exakt k*10.000 Trades, deren letzter Trade > 5 min vor Stundenende liegt: Kappung in der Quelle
+    (Befund 2020-12-24: jede belebte Stunde exakt 10.000, auch mit 1-/5-/15-/30-Minuten-Abfragen nicht mehr Trades)."""
+    t = np.asarray(ts).astype("datetime64[ns]").astype("int64")
+    if len(t) == 0:
+        return []
+    H = 3600 * 10 ** 9
+    hrs = t // H
+    hu, idx, hc = np.unique(hrs, return_index=True, return_counts=True)
+    out = []
+    for h, i, c in zip(hu.tolist(), idx.tolist(), hc.tolist()):
+        if c >= SOURCE_CAP and c % SOURCE_CAP == 0:
+            last = int(t[i + c - 1])
+            if (h + 1) * H - last > SOURCE_CAP_EARLY_S * 10 ** 9:
+                out.append({"hourUtc": tickdb._iso_ns(h * H), "trades": int(c), "lastTradeUtc": tickdb._iso_ns(last)})
+    return out
 
 
 DROPOUT_SHARE = 0.02           # NY-Kernzeit-Minute mit < 2 % des Median-Minutenvolumens -> Volumenaussetzer

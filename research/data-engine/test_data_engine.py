@@ -14,6 +14,7 @@ import globex  # noqa: E402
 import tickdb  # noqa: E402
 import tickdb2  # noqa: E402
 import storage_guard  # noqa: E402
+import numpy as np  # noqa: E402
 import pyarrow as pa  # noqa: E402
 import pyarrow.parquet as pq  # noqa: E402
 
@@ -357,6 +358,56 @@ class StorageGuardTests(unittest.TestCase):
             self.assertTrue(any("Staging" in p for p in storage_guard.check([], {}, staging=tmp, temp_cap_gb=1e-6)))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+class Calendar2019To2021Tests(unittest.TestCase):
+    def test_holidays_2019_2021(self):
+        exp = {date(2019, 5, 27): ("EARLY", "17:00"), date(2019, 7, 3): ("EARLY", "17:15"), date(2019, 12, 25): ("CLOSED", None),
+               date(2020, 4, 10): ("CLOSED", None), date(2020, 7, 3): ("EARLY", "17:00"), date(2020, 12, 24): ("EARLY", "18:15"),
+               date(2021, 4, 2): ("EARLY", "13:15"), date(2021, 12, 24): ("CLOSED", None), date(2021, 7, 5): ("EARLY", "17:00")}
+        for d, (kind, end_utc) in exp.items():
+            s = globex.session(d)
+            self.assertEqual(s.kind, kind, d)
+            if end_utc:
+                self.assertEqual(s.end_utc.strftime("%H:%M"), end_utc, d)
+        self.assertEqual(globex.session(date(2021, 12, 31)).kind, "REGULAR")
+        self.assertEqual(globex.session(date(2021, 6, 18)).kind, "REGULAR")     # Juneteenth erst ab 2022
+        self.assertEqual(globex.session(date(2020, 6, 10)).note, "")              # in der Tabelle
+
+    def test_daily_halt_until_june_2021(self):
+        self.assertEqual(len(globex.scheduled_halts(date(2021, 6, 25))), 1)
+        self.assertEqual(globex.scheduled_halts(date(2021, 6, 28)), [])
+        a, b, _ = globex.scheduled_halts(date(2020, 1, 15))[0]                  # Winter: 16:14 ET = 21:14 UTC
+        self.assertEqual((a, b), ("2020-01-15T21:14:00Z", "2020-01-15T21:31:00Z"))
+        self.assertEqual(globex.scheduled_halts(date(2020, 11, 27)), [])         # Fruehschluss 13:15 -> keine Pause
+
+    def _cols(self, ts_ns):
+        n = len(ts_ns)
+        return {"ts": np.array(ts_ns, dtype="int64").astype("datetime64[ns]"), "price_ticks": np.full(n, 40000, dtype="int64"),
+                "volume": np.ones(n, dtype="int64"), "side": np.ones(n, dtype="int64")}
+
+    def test_daily_halt_is_not_a_data_gap(self):
+        d = date(2020, 6, 10); s = globex.session(d)
+        a = int(s.start_utc.timestamp()) * 10 ** 9; e = int(s.end_utc.timestamp()) * 10 ** 9
+        h0 = int(globex.to_utc(d, globex.time(16, 15)).timestamp()) * 10 ** 9
+        h1 = int(globex.to_utc(d, globex.time(16, 30)).timestamp()) * 10 ** 9
+        ts = [t for t in range(a + 137_000_123, e, 1_900_000_007) if not (h0 <= t < h1)]
+        r = tickdb2.assess(self._cols(ts), d, 0.25, True, {"rollWindow": False, "contractVerified": True, "dataTypeVerified": True, "replayEndProven": True})
+        self.assertEqual(r["status"], "COMPLETE_SINGLE_SOURCE", r["statusReasons"])
+        self.assertTrue(r.get("knownOutages") and "Tagespause" in r["knownOutages"][0]["outage"], r.get("knownOutages"))
+
+    def test_source_cap_hour_marks_partial(self):
+        H = 3600 * 10 ** 9; base = 1608800400 * 10 ** 9 // H * H               # volle Stunde
+        ts = [base + i * 40_000_000 for i in range(10_000)]                     # 10.000 Trades in 400 s, Rest der Stunde leer
+        ts += [base + H + i * 10 ** 9 for i in range(100)]
+        caps = tickdb2.source_cap_hours(np.array(ts, dtype="int64").astype("datetime64[ns]"))
+        self.assertEqual(len(caps), 1)
+        self.assertEqual(caps[0]["trades"], 10_000)
+        full = [base + i * 360_000_000 for i in range(10_000)]                  # 10.000 Trades ueber die ganze Stunde -> kein Befund
+        self.assertEqual(tickdb2.source_cap_hours(np.array(full, dtype="int64").astype("datetime64[ns]")), [])
+
+    def test_covid_halts_are_known_market_events(self):
+        self.assertTrue(globex.KNOWN_OUTAGES[date(2020, 3, 16)][0][2].startswith("Marktereignis"))
 
 
 class ResourceGuardTests(unittest.TestCase):
