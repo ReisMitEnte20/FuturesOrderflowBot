@@ -669,7 +669,11 @@ def _cmd_run(c, max_days: int | None, dry: bool) -> int:
         tries = 0
         # Vorhandene, nicht fertige Tagesdatei (PARTIAL/CORRUPT/UNVERIFIED) wird ersetzt (alte Datei gesichert). Vor dem Status
         # DOWNLOADING merken, sonst geht die Information verloren.
-        d["redo"] = d.get("status") in REDO or bool(d.get("redo"))
+        # Auch eine vorhandene Datei mit anderem offenen Status (z. B. MISSING-Platzhalter nach leerer Antwort, Lauf danach
+        # abgestuerzt) wird ersetzt - sonst pausiert der Import mit "Tagesdatei existiert bereits".
+        has_file = bool(d.get("contract")) and os.path.exists(tickdb.day_paths(
+            c["tickdbRoot"], c["instrument"], d["contract"], date.fromisoformat(p["day"]))[0])
+        d["redo"] = d.get("status") in REDO or bool(d.get("redo")) or has_file
         while True:
             d["status"] = "DOWNLOADING"; save_state(c, st)
             event(st, "start", f"{p['day']} {d['contract']} [{d['startUtc']} .. {d['endUtc']}) Versuch {tries + 1}")
