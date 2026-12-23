@@ -11,6 +11,8 @@ from datetime import date, datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import globex  # noqa: E402
 import tickdb  # noqa: E402
+import tickdb2  # noqa: E402
+import storage_guard  # noqa: E402
 
 
 class GlobexTests(unittest.TestCase):
@@ -252,6 +254,84 @@ class TickDbTests(unittest.TestCase):
             tickdb.ingest(self.root, rec, "MNQZ6", date(2026, 12, 25), "atas_replay", "ticks", "100x", None, EV)
 
 
+def _raw_lines(n=50, eol="\r\n", start=datetime(2026, 12, 2, 14, 0, tzinfo=timezone.utc)):
+    out = []
+    for k in range(n):
+        t = start + timedelta(seconds=k)
+        sd = "Buy" if k % 2 else "Sell"
+        out.append(f'{{"t":"{t.strftime("%Y-%m-%dT%H:%M:%S")}.{k * 123:07d}Z","p":{27000 + k * 0.25:.2f},"v":{1 + k % 5},'
+                   f'"d":"{sd}","td":"{sd}","cd":"Sell"}}{eol}')
+    return "".join(out).encode()
+
+
+class TickDb2Tests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="tdb2_test_")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_raw_roundtrip_crlf_and_lf(self):
+        for eol in ("\r\n", "\n"):
+            raw = _raw_lines(eol=eol)
+            cols, unk = tickdb2.parse_raw(raw, 0.25)
+            self.assertEqual(tickdb2.render_raw(cols, 0.25, unk, tickdb2.line_end(raw)), raw)
+
+    def test_parse_refuses_broken_input(self):
+        raw = _raw_lines()
+        with self.assertRaises(ValueError):
+            tickdb2.parse_raw(raw[:-2], 0.25)                                  # letzte Zeile abgeschnitten
+        with self.assertRaises(ValueError):
+            tickdb2.parse_raw(raw.replace(b'"p":27000.00', b'"p":27000.10'), 0.25)   # neben dem Raster
+        with self.assertRaises(Exception):
+            tickdb2.parse_raw(raw.replace(b'"cd":"Sell"}', b'"cd":"Sell","x":1}', 1), 0.25)   # unbekanntes Feld
+
+    def test_null_side_is_not_reconstructable_so_raw_is_kept(self):
+        raw = _raw_lines(eol="\n").replace(b',"cd":"Sell"', b"")
+        cols, unk = tickdb2.parse_raw(raw, 0.25)
+        self.assertEqual(unk, {"side_cum": [None]})
+        self.assertIsNone(tickdb2.render_raw(cols, 0.25, unk, "\n"))
+
+    def test_parquet_v2_is_lossless_and_smaller_columns(self):
+        cols, unk = tickdb2.parse_raw(_raw_lines(), 0.25)
+        p = os.path.join(self.tmp, "x.parquet")
+        tickdb2.write_parquet(tickdb2.to_table(cols, {"tickSize": 0.25}), p)
+        self.assertEqual(tickdb2.compare_cols(cols, tickdb2.read_cols(p)), [])
+        t = tickdb2.read_day(p)
+        self.assertEqual(t["price"][1].as_py(), 27000.25)
+        self.assertEqual(t["aggressor_side"][1].as_py(), "Buy")
+        self.assertTrue(all(x is None for x in t["bid_ticks"].to_pylist()))      # keine erfundenen Quotes
+
+    def test_retire_only_deletes_own_staged_file(self):
+        job = tickdb2.Job(os.path.join(self.tmp, "stg"), "j1"); job.set("RAW_COMPLETE", rawFile="ticks_a.ndjson")
+        other = os.path.join(self.tmp, "ticks_a.ndjson"); open(other, "wb").write(b"x")
+        tickdb2.retire_raw(job, other, "00", ok=True, audit_dir=None, keep_sample=False)
+        self.assertTrue(os.path.exists(other))
+        self.assertIn("gehoert nicht", job.data["rawKeptBecause"])
+
+    def test_stage_refuses_file_older_than_request(self):
+        api = os.path.join(self.tmp, "api"); os.makedirs(api)
+        f = os.path.join(api, "ticks_x.ndjson"); open(f, "wb").write(b"")
+        os.utime(f, (1_000_000_000, 1_000_000_000))
+        with self.assertRaises(ValueError):
+            tickdb2.stage_raw(api, os.path.join(api, "_stg"), "j", "ticks_x.ndjson", "2026-12-23T00:00:00Z")
+        self.assertTrue(os.path.exists(f))
+
+
+class StorageGuardTests(unittest.TestCase):
+    def test_reserve_and_staging_cap(self):
+        tmp = tempfile.mkdtemp(prefix="sg_test_")
+        try:
+            d = storage_guard.drive_of(tmp)
+            free = storage_guard.free_bytes(tmp)
+            self.assertEqual(storage_guard.check([(tmp, 0)], {d: 0}), [])
+            self.assertTrue(storage_guard.check([(tmp, 0)], {d: free / 1e9 + 1})[0].startswith(f"Laufwerk {d}"))
+            open(os.path.join(tmp, "r.ndjson"), "wb").write(b"x" * 2000)
+            self.assertTrue(any("Staging" in p for p in storage_guard.check([], {}, staging=tmp, temp_cap_gb=1e-6)))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 class DownloadManagerTests(unittest.TestCase):
     def setUp(self):
         import dlm
@@ -305,10 +385,12 @@ class DownloadManagerTests(unittest.TestCase):
                     a = datetime.strptime(w["from"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
                     b = datetime.strptime(w["to"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
                     tf = "ticks_" + r["id"].replace("-", "_") + ".ndjson"
-                    with open(os.path.join(api, tf), "w") as o:
-                        t = a + timedelta(seconds=1)
+                    with open(os.path.join(api, tf), "wb") as o:     # Format + CRLF wie FobApiProbe 1.2.0
+                        t = a + timedelta(seconds=1); k = 0
                         while t < b:
-                            o.write(json.dumps({"t": t.strftime("%Y-%m-%dT%H:%M:%S.0000000Z"), "p": 27000.0, "v": 1, "d": "Buy"}) + "\n")
+                            k += 1; sd = "Buy" if k % 3 else "Sell"
+                            o.write((f'{{"t":"{t.strftime("%Y-%m-%dT%H:%M:%S")}.{k % 10000000:07d}Z","p":{27000 + (k % 7) * 0.25:.2f},'
+                                     f'"v":{1 + k % 4},"d":"{sd}","td":"{sd}","cd":"Buy"}}\r\n').encode())
                             t += timedelta(seconds=30)
                     rid = "".join(ch if ch.isalnum() else "_" for ch in r["id"])
                     json.dump({"probe": "fake", "instrument": "MNQ", "tickSize": 0.25, "isReplay": False, "result": "fertig",
@@ -319,8 +401,12 @@ class DownloadManagerTests(unittest.TestCase):
 
         th = threading.Thread(target=fake_probe, daemon=True); th.start()
         try:
+            open(os.path.join(api, "ticks_fremd_alt.ndjson"), "w").write("{}\n")      # fremde Altdatei: nie anfassen
             cfg = dict(self.cfg, source="api", apiDir=api, apiPollSeconds=0.05, apiTimeoutSeconds=20,
-                       tickdbRoot=os.path.join(self.tmp, "cont"), to="2026-12-02", forwardFrom=None)
+                       tickdbRoot=os.path.join(self.tmp, "cont"), to="2026-12-02", forwardFrom=None,
+                       backupRoot=self.backup if hasattr(self, "backup") else os.path.join(self.tmp, "bk"),
+                       auditDir=os.path.join(self.tmp, "audit"), auditDays=["2026-12-02"], reservesGB={"*": 0},
+                       needPerDayGB={"db": 0, "backup": 0, "staging": 0})
             for k in ("probeExe", "python", "collectorScript"):
                 cfg.pop(k)
             json.dump(cfg, open(self.cp, "w"))
@@ -329,9 +415,19 @@ class DownloadManagerTests(unittest.TestCase):
             stop.set(); th.join(2)
         st = self._state()
         for day in ("2026-12-01", "2026-12-02"):
-            self.assertEqual(st["days"][day]["status"], "COMPLETE", st["days"][day].get("statusReasons"))
-            self.assertEqual(st["days"][day]["contract"], "MNQ.CONT")
-        self.assertTrue(os.path.isdir(os.path.join(self.tmp, "cont", "MNQ", "MNQ.CONT")))
+            d = st["days"][day]
+            self.assertEqual(d["status"], "COMPLETE_SINGLE_SOURCE", d.get("statusReasons") or d.get("lastError"))
+            self.assertEqual(d["contract"], "MNQ.CONT")
+            self.assertTrue(d["rawRetired"], d.get("rawKeptBecause"))
+            for root in ("cont", "bk"):
+                man = os.path.join(self.tmp, root, "MNQ", "MNQ.CONT", "2026", day + ".manifest.json")
+                self.assertTrue(tickdb2.verify_day(os.path.join(self.tmp, root), man)["ok"])
+            self.assertTrue(json.load(open(man))["verification"]["rawRoundTripIdentical"])
+        left = [f for f in os.listdir(api) if f.startswith("ticks_")]
+        self.assertEqual(left, ["ticks_fremd_alt.ndjson"])                 # nur die eigenen Rohdateien sind weg
+        staged = [f for dp, _, fs in os.walk(os.path.join(api, "_genesis_staging")) for f in fs]
+        self.assertTrue(staged and all(f == "job.json" for f in staged))
+        self.assertEqual(len([f for f in os.listdir(os.path.join(self.tmp, "audit")) if f.endswith(".zst")]), 1)
 
     def test_api_source_unclaimed_request_is_withdrawn(self):
         api = os.path.join(self.tmp, "api")

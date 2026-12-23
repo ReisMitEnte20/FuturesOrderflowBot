@@ -34,9 +34,12 @@ from datetime import date, datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import globex  # noqa: E402
+import storage_guard  # noqa: E402
 import tickdb  # noqa: E402
+import tickdb2  # noqa: E402
 
-DONE = ("COMPLETE", "MARKET_CLOSED")
+DONE = ("COMPLETE", "MARKET_CLOSED") + tickdb2.DONE_STATUSES
+REDO = ("PARTIAL", "CORRUPT", "UNVERIFIED", "SUSPECT", "CONTRACT_UNCERTAIN")
 SYSTEMATIC_RC = {3: "Konfiguration/Vorpruefung", 8: "Geschwindigkeit nicht setzbar", 9: "Kontrakt/Datentyp/Einstellungen (systematisch)"}
 TRANSIENT_RC = {4: "Replay-Fenster/Transport", 5: "Bedienung (Modul/Datum)", 6: "Laden/Recorder-Instanz", 7: "Ladebereich/Ende"}
 
@@ -71,6 +74,14 @@ def load_cfg(p: str) -> dict:
         c.setdefault("apiInstrument", c["instrument"])          # Chart-Instrument der Probe: 'MNQ' = Endlos (#MNQH7), 'MNQH7' = Monat
         c.setdefault("apiTimeoutSeconds", 900)
         c.setdefault("apiPollSeconds", 2.0)
+        # GENESIS-Importpipeline (tickdb2): Rohdatei -> eigenes Staging -> Parquet v2 -> Pruefung -> Backup -> Rohdatei weg
+        c.setdefault("stagingDir", os.path.join(c.get("apiDir") or "", "_genesis_staging"))
+        c.setdefault("backupRoot", None)          # anderes physisches Laufwerk; ohne Backup bleibt jede Rohdatei liegen
+        c.setdefault("auditDir", None)            # Rohdaten-Stichproben (zstd, byte-genau geprueft)
+        c.setdefault("auditDays", [])
+        c.setdefault("reservesGB", {})
+        c.setdefault("tempRawCapGB", 10)
+        c.setdefault("needPerDayGB", {"db": 0.05, "backup": 0.05, "staging": 0.4})
         if not c.get("apiDir"):
             raise ValueError("Konfiguration: 'apiDir' fehlt (Ausgabeordner der FOB API-Probe, z. B. D:\\FOB-Ticks\\_api_probe)")
         cont_src = tickdb.globex_norm(c["apiInstrument"]) is None
@@ -139,7 +150,10 @@ def plan_days(c) -> list[dict]:
     if end >= fwd:
         end = fwd - timedelta(days=1)               # Forward-Zeitraum gehoert dem Live-Recorder
     out = []
+    only = set(c.get("days") or [])               # optionale Tagesliste (z. B. Phase-A-Stichprobe) innerhalb von from..to
     for d in globex.days(start, end):
+        if only and d.isoformat() not in only:
+            continue
         s = globex.session(d)
         contract = c["contract"] if c["contract"] != "auto" else globex.front(c["instrument"], d, rolls)
         row = {"day": d.isoformat(), "kind": s.kind, "contract": contract,
@@ -255,9 +269,18 @@ def demo_busy(c, now: datetime | None = None) -> str | None:
             continue
         if age > c.get("demoStatusMaxAgeSeconds", 600):
             continue
+        name = os.path.basename(os.path.dirname(p))
         phase = str(o.get("phase") or "")
         if phase and phase.lower() != "flat":
-            return f"{os.path.basename(os.path.dirname(p))}: Position offen (phase={phase})"
+            return f"{name}: Position offen (phase={phase})"
+        # GENESIS: auch bei scharfer/gestarteter Strategie oder offenen Orders keinen neuen Auftrag
+        if o.get("armed") is True:
+            return f"{name}: Strategie scharf (armed)"
+        if str(o.get("atasStrategyState") or o.get("atasState") or "").lower() == "started" or o.get("started") is True:
+            return f"{name}: Strategie in ATAS gestartet"
+        orders = o.get("openOrders", o.get("workingOrders"))
+        if isinstance(orders, list) and orders or isinstance(orders, int) and orders > 0:
+            return f"{name}: offene Orders"
     return None
 
 
@@ -280,56 +303,118 @@ def _safe_id(s: str) -> str:
     return "".join(ch if ch.isalnum() else "_" for ch in s)    # wie FobApiProbe.Safe (Dateiname des Ergebnisses)
 
 
+def _staged_job(c, day: str, contract: str):
+    """Abgebrochener Import (Absturz/Neustart) fuer diesen Tag mit vorhandener Rohdatei -> ohne neuen Download fortsetzen."""
+    root = c["stagingDir"]
+    if not os.path.isdir(root):
+        return None
+    for jid in sorted(os.listdir(root), reverse=True):
+        jp = os.path.join(root, jid, "job.json")
+        if not os.path.exists(jp):
+            continue
+        try:
+            j = json.load(open(jp, encoding="utf-8"))
+        except ValueError:
+            continue
+        raw = os.path.join(root, jid, j.get("rawFile") or "-")
+        if j.get("day") == day and j.get("contract") == contract and j.get("state") not in ("COMPLETE", "RAW_RETIRED") \
+                and os.path.exists(raw):
+            return tickdb2.Job(root, jid), raw, j
+    return None
+
+
 def run_day_api(c, st, d: dict, dry: bool) -> str:
-    """Ein Handelstag ueber die ATAS-API: Auftragsdatei fuer die FOB API-Probe schreiben, auf das Ergebnis warten, uebernehmen.
-    Kein Replay, keine Bedienung von ATAS. Die Probe muss auf einem Chart mit exakt 'apiInstrument' laufen."""
-    import api_import
+    """Ein Handelstag ueber die ATAS-API: Auftragsdatei fuer die FOB API-Probe schreiben, auf das Ergebnis warten, dann die
+    GENESIS-Importpipeline (tickdb2): Rohdatei ins eigene Staging, Parquet v2, Pruefung je Trade, Backup, Rohdatei erst
+    danach entfernen. Kein Replay, keine Bedienung von ATAS. Die Probe muss auf einem Chart mit exakt 'apiInstrument' laufen."""
     day = d["day"]; contract = d["contract"]
-    rid = f"dlm-{contract}-{day}-{now_utc():%Y%m%dT%H%M%SZ}"
-    req = {"id": rid, "instrument": c["apiInstrument"], "emptyRetries": 2,
-           "windows": [{"from": d["startUtc"], "to": d["endUtc"]}]}
-    if dry:
-        event(st, "dry-run", f"{day} {contract}: API-Auftrag (nicht geschrieben)", request=req)
-        return "dry"
-    rq_dir = os.path.join(c["apiDir"], "requests"); os.makedirs(rq_dir, exist_ok=True)
-    rq = os.path.join(rq_dir, rid + ".json")
-    with open(rq + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(req, f)
-    os.replace(rq + ".tmp", rq)
-    res_path = os.path.join(c["apiDir"], "results", _safe_id(rid) + ".json")
-    t0 = time.monotonic(); res = None
-    while time.monotonic() - t0 < c["apiTimeoutSeconds"]:
-        if os.path.exists(res_path):
-            try:
-                r = json.load(open(res_path, encoding="utf-8"))
-                if r.get("result"):
-                    res = r; break
-            except (OSError, ValueError):
-                pass
-        time.sleep(c["apiPollSeconds"])
-    secs = round(time.monotonic() - t0)
-    d.setdefault("attempts", []).append({"utc": now_utc().strftime("%Y-%m-%dT%H:%M:%SZ"), "source": "api", "seconds": secs,
-                                         "request": os.path.basename(rq)})
-    if res is None:
-        if os.path.exists(rq):                       # nie angenommen: zurueckziehen, damit er spaeter nicht ungeplant laeuft
-            try: os.replace(rq, rq + ".verfallen")
-            except OSError: pass
-        why = "API-Probe hat den Auftrag nicht angenommen (laeuft sie auf einem Chart mit Instrument " \
-              f"'{c['apiInstrument']}'?)" if os.path.exists(rq + ".verfallen") else "API-Probe: keine Antwort im Zeitlimit"
-        d["lastError"] = {"kind": "transient", "why": why}
-        return "transient"
-    if res.get("result") != "fertig" or res.get("instrument") != c["apiInstrument"]:
-        d["lastError"] = {"kind": "transient", "why": f"API-Ergebnis: {res.get('result')} / Instrument {res.get('instrument')}"}
-        return "transient"
-    steps = [x for x in res.get("steps", []) if not x.get("superseded")]
-    if not steps or not steps[-1].get("tickFile"):
-        d["lastError"] = {"kind": "transient", "why": "API-Ergebnis ohne Tickdatei"}
-        return "transient"
-    tick_file = os.path.join(c["apiDir"], steps[-1]["tickFile"])
-    m = api_import.import_day(c["tickdbRoot"], tick_file, res_path, date.fromisoformat(day), contract,
-                              instrument=c["instrument"], replace=d.get("redo", False))
+    resumed = None if dry else _staged_job(c, day, contract)
+    secs = 0
+    if resumed:
+        job, raw_path, jd = resumed
+        res = jd.get("result") or {}
+        event(st, "resume", f"{day}: Import aus Staging fortgesetzt ({job.id}, Zustand {jd.get('state')})")
+    else:
+        rid = f"dlm-{contract}-{day}-{now_utc():%Y%m%dT%H%M%SZ}"
+        req = {"id": rid, "instrument": c["apiInstrument"], "emptyRetries": 2,
+               "windows": [{"from": d["startUtc"], "to": d["endUtc"]}]}
+        if dry:
+            event(st, "dry-run", f"{day} {contract}: API-Auftrag (nicht geschrieben)", request=req)
+            return "dry"
+        rq_dir = os.path.join(c["apiDir"], "requests"); os.makedirs(rq_dir, exist_ok=True)
+        rq = os.path.join(rq_dir, rid + ".json")
+        req_utc = now_utc().strftime("%Y-%m-%dT%H:%M:%SZ")
+        job = tickdb2.Job(c["stagingDir"], _safe_id(rid))
+        job.set("RAW_DOWNLOADING", day=day, contract=contract, request=rid, requestUtc=req_utc)
+        with open(rq + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(req, f)
+        os.replace(rq + ".tmp", rq)
+        res_path = os.path.join(c["apiDir"], "results", _safe_id(rid) + ".json")
+        t0 = time.monotonic(); res = None
+        while time.monotonic() - t0 < c["apiTimeoutSeconds"]:
+            if os.path.exists(res_path):
+                try:
+                    r = json.load(open(res_path, encoding="utf-8"))
+                    if r.get("result"):
+                        res = r; break
+                except (OSError, ValueError):
+                    pass
+            time.sleep(c["apiPollSeconds"])
+        secs = round(time.monotonic() - t0)
+        d.setdefault("attempts", []).append({"utc": now_utc().strftime("%Y-%m-%dT%H:%M:%SZ"), "source": "api", "seconds": secs,
+                                             "request": os.path.basename(rq), "job": job.id})
+        if res is None:
+            if os.path.exists(rq):                       # nie angenommen: zurueckziehen, damit er spaeter nicht ungeplant laeuft
+                try: os.replace(rq, rq + ".verfallen")
+                except OSError: pass
+            why = "API-Probe hat den Auftrag nicht angenommen (laeuft sie auf einem Chart mit Instrument " \
+                  f"'{c['apiInstrument']}'?)" if os.path.exists(rq + ".verfallen") else "API-Probe: keine Antwort im Zeitlimit"
+            d["lastError"] = {"kind": "transient", "why": why}
+            return "transient"
+        if res.get("result") != "fertig" or res.get("instrument") != c["apiInstrument"] or res.get("isReplay") is not False:
+            d["lastError"] = {"kind": "transient", "why": f"API-Ergebnis: {res.get('result')} / Instrument {res.get('instrument')}"
+                                                          f" / isReplay {res.get('isReplay')}"}
+            return "transient"
+        steps = [x for x in res.get("steps", []) if not x.get("superseded")]
+        if not steps or not steps[-1].get("tickFile"):
+            d["lastError"] = {"kind": "transient", "why": "API-Ergebnis ohne Tickdatei"}
+            return "transient"
+        step = steps[-1]
+        if not step.get("answered") or step.get("errors"):
+            d["lastError"] = {"kind": "transient", "why": f"API-Antwort unvollstaendig: {step.get('errors')}"}
+            return "transient"
+        try:
+            job, raw_path = tickdb2.stage_raw(c["apiDir"], c["stagingDir"], job.id, step["tickFile"], req_utc)
+        except PermissionError:
+            d["lastError"] = {"kind": "transient", "why": "Tickdatei noch geoeffnet (Schreiber nicht fertig)"}
+            return "transient"
+        job.data["result"] = {k: res.get(k) for k in ("probe", "instrument", "tickSize", "isReplay", "requestId")} | {"step": step}
+        job.save()
+        res = job.data["result"]
+    step = res.get("step") or {}
+    sess = globex.session(date.fromisoformat(day))
+    req_from, req_to = str(step.get("requestedFromUtc")), str(step.get("requestedToUtc"))
+    covers = req_from[:19] <= globex.iso(sess.start_utc)[:19] and req_to[:19] >= globex.iso(sess.end_utc)[:19]
+    ev = {"contractVerified": True, "dataTypeVerified": True, "replayEndProven": bool(step.get("answered")) and covers,
+          "contractKind": "continuous" if tickdb.is_continuous_label(contract) else "month",
+          "apiAnswered": step.get("answered"), "apiSeconds": step.get("seconds"), "apiTicks": step.get("ticks"),
+          "requestedFromUtc": req_from, "requestedToUtc": req_to, "requestCoversSession": covers,
+          "sourceInstrument": res.get("instrument"), "frontHint": d.get("frontHint")}
+    m = tickdb2.import_staged(job, raw_path, c["tickdbRoot"], c.get("backupRoot"), date.fromisoformat(day), contract,
+                              c["instrument"], float(res.get("tickSize") or 0.25),
+                              {"dataSource": "atas_api_cumulative", "atasDataType": "CumulativeTrades", "probe": res.get("probe"),
+                               "request": job.data.get("request")},
+                              ev, audit_dir=c.get("auditDir"), audit_days=tuple(c.get("auditDays") or ()),
+                              replace=d.get("redo", False) or os.path.exists(tickdb.day_paths(
+                                  c["tickdbRoot"], c["instrument"], contract, date.fromisoformat(day))[0]) and resumed is not None)
+    prev = d.get("contentSha256")
     d.update({"status": m["status"], "statusReasons": m["statusReasons"], "trades": m["trades"], "bytes": m["file"]["bytes"],
-              "recording": os.path.basename(tick_file), "probeSeconds": secs, "apiSeconds": steps[-1].get("seconds")})
+              "recording": job.data.get("rawFile"), "probeSeconds": secs, "apiSeconds": step.get("seconds"),
+              "contentSha256": m["file"]["contentSha256"], "job": job.id,
+              "rawRetired": job.data.get("state") == "RAW_RETIRED", "rawKeptBecause": job.data.get("rawKeptBecause")})
+    # gleicher Inhalt wie beim letzten Versuch: Abweichung liegt an der Quelle (z. B. reproduzierbare Server-Luecke) ->
+    # nicht endlos neu laden
+    d["apiStable"] = m["status"] not in DONE and prev == m["file"]["contentSha256"]
     d.pop("lastError", None)
     return "ok"
 
@@ -473,13 +558,20 @@ def _cmd_run(c, max_days: int | None, dry: bool) -> int:
     done = 0
     for p in plan_days(c):
         d = st["days"][p["day"]]
-        if d.get("status") in DONE or d.get("status") == "UNAVAILABLE":
+        if d.get("status") in DONE or d.get("status") == "UNAVAILABLE" or d.get("apiStable"):
             continue
         if max_days is not None and done >= max_days:
             break
         if os.path.exists(stop):
             event(st, "stop", "STOP-Datei gefunden -> kontrolliert beendet (vor dem naechsten Tag)."); break
-        if free_gb(c["tickdbRoot"]) < c["minFreeGB"]:
+        if c["source"] == "api":
+            need = c["needPerDayGB"]
+            problems = storage_guard.check([(c["tickdbRoot"], need["db"] * 1e9), (c.get("backupRoot"), need["backup"] * 1e9),
+                                            (c["stagingDir"], need["staging"] * 1e9)], c["reservesGB"],
+                                           staging=c["stagingDir"], temp_cap_gb=c["tempRawCapGB"])
+            if problems:
+                st["paused"] = "Speicher: " + " | ".join(problems); event(st, "pause", st["paused"]); break
+        elif free_gb(c["tickdbRoot"]) < c["minFreeGB"]:
             st["paused"] = f"Speicher: unter {c['minFreeGB']} GB frei"; event(st, "pause", st["paused"]); break
         cache = c.get("atasCacheDir")
         if cache and os.path.isdir(cache) and free_gb(cache) < c["minFreeGBCache"]:
@@ -507,7 +599,7 @@ def _cmd_run(c, max_days: int | None, dry: bool) -> int:
         tries = 0
         # Vorhandene, nicht fertige Tagesdatei (PARTIAL/CORRUPT/UNVERIFIED) wird ersetzt (alte Datei gesichert). Vor dem Status
         # DOWNLOADING merken, sonst geht die Information verloren.
-        d["redo"] = d.get("status") in ("PARTIAL", "CORRUPT", "UNVERIFIED") or bool(d.get("redo"))
+        d["redo"] = d.get("status") in REDO or bool(d.get("redo"))
         while True:
             d["status"] = "DOWNLOADING"; save_state(c, st)
             event(st, "start", f"{p['day']} {d['contract']} [{d['startUtc']} .. {d['endUtc']}) Versuch {tries + 1}")
@@ -544,7 +636,7 @@ def cmd_status(c) -> int:
     st = load_state(c)
     out = summary(st) | {"estimate": tickdb.estimate(c["tickdbRoot"]) if os.path.isdir(c["tickdbRoot"]) else None,
                          "lastEvents": st["events"][-10:]}
-    secs = [d["probeSeconds"] for d in st["days"].values() if d.get("probeSeconds") and d.get("status") == "COMPLETE"]
+    secs = [d["probeSeconds"] for d in st["days"].values() if d.get("probeSeconds") and d.get("status") in DONE]
     if secs:
         avg = sum(secs) / len(secs)
         open_days = sum(1 for d in st["days"].values() if d.get("status") not in DONE + ("UNAVAILABLE",))
