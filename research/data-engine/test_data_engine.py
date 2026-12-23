@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from datetime import date, datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -526,6 +527,19 @@ class DownloadManagerTests(unittest.TestCase):
         d = self._state()["days"]["2026-12-01"]
         self.assertEqual(d["status"], "COMPLETE", d.get("lastError"))
         self.assertNotIn("redo", d)
+
+    def test_save_state_retries_when_target_is_briefly_locked(self):
+        real = os.replace; calls = []
+        def flaky(a, b):
+            calls.append(1)
+            if len(calls) < 3:
+                raise PermissionError(5, "Zugriff verweigert")
+            return real(a, b)
+        c = {"stateDir": os.path.join(self.tmp, "st")}
+        with unittest.mock.patch.object(self.dlm.os, "replace", flaky), unittest.mock.patch.object(self.dlm.time, "sleep", lambda s: None):
+            self.dlm.save_state(c, {"days": {}, "events": [], "paused": None})
+        self.assertEqual(len(calls), 3)
+        self.assertTrue(os.path.exists(os.path.join(self.tmp, "st", "download_state.json")))
 
     def test_contract_uncertain_day_is_kept_not_redownloaded(self):
         # Datei liegt vor, nur Kontrakt-Zuordnung offen -> kein neuer Auftrag, keine Pause wegen "existiert bereits"

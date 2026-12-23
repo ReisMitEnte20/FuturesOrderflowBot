@@ -137,7 +137,19 @@ def save_state(c, st) -> None:
     tmp = state_path(c) + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(st, f, indent=1)
-    os.replace(tmp, state_path(c))
+    replace_retry(tmp, state_path(c))
+
+
+def replace_retry(src: str, dst: str, tries: int = 40, wait: float = 0.25) -> None:
+    """os.replace mit Wiederholung: unter Windows schlaegt das Ersetzen fehl, solange ein anderer Prozess die Zieldatei
+    gerade offen hat (Monitor, Virenscanner, Indexdienst) - auch mit FILE_SHARE_DELETE. Kurz warten statt abstuerzen."""
+    for i in range(tries):
+        try:
+            os.replace(src, dst); return
+        except PermissionError:
+            if i == tries - 1:
+                raise
+            time.sleep(wait)
 
 
 def event(st, kind, msg, **kw):
