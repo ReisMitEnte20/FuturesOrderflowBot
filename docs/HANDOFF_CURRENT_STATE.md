@@ -2,6 +2,35 @@
 
 > Stand: **2026-12-23** (oberster Abschnitt). Historische Phasen siehe unten.
 
+## GENESIS – Direktive 05: Tick-Engine, PULSE v1.0 eingefroren, P1-Läufer (2026-12-23, ~09:30Z) – `feature/project-genesis` @ 9d5e1178
+
+- **Tick-Engine** (`tickengine.py`): on_tick/bar/session/order/fill/position. Signal-, Order- und Fillzeit sind getrennt.
+  - Stop-Anker 6, Zielmodelle 5. Ein Strukturstop bleibt bei schlechterem Fill stehen.
+  - Größe vor dem Auftrag mit Reserve; Überschreitung wird berichtet, nicht nachträglich angepasst.
+  - `fastexec.py` ist vektorisiert und gleich der Tick-Engine. Geprüft mit 80 Seeds, auf echten DEV-Tagen 530 Trades ohne
+    Abweichung, und mit `verify_trades` ohne Fehler.
+- **PULSE GLOBAL v1.0** eingefroren (Spezifikation + JSON + Lock, 07:38Z, 0 Läufe davor).
+  - Signale in `pulse_signals.py`: 19 P1-Hypothesen.
+  - Kausal geprüft durch Prefix- und Zukunftsstörungstests sowie Mutationstests. Erkannt wurden: D3/D4-Globalquantil, Pivot zu
+    früh, Kerze vor Bruchtrade, ONH vor 08:30, ABSORB-Referenz mit Zukunft.
+- **P1-Läufer** `pulse_p1.py` mit Protokoll `docs/genesis/PULSE_P1_PROTOKOLL.md`, festgelegt vor jedem Ergebnis.
+  - Zufallskontrolle mit 20 Seeds, Slippage 1/2/3/5, Latenz 50–500, REACH, BE+30.
+  - Block-Bootstrap, Holm/BH, DSR.
+  - PARTIAL-Tage gesondert; kausaler Rolltag (ATAS wechselt am CME-Rolltag oder 1 Tag später).
+  - Laufzeit ~3,5 s/Tag/Worker. Regime-Engine `regime.py` (kausal, Mutationstest).
+- **Lucid V2** (`LucidTraderEngineV2.cs`, 37 Tests, `docs/genesis/LUCID_ENGINE_V2.md`). Eingefrorene Dateien unverändert.
+- **4RxV Stufe 2**: lesender Exporter `research/atas-rangexv-export/` gebaut, **nicht installiert**. Anleitung im README;
+  die Installation macht nur der Nutzer, wenn ATAS ohnehin zu ist.
+- **Hardware-Sampler** `research/data-engine/hw_sampler.py` läuft versteckt (PID 18668, Stopp per Datei
+  `A:\FOB-Data\_state\research\hw\STOP`).
+- **Tests**: genesis 63 OK, unter 3 Hash-Seeds.
+  - Ein Testfehler kam von `hash()`-Zufall; behoben mit stabilem Seed.
+  - Fehler meinerseits: zweimal vor der Testprüfung committet (`7776eb8d`, `da8a84b4`); beide Male per Folgecommit behoben.
+- **Nächster Schritt**:
+  1. Sobald DEV (2021–06/2024) geladen ist: `roll_scan`, dann `python -I pulse_p1.py run --workers 4` und `report --log`.
+  2. Danach P2–P4 nur für Überlebende.
+  3. Hardwarebericht, 30.03.2026, requalify, Astra-Bericht mit den 14 Fragen.
+
 ## GENESIS – Direktive 04: Stabilität, Register, Engines (2026-12-23, ~07:20Z) – `feature/project-genesis` @ afe688ee+
 
 - **Absturz 07:21 MEZ (selbst verursacht)**: DuckDB-Fensterabfrage über die ganze Tick-DB. Keine Datenverluste (131 Tage verifiziert).
