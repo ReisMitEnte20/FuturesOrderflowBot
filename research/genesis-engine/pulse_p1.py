@@ -423,6 +423,8 @@ def cmd_report(a) -> int:
     with open(path, "w", encoding="utf-8") as f:
         json.dump(rep, f, indent=1, default=float)
     print(path)
+    with open(path.replace(".json", ".md"), "w", encoding="utf-8") as f:
+        f.write(to_markdown(rep))
     if a.log:
         for name in VARIANTS:
             v = rep["variants"][name]
@@ -430,6 +432,49 @@ def cmd_report(a) -> int:
                               "development", {"trades": v["M0"].get("trades"), "net": v["M0"].get("net"), "pf": v["M0"].get("pf"),
                                               "pHolm": v["p"]["holm"], "pControl": v["p"]["vsControl"], "passP1": v["passP1"]})
     return 0
+
+
+def _f(x, nd=2):
+    if x is None or (isinstance(x, float) and math.isnan(x)):
+        return "–"
+    if isinstance(x, float) and math.isinf(x):
+        return "∞"
+    return f"{x:.{nd}f}" if isinstance(x, float) else str(x)
+
+
+def to_markdown(rep: dict) -> str:
+    L = [f"# PULSE GLOBAL v{rep['spec']} – P1 Signalqualität ({rep['range'][0]} … {rep['range'][1]})", "",
+         f"Bewertete Tage: **{rep['includedDays']}** von {rep['plannedDays']} geplanten Börsentagen. "
+         f"Ausgeschlossen (gesondert): {len(rep['excludedDays'])}. Nicht verarbeitet (keine Daten): {len(rep['notProcessed'])}. "
+         f"Rolltage: {len(rep['rollDays'])}.", "",
+         "Primär: Slippage 1 Tick, Latenz 100 ms, Strukturstop, Ziel 2R vom tatsächlichen Fill, 100 USD Risiko, 1–5 MNQ.", "",
+         "| Variante | Trades | /Woche | Treffer | PF | Erw. USD | Netto USD | Netto S2 | Max DD | p | Holm | p Kontrolle | DSR | Gate |",
+         "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for n, v in rep["variants"].items():
+        m = v["M0"]; pp = v["p"]
+        L.append(f"| {n} | {m.get('trades', 0)} | {_f(m.get('tradesPerWeek'))} | {_f(m.get('winRate'), 3)} | {_f(m.get('pf'))} | "
+                 f"{_f(m.get('expectancy'))} | {_f(m.get('net'))} | {_f(v['S2'].get('net'))} | {_f(m.get('maxDrawdown'))} | "
+                 f"{_f(pp['meanDayNet'], 3)} | {_f(pp['holm'], 3)} | {_f(pp['vsControl'], 3)} | {_f(pp['deflatedSharpe'], 3)} | "
+                 f"{'**BESTANDEN**' if v['passP1'] else 'verworfen'} |")
+    L += ["", f"**P1-Überlebende:** {', '.join(rep['survivors']) if rep['survivors'] else 'keine'}", "",
+          "## Empfindlichkeit (Netto USD)", "", "| Variante | S1 | S2 | S3 | S5 | L50 | L100 | L250 | L500 | Kontrolle Ø/Tag | ohne 5 beste Tage |",
+          "|---|---|---|---|---|---|---|---|---|---|---|"]
+    for n, v in rep["variants"].items():
+        L.append(f"| {n} | {_f(v['M0'].get('net'))} | {_f(v['S2'].get('net'))} | {_f(v['S3'].get('net'))} | {_f(v['S5'].get('net'))} | "
+                 f"{_f(v['L50'].get('net'))} | {_f(v['M0'].get('net'))} | {_f(v['L250'].get('net'))} | {_f(v['L500'].get('net'))} | "
+                 f"{_f(v['control'].get('meanDayNet'))} | {_f(v['M0'].get('netWithoutBest5Days'))} |")
+    L += ["", "## Erreichung vor dem ursprünglichen Stop (Anteil der M0-Trades) und BE+30", "",
+          "| Variante | +10 | +20 | +30 | +40 | +50 | +60 | +80 | +100 | BE30: gekappte Gewinner | verhinderte Verluste | Netto-Effekt USD |",
+          "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for n, v in rep["variants"].items():
+        r = v["reachBeforeStop"]; b = v["be30"]
+        L.append(f"| {n} | " + " | ".join(_f(r[str(x)], 3) for x in REACH_X) +
+                 f" | {b['cutWinners']} | {b['preventedLosses']} | {_f(b['netEffect'])} |")
+    L += ["", "## Ausgeschlossene Tage (nicht im Gate)", "", "| Variante | Trades | Netto USD | Netto mit diesen Tagen |", "|---|---|---|---|"]
+    for n, v in rep["variants"].items():
+        L.append(f"| {n} | {v['excludedDaysM0'].get('trades', 0)} | {_f(v['excludedDaysM0'].get('net'))} | {_f(v['withExcludedDaysNet'])} |")
+    L += ["", "Tage: " + ", ".join(f"{e['day']} ({e['status']})" for e in rep["excludedDays"]) if rep["excludedDays"] else "Keine."]
+    return "\n".join(L) + "\n"
 
 
 def main(argv=None) -> int:
