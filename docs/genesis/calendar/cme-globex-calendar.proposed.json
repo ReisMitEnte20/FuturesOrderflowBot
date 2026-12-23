@@ -1,0 +1,1762 @@
+{
+  "schemaVersion": "genesis-cme-globex-calendar-proposed/1",
+  "status": "VORSCHLAG (PROJECT GENESIS) - nicht produktiv, ersetzt weder globex.py noch config/calendars/cme-equity-holidays.json",
+  "retrievedAt": "2026-12-23",
+  "scope": "CME Globex, US-Aktienindex-Futures (NQ/MNQ, gleiche Zeiten wie ES/MES). Jahre 2022-2027.",
+  "timeZones": {
+    "exchange": "America/Chicago (CT)",
+    "project": "America/New_York (ET)",
+    "relation": "ET = CT + 1 h ganzjaehrig (beide Zonen wechseln gleichzeitig nach US-Recht)."
+  },
+  "regularSession": {
+    "ct": "So-Fr 17:00 bis Folgetag 16:00 CT, taegliche Pause 16:00-17:00 CT",
+    "et": "18:00 (Vortag) bis 17:00 ET",
+    "note": "Seit Handelstag 28.06.2021 ohne die fruehere Pause 15:15-15:30 CT (laut Repo-Datei, CFTC-Einreichung https://www.cftc.gov/sites/default/files/filings/orgrules/21/06/rule061421cmedcm001.pdf - hier nicht erneut geprueft)."
+  },
+  "typeDefinitions": {
+    "FULL_CLOSURE": "Kein Equity-Handel fuer dieses Datum; keine Sitzung ab 17:00 CT des Vortags.",
+    "HOLIDAY_HALT": "Globex handelt ab 17:00 CT des Vortags bis zum Halt (12:00 CT = 13:00 ET), Wiedereroeffnung 17:00 CT. Der Feiertag hat KEIN eigenes CME-Trade-Date und kein Settlement; alle Sitzungsteile zaehlen zum naechsten Geschaeftstag (cmeTradeDate).",
+    "EARLY_CLOSE": "Regulaeres Trade Date mit verkuerztem Ende (12:15 CT = 13:15 ET).",
+    "ABBREVIATED_NO_SETTLEMENT": "Kurzsitzung ohne Settlement (Good Friday mit Arbeitsmarktbericht).",
+    "EXCEPTIONAL": "Ausserplanmaessige Sonderregelung (z. B. nationaler Trauertag)."
+  },
+  "verificationLevels": {
+    "VERIFIED_OFFICIAL": "Offizielles CME-/Gesetzesdokument im Volltext gelesen (ggf. ueber Internet-Archive-Snapshot).",
+    "OFFICIAL_EXCERPT": "Offizielle CME-Quelle, Inhalt aber nur als Suchmaschinen-Auszug gesehen.",
+    "OFFICIAL_DATE_ONLY": "Offizielles Dokument belegt Datum/Feiertagsstatus, nicht die Equity-Zeiten.",
+    "SECONDARY": "Nur Broker-/Datenanbieter-Quelle (ueberwiegend aus der Repo-Datei cme-equity-holidays.json uebernommen, nicht erneut geprueft).",
+    "UNVERIFIED": "Nur aus Regel/Muster abgeleitet oder Quellen widersprechen sich."
+  },
+  "interpretationLimits": [
+    "cmegroup.com war am 2026-12-23 fuer automatisierte Abrufe gesperrt (403/Timeout). Offizielle Texte stammen aus Internet-Archive-Snapshots oder Suchauszuegen.",
+    "CME veroeffentlicht Feiertagszeiten laut eigener Seite meist erst ca. zwei Wochen vorher; 2027-Zeiten sind daher vorlaeufig.",
+    "Halt-/Close-Zeiten in CT sind die fuer EQUITIES gelisteten Zeiten der CME-Holiday-Schedules; Einzelprodukte koennen abweichen.",
+    "Tage ohne Eintrag gelten als regulaer (Mo-Fr). Weitere Ausnahmen (z. B. ungeplante Ausfaelle) siehe incidents."
+  ],
+  "sources": {
+    "CME_HS_MEM23": {
+      "url": "https://www.cmegroup.com/trading-hours/files/memorial-day-2023.pdf",
+      "kind": "official",
+      "via": "Internet-Archive-Snapshot 2023-04-20 (PDF-Text gelesen)",
+      "retrieved": "2026-12-23"
+    },
+    "CME_HS_JUN23": {
+      "url": "https://www.cmegroup.com/trading-hours/files/juneteenth-2023.pdf",
+      "kind": "official",
+      "via": "Internet-Archive-Snapshot 2023-06-13 (PDF-Text gelesen)",
+      "retrieved": "2026-12-23"
+    },
+    "CME_HS_JUL23": {
+      "url": "https://www.cmegroup.com/trading-hours/files/4th-of-july-2023.pdf",
+      "kind": "official",
+      "via": "Internet-Archive-Snapshot 2023-06-27 (PDF-Text gelesen)",
+      "retrieved": "2026-12-23"
+    },
+    "CME_HS_LAB23": {
+      "url": "https://www.cmegroup.com/trading-hours/files/labor-day-2023.pdf",
+      "kind": "official",
+      "via": "Internet-Archive-Snapshot 2023-08-02 (PDF-Text gelesen)",
+      "retrieved": "2026-12-23"
+    },
+    "CME_HS_THX23": {
+      "url": "https://www.cmegroup.com/trading-hours/files/thanksgiving-day-2023.pdf",
+      "kind": "official",
+      "via": "Internet-Archive-Snapshot 2023-12-03 (PDF-Text gelesen)",
+      "retrieved": "2026-12-23"
+    },
+    "CME_HS_XMAS23": {
+      "url": "https://www.cmegroup.com/trading-hours/files/christmas-day-2023.pdf",
+      "kind": "official",
+      "via": "Internet-Archive-Snapshot (PDF-Text gelesen)",
+      "retrieved": "2026-12-23"
+    },
+    "CME_HS_NY24": {
+      "url": "https://www.cmegroup.com/trading-hours/files/new-years-day-2024.pdf",
+      "kind": "official",
+      "via": "Internet-Archive-Snapshot (PDF-Text gelesen)",
+      "retrieved": "2026-12-23"
+    },
+    "CME_GF23": {
+      "url": "https://www.cmegroup.com/files/good-friday.pdf",
+      "kind": "official",
+      "via": "nur Suchmaschinen-Auszug ('EQUITIES TRADE DATE: FRI 7 APR 08:15 (CLOSED)'); Datei selbst nicht gelesen",
+      "retrieved": "2026-12-23"
+    },
+    "CME_GF23_ADV": {
+      "url": "https://www.cmegroup.com/tools-information/holiday-calendar/files/2023-good-friday-advisory.pdf",
+      "kind": "official",
+      "via": "nur Suchauszug ('Equities are open for an abbreviated session on April 7th but will not be settled')",
+      "retrieved": "2026-12-23"
+    },
+    "CME_PR_MOURN25": {
+      "url": "https://www.cmegroup.com/media-room/press-releases/2025/12/30/cme_group_announcestradinghoursforusnationaldayofmourningtohonor.html",
+      "kind": "official",
+      "via": "Internet-Archive-Snapshot (Text gelesen; Pressemitteilung vom 30.12.2024, URL-Pfad von CME so vergeben)",
+      "retrieved": "2026-12-23"
+    },
+    "CME_ADV25_012": {
+      "url": "https://cmegroup.com/content/dam/cmegroup/notices/clearing/2025/01/chadv25-012.pdf",
+      "kind": "official",
+      "via": "Internet-Archive-Snapshot (PDF-Text gelesen)",
+      "retrieved": "2026-12-23"
+    },
+    "CME_HS_MOURN25": {
+      "url": "https://www.cmegroup.com/trading-hours/files/day-of-mourning-january-9-2024.pdf",
+      "kind": "official",
+      "via": "NICHT lesbar (Archivkopie defekt, Original 403/Timeout)",
+      "retrieved": "2026-12-23"
+    },
+    "CME_ADV_MLK22": {
+      "url": "https://www.cmegroup.com/tools-information/holiday-calendar/files/2022-mlk-day-advisory.pdf",
+      "kind": "official",
+      "via": "Internet-Archive-Snapshot 2022-01-28 (PDF gelesen; nur Clearing-Feiertag, keine Globex-Zeiten)",
+      "retrieved": "2026-12-23"
+    },
+    "CME_ADV_JUN25": {
+      "url": "https://cmegroup.com/tools-information/holiday-calendar/files/2025/2025-juneteenth-clearing-advisory.pdf",
+      "kind": "official",
+      "via": "Internet-Archive-Snapshot 2024-12-14 (PDF gelesen; nur Clearing-Feiertag, keine Globex-Zeiten)",
+      "retrieved": "2026-12-23"
+    },
+    "CME_ADV_GF26": {
+      "url": "https://www.cmegroup.com/tools-information/holiday-calendar/files/2026/2026-good-friday-clearing-advisory.pdf",
+      "kind": "official",
+      "via": "nur Suchauszug ('Equities ... are open for an abbreviated session on April 3rd, but will not be settled'); Direktabruf Timeout",
+      "retrieved": "2026-12-23"
+    },
+    "CME_SETTLE_XMAS26": {
+      "url": "https://www.cmegroup.com/tools-information/holiday-calendar/files/2026/christmas-holiday-settlement-times-2026.pdf",
+      "kind": "official",
+      "via": "nur Suchauszug (keine Settlementpreise am 25.12.2026)",
+      "retrieved": "2026-12-23"
+    },
+    "CME_TH_PAGE": {
+      "url": "https://www.cmegroup.com/trading-hours.html",
+      "kind": "official",
+      "via": "nur Suchauszug (Globex-Feiertagsliste u.a. 'Christmas 24-26 December 2026', 'Good Friday 26-28 March 2027', 'Juneteenth 17-18 June 2027', '24-26 December 2027'; 'trading hours are usually finalized approximately two weeks prior to the holiday'); Direktabruf Timeout",
+      "retrieved": "2026-12-23"
+    },
+    "CME_JUN27": {
+      "url": "https://www.cmegroup.com/tools-information/holiday-calendar/files/2027/juneteenth-day-settlement-times-2027.pdf",
+      "kind": "official",
+      "via": "nur Suchauszug (beobachteter Feiertag 6/18/2027, Settlement normal am Do 17.06.)",
+      "retrieved": "2026-12-23"
+    },
+    "REPO_HOLIDAYS": {
+      "url": "config/calendars/cme-equity-holidays.json (Repo FOB-genesis)",
+      "kind": "secondary",
+      "via": "vorhandene Projektdatei vom 2026-12-22 mit eigenen (meist sekundaeren) Quellen; hier NICHT erneut geprueft",
+      "retrieved": "2026-12-23"
+    },
+    "IRONBEAM_GF26": {
+      "url": "https://www.ironbeam.com/good-friday-2026-futures-trading-hours/",
+      "kind": "secondary",
+      "via": "laut REPO_HOLIDAYS",
+      "retrieved": "2026-12-23"
+    },
+    "PIPBACK": {
+      "url": "https://pipback.com/tools/cme-holiday-schedule",
+      "kind": "secondary",
+      "via": "Suchauszug",
+      "retrieved": "2026-12-23"
+    },
+    "AMP_JUL26": {
+      "url": "https://www.ampfutures.com/news/holiday-trading-schedule-independence-day",
+      "kind": "secondary",
+      "via": "Suchauszug (Fr 03.07.2026 Close 12:00 CT)",
+      "retrieved": "2026-12-23"
+    },
+    "FORTUNE_OUTAGE": {
+      "url": "https://fortune.com/2025/11/28/cme-group-data-centre-problem-markets-blackout-issue/",
+      "kind": "secondary",
+      "via": "Suchauszug (CME-Sprecher: 'As of 9.30am ET, all CME group markets are reopened')",
+      "retrieved": "2026-12-23"
+    },
+    "US_DST_LAW": {
+      "url": "https://www.law.cornell.edu/uscode/text/15/260a",
+      "kind": "official-law",
+      "via": "direkt gelesen (15 U.S.C. 260a: 2:00 Ortszeit, 2. Sonntag Maerz bis 1. Sonntag November)",
+      "retrieved": "2026-12-23"
+    },
+    "EU_DST_DIR": {
+      "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32000L0084",
+      "kind": "official-law",
+      "via": "direkt gelesen (Richtlinie 2000/84/EG Art. 2/3: 01:00 GMT, letzter Sonntag Maerz bis letzter Sonntag Oktober)",
+      "retrieved": "2026-12-23"
+    }
+  },
+  "years": {
+    "2022": {
+      "dst": {
+        "US": {
+          "start": "2022-03-13",
+          "end": "2022-11-06",
+          "rule": "2:00 Ortszeit, 2. Sonntag Maerz / 1. Sonntag November",
+          "sources": [
+            "US_DST_LAW"
+          ],
+          "status": "VERIFIED_OFFICIAL"
+        },
+        "EU": {
+          "start": "2022-03-27",
+          "end": "2022-10-30",
+          "rule": "01:00 UTC, letzter Sonntag Maerz / letzter Sonntag Oktober",
+          "sources": [
+            "EU_DST_DIR"
+          ],
+          "status": "VERIFIED_OFFICIAL"
+        },
+        "mismatch": [
+          {
+            "from": "2022-03-13",
+            "to": "2022-03-26",
+            "effect": "ET->MEZ Differenz 5 h statt 6 h (USA schon Sommerzeit)"
+          },
+          {
+            "from": "2022-10-30",
+            "to": "2022-11-05",
+            "effect": "ET->MEZ Differenz 5 h statt 6 h (EU schon Winterzeit)"
+          }
+        ]
+      },
+      "days": [
+        {
+          "date": "2022-01-17",
+          "weekday": "Mo",
+          "name": "Martin Luther King Jr. Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2022-01-18",
+            "settlement": "keine eigene (Trade Date Di)"
+          },
+          "status": "OFFICIAL_DATE_ONLY",
+          "sources": [
+            "CME_ADV_MLK22"
+          ],
+          "note": "Clearing-Feiertag offiziell belegt; Halt-/Reopen-Zeit nach dem 2023 offiziell belegten Muster, fuer 2022 nicht gelesen."
+        },
+        {
+          "date": "2022-02-21",
+          "weekday": "Mo",
+          "name": "Presidents Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2022-02-22",
+            "settlement": "keine eigene"
+          },
+          "status": "UNVERIFIED",
+          "sources": [],
+          "note": "Nur Regel/Muster. CME-Advisory-Datei 2022 existiert laut Archiv-Index, Inhalt nicht gelesen."
+        },
+        {
+          "date": "2022-04-15",
+          "weekday": "Fr",
+          "name": "Good Friday",
+          "type": "FULL_CLOSURE",
+          "equity": {
+            "closeCt": null,
+            "closeEt": null,
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": null,
+            "settlement": "keine"
+          },
+          "status": "UNVERIFIED",
+          "sources": [],
+          "note": "NFP war am 01.04.2022 -> keine Kurzsitzung erwartet. Wiedereroeffnung So 17.04. 17:00 CT."
+        },
+        {
+          "date": "2022-05-30",
+          "weekday": "Mo",
+          "name": "Memorial Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2022-05-31",
+            "settlement": "keine eigene"
+          },
+          "status": "UNVERIFIED",
+          "sources": []
+        },
+        {
+          "date": "2022-06-20",
+          "weekday": "Mo",
+          "name": "Juneteenth (beobachtet, erste CME-Beobachtung)",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2022-06-21",
+            "settlement": "keine eigene"
+          },
+          "status": "UNVERIFIED",
+          "sources": [],
+          "note": "19.06.2022 war Sonntag; CME-Juneteenth-Advisory 2022 existiert laut Archiv-Index, Inhalt nicht gelesen."
+        },
+        {
+          "date": "2022-07-04",
+          "weekday": "Mo",
+          "name": "Independence Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2022-07-05",
+            "settlement": "keine eigene"
+          },
+          "status": "UNVERIFIED",
+          "sources": [],
+          "note": "Fr 01.07.2022 vermutlich regulaer (kein Vortags-Early-Close, da Feiertag Montag) - unbelegt."
+        },
+        {
+          "date": "2022-09-05",
+          "weekday": "Mo",
+          "name": "Labor Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2022-09-06",
+            "settlement": "keine eigene"
+          },
+          "status": "UNVERIFIED",
+          "sources": []
+        },
+        {
+          "date": "2022-11-24",
+          "weekday": "Do",
+          "name": "Thanksgiving Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2022-11-25",
+            "settlement": "keine eigene"
+          },
+          "status": "UNVERIFIED",
+          "sources": []
+        },
+        {
+          "date": "2022-11-25",
+          "weekday": "Fr",
+          "name": "Tag nach Thanksgiving",
+          "type": "EARLY_CLOSE",
+          "equity": {
+            "closeCt": "12:15",
+            "closeEt": "13:15",
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": "2022-11-25",
+            "settlement": "ja (verkuerzt)"
+          },
+          "status": "UNVERIFIED",
+          "sources": [],
+          "note": "Nach Close keine Wiedereroeffnung vor So 17:00 CT."
+        },
+        {
+          "date": "2022-12-26",
+          "weekday": "Mo",
+          "name": "Christmas Day (beobachtet)",
+          "type": "FULL_CLOSURE",
+          "equity": {
+            "closeCt": null,
+            "closeEt": null,
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": null,
+            "settlement": "keine"
+          },
+          "status": "UNVERIFIED",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ],
+          "note": "25.12.2022 Sonntag -> Mo geschlossen, Reopen Mo 17:00 CT fuer Trade Date Di 27.12. Fr 23.12.2022 vermutlich regulaer - unbelegt."
+        }
+      ]
+    },
+    "2023": {
+      "dst": {
+        "US": {
+          "start": "2023-03-12",
+          "end": "2023-11-05",
+          "rule": "2:00 Ortszeit, 2. Sonntag Maerz / 1. Sonntag November",
+          "sources": [
+            "US_DST_LAW"
+          ],
+          "status": "VERIFIED_OFFICIAL"
+        },
+        "EU": {
+          "start": "2023-03-26",
+          "end": "2023-10-29",
+          "rule": "01:00 UTC, letzter Sonntag Maerz / letzter Sonntag Oktober",
+          "sources": [
+            "EU_DST_DIR"
+          ],
+          "status": "VERIFIED_OFFICIAL"
+        },
+        "mismatch": [
+          {
+            "from": "2023-03-12",
+            "to": "2023-03-25",
+            "effect": "ET->MEZ Differenz 5 h statt 6 h (USA schon Sommerzeit)"
+          },
+          {
+            "from": "2023-10-29",
+            "to": "2023-11-04",
+            "effect": "ET->MEZ Differenz 5 h statt 6 h (EU schon Winterzeit)"
+          }
+        ]
+      },
+      "days": [
+        {
+          "date": "2023-01-02",
+          "weekday": "Mo",
+          "name": "New Year's Day (beobachtet)",
+          "type": "FULL_CLOSURE",
+          "equity": {
+            "closeCt": null,
+            "closeEt": null,
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": null,
+            "settlement": "keine"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ],
+          "note": "Repo-Quelle DTN IQFeed; nicht erneut geprueft."
+        },
+        {
+          "date": "2023-01-16",
+          "weekday": "Mo",
+          "name": "Martin Luther King Jr. Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2023-01-17",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2023-02-20",
+          "weekday": "Mo",
+          "name": "Presidents Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2023-02-21",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ],
+          "note": "Repo zitiert https://www.cmegroup.com/files/presidents-day.pdf; hier nicht gelesen."
+        },
+        {
+          "date": "2023-04-07",
+          "weekday": "Fr",
+          "name": "Good Friday (NFP-Tag, Kurzsitzung)",
+          "type": "ABBREVIATED_NO_SETTLEMENT",
+          "equity": {
+            "closeCt": "08:15",
+            "closeEt": "09:15",
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": "2023-04-07",
+            "settlement": "keine (Mark-to-Market mit Settlement vom 06.04.)"
+          },
+          "status": "OFFICIAL_EXCERPT",
+          "sources": [
+            "CME_GF23",
+            "CME_GF23_ADV"
+          ],
+          "note": "Sitzung Do 06.04. 17:00 CT bis Fr 07.04. 08:15 CT (= 09:15 ET). Danach Pause bis So 09.04. 17:00 CT."
+        },
+        {
+          "date": "2023-05-29",
+          "weekday": "Mo",
+          "name": "Memorial Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2023-05-30",
+            "settlement": "keine eigene (Trade Date Di 30.05.; Sonntagssitzung gehoert ebenfalls zu Di)"
+          },
+          "status": "VERIFIED_OFFICIAL",
+          "sources": [
+            "CME_HS_MEM23"
+          ]
+        },
+        {
+          "date": "2023-06-19",
+          "weekday": "Mo",
+          "name": "Juneteenth",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2023-06-20",
+            "settlement": "keine eigene"
+          },
+          "status": "VERIFIED_OFFICIAL",
+          "sources": [
+            "CME_HS_JUN23"
+          ]
+        },
+        {
+          "date": "2023-07-03",
+          "weekday": "Mo",
+          "name": "Vortag Independence Day",
+          "type": "EARLY_CLOSE",
+          "equity": {
+            "closeCt": "12:15",
+            "closeEt": "13:15",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2023-07-03",
+            "settlement": "ja"
+          },
+          "status": "VERIFIED_OFFICIAL",
+          "sources": [
+            "CME_HS_JUL23"
+          ],
+          "note": "Reopen 17:00 CT fuer Trade Date Mi 05.07."
+        },
+        {
+          "date": "2023-07-04",
+          "weekday": "Di",
+          "name": "Independence Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2023-07-05",
+            "settlement": "keine eigene"
+          },
+          "status": "VERIFIED_OFFICIAL",
+          "sources": [
+            "CME_HS_JUL23"
+          ]
+        },
+        {
+          "date": "2023-09-04",
+          "weekday": "Mo",
+          "name": "Labor Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2023-09-05",
+            "settlement": "keine eigene"
+          },
+          "status": "VERIFIED_OFFICIAL",
+          "sources": [
+            "CME_HS_LAB23"
+          ]
+        },
+        {
+          "date": "2023-11-23",
+          "weekday": "Do",
+          "name": "Thanksgiving Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2023-11-24",
+            "settlement": "keine eigene (Sitzung ab Mi 17:00 CT gehoert zu Trade Date Fr 24.11.)"
+          },
+          "status": "VERIFIED_OFFICIAL",
+          "sources": [
+            "CME_HS_THX23"
+          ]
+        },
+        {
+          "date": "2023-11-24",
+          "weekday": "Fr",
+          "name": "Tag nach Thanksgiving",
+          "type": "EARLY_CLOSE",
+          "equity": {
+            "closeCt": "12:15",
+            "closeEt": "13:15",
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": "2023-11-24",
+            "settlement": "ja (verkuerzt)"
+          },
+          "status": "VERIFIED_OFFICIAL",
+          "sources": [
+            "CME_HS_THX23"
+          ]
+        },
+        {
+          "date": "2023-12-25",
+          "weekday": "Mo",
+          "name": "Christmas Day",
+          "type": "FULL_CLOSURE",
+          "equity": {
+            "closeCt": null,
+            "closeEt": null,
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": null,
+            "settlement": "keine"
+          },
+          "status": "VERIFIED_OFFICIAL",
+          "sources": [
+            "CME_HS_XMAS23"
+          ],
+          "note": "Ganztags geschlossen, Reopen Mo 25.12. 17:00 CT fuer Trade Date Di 26.12."
+        }
+      ]
+    },
+    "2024": {
+      "dst": {
+        "US": {
+          "start": "2024-03-10",
+          "end": "2024-11-03",
+          "rule": "2:00 Ortszeit, 2. Sonntag Maerz / 1. Sonntag November",
+          "sources": [
+            "US_DST_LAW"
+          ],
+          "status": "VERIFIED_OFFICIAL"
+        },
+        "EU": {
+          "start": "2024-03-31",
+          "end": "2024-10-27",
+          "rule": "01:00 UTC, letzter Sonntag Maerz / letzter Sonntag Oktober",
+          "sources": [
+            "EU_DST_DIR"
+          ],
+          "status": "VERIFIED_OFFICIAL"
+        },
+        "mismatch": [
+          {
+            "from": "2024-03-10",
+            "to": "2024-03-30",
+            "effect": "ET->MEZ Differenz 5 h statt 6 h (USA schon Sommerzeit)"
+          },
+          {
+            "from": "2024-10-27",
+            "to": "2024-11-02",
+            "effect": "ET->MEZ Differenz 5 h statt 6 h (EU schon Winterzeit)"
+          }
+        ]
+      },
+      "days": [
+        {
+          "date": "2024-01-01",
+          "weekday": "Mo",
+          "name": "New Year's Day",
+          "type": "FULL_CLOSURE",
+          "equity": {
+            "closeCt": null,
+            "closeEt": null,
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": null,
+            "settlement": "keine"
+          },
+          "status": "VERIFIED_OFFICIAL",
+          "sources": [
+            "CME_HS_NY24"
+          ],
+          "note": "Reopen Mo 01.01. 17:00 CT fuer Trade Date Di 02.01."
+        },
+        {
+          "date": "2024-01-15",
+          "weekday": "Mo",
+          "name": "Martin Luther King Jr. Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2024-01-16",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2024-02-19",
+          "weekday": "Mo",
+          "name": "Presidents Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2024-02-20",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2024-03-29",
+          "weekday": "Fr",
+          "name": "Good Friday",
+          "type": "FULL_CLOSURE",
+          "equity": {
+            "closeCt": null,
+            "closeEt": null,
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": null,
+            "settlement": "keine"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ],
+          "note": "NFP am 05.04.2024 -> keine Kurzsitzung."
+        },
+        {
+          "date": "2024-05-27",
+          "weekday": "Mo",
+          "name": "Memorial Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2024-05-28",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2024-06-19",
+          "weekday": "Mi",
+          "name": "Juneteenth",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2024-06-20",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2024-07-03",
+          "weekday": "Mi",
+          "name": "Vortag Independence Day",
+          "type": "EARLY_CLOSE",
+          "equity": {
+            "closeCt": "12:15",
+            "closeEt": "13:15",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2024-07-03",
+            "settlement": "ja"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2024-07-04",
+          "weekday": "Do",
+          "name": "Independence Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2024-07-05",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2024-09-02",
+          "weekday": "Mo",
+          "name": "Labor Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2024-09-03",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2024-11-28",
+          "weekday": "Do",
+          "name": "Thanksgiving Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2024-11-29",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2024-11-29",
+          "weekday": "Fr",
+          "name": "Tag nach Thanksgiving",
+          "type": "EARLY_CLOSE",
+          "equity": {
+            "closeCt": "12:15",
+            "closeEt": "13:15",
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": "2024-11-29",
+            "settlement": "ja (verkuerzt)"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2024-12-24",
+          "weekday": "Di",
+          "name": "Heiligabend",
+          "type": "EARLY_CLOSE",
+          "equity": {
+            "closeCt": "12:15",
+            "closeEt": "13:15",
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": "2024-12-24",
+            "settlement": "ja (verkuerzt)"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ],
+          "note": "Keine Abendsitzung; 25.12. geschlossen, Reopen 25.12. 17:00 CT fuer Trade Date 26.12. (Muster 2023, fuer 2024 unbelegt)."
+        },
+        {
+          "date": "2024-12-25",
+          "weekday": "Mi",
+          "name": "Christmas Day",
+          "type": "FULL_CLOSURE",
+          "equity": {
+            "closeCt": null,
+            "closeEt": null,
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": null,
+            "settlement": "keine"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        }
+      ]
+    },
+    "2025": {
+      "dst": {
+        "US": {
+          "start": "2025-03-09",
+          "end": "2025-11-02",
+          "rule": "2:00 Ortszeit, 2. Sonntag Maerz / 1. Sonntag November",
+          "sources": [
+            "US_DST_LAW"
+          ],
+          "status": "VERIFIED_OFFICIAL"
+        },
+        "EU": {
+          "start": "2025-03-30",
+          "end": "2025-10-26",
+          "rule": "01:00 UTC, letzter Sonntag Maerz / letzter Sonntag Oktober",
+          "sources": [
+            "EU_DST_DIR"
+          ],
+          "status": "VERIFIED_OFFICIAL"
+        },
+        "mismatch": [
+          {
+            "from": "2025-03-09",
+            "to": "2025-03-29",
+            "effect": "ET->MEZ Differenz 5 h statt 6 h (USA schon Sommerzeit)"
+          },
+          {
+            "from": "2025-10-26",
+            "to": "2025-11-01",
+            "effect": "ET->MEZ Differenz 5 h statt 6 h (EU schon Winterzeit)"
+          }
+        ]
+      },
+      "days": [
+        {
+          "date": "2025-01-01",
+          "weekday": "Mi",
+          "name": "New Year's Day",
+          "type": "FULL_CLOSURE",
+          "equity": {
+            "closeCt": null,
+            "closeEt": null,
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": null,
+            "settlement": "keine"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2025-01-09",
+          "weekday": "Do",
+          "name": "National Day of Mourning (Jimmy Carter)",
+          "type": "EXCEPTIONAL",
+          "equity": {
+            "closeCt": "08:30",
+            "closeEt": "09:30",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2025-01-09",
+            "settlement": "Settlement vom 08.01. uebernommen (kopiert); Clearing-Geschaeftstag"
+          },
+          "status": "VERIFIED_OFFICIAL",
+          "sources": [
+            "CME_PR_MOURN25",
+            "CME_ADV25_012",
+            "CME_HS_MOURN25"
+          ],
+          "note": "'U.S. equity markets will be open until 8:30 a.m. CT on January 9' (= 09:30 ET); Reopen 17:00 CT fuer Trade Date 10.01. Cash-Boersen NYSE/Nasdaq geschlossen."
+        },
+        {
+          "date": "2025-01-20",
+          "weekday": "Mo",
+          "name": "Martin Luther King Jr. Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2025-01-21",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2025-02-17",
+          "weekday": "Mo",
+          "name": "Presidents Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2025-02-18",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2025-04-18",
+          "weekday": "Fr",
+          "name": "Good Friday",
+          "type": "FULL_CLOSURE",
+          "equity": {
+            "closeCt": null,
+            "closeEt": null,
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": null,
+            "settlement": "keine"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ],
+          "note": "NFP am 04.04.2025 -> keine Kurzsitzung."
+        },
+        {
+          "date": "2025-05-26",
+          "weekday": "Mo",
+          "name": "Memorial Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2025-05-27",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2025-06-19",
+          "weekday": "Do",
+          "name": "Juneteenth",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2025-06-20",
+            "settlement": "keine eigene"
+          },
+          "status": "OFFICIAL_DATE_ONLY",
+          "sources": [
+            "CME_ADV_JUN25",
+            "REPO_HOLIDAYS"
+          ],
+          "note": "Feiertag offiziell (Clearing-Advisory gelesen); Zeiten sekundaer."
+        },
+        {
+          "date": "2025-07-03",
+          "weekday": "Do",
+          "name": "Vortag Independence Day",
+          "type": "EARLY_CLOSE",
+          "equity": {
+            "closeCt": "12:15",
+            "closeEt": "13:15",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2025-07-03",
+            "settlement": "ja"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2025-07-04",
+          "weekday": "Fr",
+          "name": "Independence Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": "2025-07-07",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ],
+          "note": "Freitag: nach dem Halt keine Wiedereroeffnung vor So 17:00 CT."
+        },
+        {
+          "date": "2025-09-01",
+          "weekday": "Mo",
+          "name": "Labor Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2025-09-02",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2025-11-27",
+          "weekday": "Do",
+          "name": "Thanksgiving Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2025-11-28",
+            "settlement": "keine eigene"
+          },
+          "status": "UNVERIFIED",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ],
+          "note": "Zusaetzlich: CME-Globex-Ausfall ab Abend 27.11. (siehe incidents)."
+        },
+        {
+          "date": "2025-11-28",
+          "weekday": "Fr",
+          "name": "Tag nach Thanksgiving",
+          "type": "EARLY_CLOSE",
+          "equity": {
+            "closeCt": "12:15",
+            "closeEt": "13:15",
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": "2025-11-28",
+            "settlement": "ja (verkuerzt)"
+          },
+          "status": "UNVERIFIED",
+          "sources": [
+            "REPO_HOLIDAYS",
+            "FORTUNE_OUTAGE"
+          ],
+          "note": "Ausfall bis ca. 08:30 CT (09:30 ET laut CME-Sprecher, Sekundaerquelle)."
+        },
+        {
+          "date": "2025-12-24",
+          "weekday": "Mi",
+          "name": "Heiligabend",
+          "type": "EARLY_CLOSE",
+          "equity": {
+            "closeCt": "12:15",
+            "closeEt": "13:15",
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": "2025-12-24",
+            "settlement": "ja (verkuerzt)"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2025-12-25",
+          "weekday": "Do",
+          "name": "Christmas Day",
+          "type": "FULL_CLOSURE",
+          "equity": {
+            "closeCt": null,
+            "closeEt": null,
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": null,
+            "settlement": "keine"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        }
+      ]
+    },
+    "2026": {
+      "dst": {
+        "US": {
+          "start": "2026-03-08",
+          "end": "2026-11-01",
+          "rule": "2:00 Ortszeit, 2. Sonntag Maerz / 1. Sonntag November",
+          "sources": [
+            "US_DST_LAW"
+          ],
+          "status": "VERIFIED_OFFICIAL"
+        },
+        "EU": {
+          "start": "2026-03-29",
+          "end": "2026-10-25",
+          "rule": "01:00 UTC, letzter Sonntag Maerz / letzter Sonntag Oktober",
+          "sources": [
+            "EU_DST_DIR"
+          ],
+          "status": "VERIFIED_OFFICIAL"
+        },
+        "mismatch": [
+          {
+            "from": "2026-03-08",
+            "to": "2026-03-28",
+            "effect": "ET->MEZ Differenz 5 h statt 6 h (USA schon Sommerzeit)"
+          },
+          {
+            "from": "2026-10-25",
+            "to": "2026-10-31",
+            "effect": "ET->MEZ Differenz 5 h statt 6 h (EU schon Winterzeit)"
+          }
+        ]
+      },
+      "days": [
+        {
+          "date": "2026-01-01",
+          "weekday": "Do",
+          "name": "New Year's Day",
+          "type": "FULL_CLOSURE",
+          "equity": {
+            "closeCt": null,
+            "closeEt": null,
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": null,
+            "settlement": "keine"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2026-01-19",
+          "weekday": "Mo",
+          "name": "Martin Luther King Jr. Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2026-01-20",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2026-02-16",
+          "weekday": "Mo",
+          "name": "Presidents Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2026-02-17",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2026-04-03",
+          "weekday": "Fr",
+          "name": "Good Friday (NFP-Tag, Kurzsitzung)",
+          "type": "ABBREVIATED_NO_SETTLEMENT",
+          "equity": {
+            "closeCt": "08:15",
+            "closeEt": "09:15",
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": "2026-04-03",
+            "settlement": "keine (Mark-to-Market mit Settlement vom 02.04.)"
+          },
+          "status": "OFFICIAL_EXCERPT",
+          "sources": [
+            "CME_ADV_GF26",
+            "IRONBEAM_GF26"
+          ],
+          "note": "Kurzsitzung offiziell (Advisory-Auszug); Schlusszeit 08:15 CT nur sekundaer belegt."
+        },
+        {
+          "date": "2026-05-25",
+          "weekday": "Mo",
+          "name": "Memorial Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2026-05-26",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2026-06-19",
+          "weekday": "Fr",
+          "name": "Juneteenth",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": "2026-06-22",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ],
+          "note": "Freitag: nach dem Halt keine Wiedereroeffnung vor So 17:00 CT. Verfall M26 deshalb Do 18.06. (offiziell, Rolltabelle)."
+        },
+        {
+          "date": "2026-07-03",
+          "weekday": "Fr",
+          "name": "Independence Day (beobachtet)",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": "2026-07-06",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS",
+            "AMP_JUL26",
+            "PIPBACK"
+          ],
+          "note": "Freitag: nach dem Halt keine Wiedereroeffnung vor So 17:00 CT. Do 02.07.2026 vermutlich regulaer - unbelegt."
+        },
+        {
+          "date": "2026-09-07",
+          "weekday": "Mo",
+          "name": "Labor Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2026-09-08",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2026-11-26",
+          "weekday": "Do",
+          "name": "Thanksgiving Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2026-11-27",
+            "settlement": "keine eigene"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2026-11-27",
+          "weekday": "Fr",
+          "name": "Tag nach Thanksgiving",
+          "type": "EARLY_CLOSE",
+          "equity": {
+            "closeCt": "12:15",
+            "closeEt": "13:15",
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": "2026-11-27",
+            "settlement": "ja (verkuerzt)"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2026-12-24",
+          "weekday": "Do",
+          "name": "Heiligabend",
+          "type": "EARLY_CLOSE",
+          "equity": {
+            "closeCt": "12:15",
+            "closeEt": "13:15",
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": "2026-12-24",
+            "settlement": "ja (verkuerzt)"
+          },
+          "status": "SECONDARY",
+          "sources": [
+            "PIPBACK",
+            "CME_TH_PAGE"
+          ],
+          "note": "CME-Seite fuehrt 'Christmas 24-26 December 2026' (Auszug); Zeit 12:15 CT nur sekundaer. Reopen So 27.12. 17:00 CT."
+        },
+        {
+          "date": "2026-12-25",
+          "weekday": "Fr",
+          "name": "Christmas Day",
+          "type": "FULL_CLOSURE",
+          "equity": {
+            "closeCt": null,
+            "closeEt": null,
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": null,
+            "settlement": "keine"
+          },
+          "status": "OFFICIAL_EXCERPT",
+          "sources": [
+            "CME_SETTLE_XMAS26",
+            "CME_TH_PAGE"
+          ]
+        }
+      ]
+    },
+    "2027": {
+      "dst": {
+        "US": {
+          "start": "2027-03-14",
+          "end": "2027-11-07",
+          "rule": "2:00 Ortszeit, 2. Sonntag Maerz / 1. Sonntag November",
+          "sources": [
+            "US_DST_LAW"
+          ],
+          "status": "VERIFIED_OFFICIAL"
+        },
+        "EU": {
+          "start": "2027-03-28",
+          "end": "2027-10-31",
+          "rule": "01:00 UTC, letzter Sonntag Maerz / letzter Sonntag Oktober",
+          "sources": [
+            "EU_DST_DIR"
+          ],
+          "status": "VERIFIED_OFFICIAL"
+        },
+        "mismatch": [
+          {
+            "from": "2027-03-14",
+            "to": "2027-03-27",
+            "effect": "ET->MEZ Differenz 5 h statt 6 h (USA schon Sommerzeit)"
+          },
+          {
+            "from": "2027-10-31",
+            "to": "2027-11-06",
+            "effect": "ET->MEZ Differenz 5 h statt 6 h (EU schon Winterzeit)"
+          }
+        ]
+      },
+      "days": [
+        {
+          "date": "2027-01-01",
+          "weekday": "Fr",
+          "name": "New Year's Day",
+          "type": "FULL_CLOSURE",
+          "equity": {
+            "closeCt": null,
+            "closeEt": null,
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": null,
+            "settlement": "keine"
+          },
+          "status": "OFFICIAL_EXCERPT",
+          "sources": [
+            "CME_TH_PAGE",
+            "REPO_HOLIDAYS"
+          ],
+          "note": "Freitag; Reopen So 03.01. 17:00 CT. Do 31.12.2026 vermutlich regulaer - unbelegt."
+        },
+        {
+          "date": "2027-01-18",
+          "weekday": "Mo",
+          "name": "Martin Luther King Jr. Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2027-01-19",
+            "settlement": "keine eigene"
+          },
+          "status": "UNVERIFIED",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ],
+          "note": "Datum laut CME-Kalender (Repo), Zeit nach Regel."
+        },
+        {
+          "date": "2027-02-15",
+          "weekday": "Mo",
+          "name": "Presidents Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2027-02-16",
+            "settlement": "keine eigene"
+          },
+          "status": "UNVERIFIED",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2027-03-26",
+          "weekday": "Fr",
+          "name": "Good Friday",
+          "type": "FULL_CLOSURE",
+          "equity": {
+            "closeCt": null,
+            "closeEt": null,
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": null,
+            "settlement": "keine"
+          },
+          "status": "OFFICIAL_EXCERPT",
+          "sources": [
+            "CME_TH_PAGE"
+          ],
+          "note": "Auszug: 'no trading for the March 26 trade date'. NFP am 02.04.2027 -> keine Kurzsitzung."
+        },
+        {
+          "date": "2027-05-31",
+          "weekday": "Mo",
+          "name": "Memorial Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2027-06-01",
+            "settlement": "keine eigene"
+          },
+          "status": "UNVERIFIED",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2027-06-18",
+          "weekday": "Fr",
+          "name": "Juneteenth (beobachtet)",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": "2027-06-21 (?)",
+            "settlement": "keine eigene; Settlement Do 17.06."
+          },
+          "status": "UNVERIFIED",
+          "sources": [
+            "CME_JUN27",
+            "CME_TH_PAGE"
+          ],
+          "note": "Feiertag offiziell (Auszug); Halt-Zeit und Trade-Date-Zuordnung unbelegt. Folge fuer M27-Verfall siehe Rollkalender."
+        },
+        {
+          "date": "2027-07-05",
+          "weekday": "Mo",
+          "name": "Independence Day (beobachtet)",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2027-07-06",
+            "settlement": "keine eigene"
+          },
+          "status": "UNVERIFIED",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ],
+          "note": "04.07.2027 Sonntag. Fr 02.07.2027 vermutlich regulaer - unbelegt."
+        },
+        {
+          "date": "2027-09-06",
+          "weekday": "Mo",
+          "name": "Labor Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2027-09-07",
+            "settlement": "keine eigene"
+          },
+          "status": "UNVERIFIED",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2027-11-25",
+          "weekday": "Do",
+          "name": "Thanksgiving Day",
+          "type": "HOLIDAY_HALT",
+          "equity": {
+            "closeCt": "12:00",
+            "closeEt": "13:00",
+            "reopenCt": "17:00",
+            "reopenEt": "18:00",
+            "cmeTradeDate": "2027-11-26",
+            "settlement": "keine eigene"
+          },
+          "status": "UNVERIFIED",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2027-11-26",
+          "weekday": "Fr",
+          "name": "Tag nach Thanksgiving",
+          "type": "EARLY_CLOSE",
+          "equity": {
+            "closeCt": "12:15",
+            "closeEt": "13:15",
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": "2027-11-26",
+            "settlement": "ja (verkuerzt)"
+          },
+          "status": "UNVERIFIED",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ]
+        },
+        {
+          "date": "2027-12-23",
+          "weekday": "Do",
+          "name": "Vortag Christmas (beobachtet)",
+          "type": "EARLY_CLOSE",
+          "equity": {
+            "closeCt": "12:15",
+            "closeEt": "13:15",
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": "2027-12-23",
+            "settlement": "unklar"
+          },
+          "status": "UNVERIFIED",
+          "sources": [
+            "REPO_HOLIDAYS"
+          ],
+          "note": "Ob Equity-Futures am Do 23.12.2027 frueh schliessen, ist NICHT belegt (Auszug nennt 12:00 CT nur fuer den Parkett-/Floor-Kalender). Konservativ als moeglicher Early Close gefuehrt."
+        },
+        {
+          "date": "2027-12-24",
+          "weekday": "Fr",
+          "name": "Christmas Day (beobachtet)",
+          "type": "FULL_CLOSURE",
+          "equity": {
+            "closeCt": null,
+            "closeEt": null,
+            "reopenCt": null,
+            "reopenEt": null,
+            "cmeTradeDate": null,
+            "settlement": "keine"
+          },
+          "status": "OFFICIAL_EXCERPT",
+          "sources": [
+            "CME_TH_PAGE"
+          ],
+          "note": "25.12.2027 Samstag; Reopen So 26.12. 17:00 CT (Annahme)."
+        }
+      ]
+    }
+  },
+  "incidents": [
+    {
+      "from": "2025-11-27",
+      "to": "2025-11-28",
+      "name": "CME-Globex-Ausfall (Kuehlung Rechenzentrum CyrusOne CHI1)",
+      "detail": "Halt am Abend 27.11. (Beginn laut Presse ca. 20:40 CT, nicht verifiziert), volle Wiedereroeffnung 28.11. ca. 08:30 CT / 09:30 ET laut CME-Sprecher (Fortune); andere Berichte 09:20 ET.",
+      "status": "SECONDARY",
+      "sources": [
+        "FORTUNE_OUTAGE",
+        "REPO_HOLIDAYS"
+      ],
+      "consequence": "Im Backtest als Datenluecke behandeln; Session 28.11. ist doppelt verkuerzt."
+    }
+  ]
+}

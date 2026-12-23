@@ -429,6 +429,30 @@ class DownloadManagerTests(unittest.TestCase):
         self.assertTrue(staged and all(f == "job.json" for f in staged))
         self.assertEqual(len([f for f in os.listdir(os.path.join(self.tmp, "audit")) if f.endswith(".zst")]), 1)
 
+    def test_api_import_resumes_from_staging_after_crash_without_new_request(self):
+        api = os.path.join(self.tmp, "api"); stg = os.path.join(api, "_genesis_staging")
+        job = tickdb2.Job(stg, "crashed1")
+        raw = _raw_lines(n=2600, start=datetime(2026, 11, 30, 23, 0, 1, tzinfo=timezone.utc)).replace(b"\r\n", b"\n")
+        # 2600 s reichen nicht fuer den ganzen Tag -> Status egal; es geht um Wiederaufnahme ohne neuen Auftrag
+        os.makedirs(job.dir); open(os.path.join(job.dir, "ticks_crash.ndjson"), "wb").write(raw)
+        job.set("RAW_COMPLETE", day="2026-12-01", contract="MNQ.CONT", rawFile="ticks_crash.ndjson",
+                result={"probe": "fake", "instrument": "MNQ", "tickSize": 0.25, "isReplay": False,
+                        "step": {"answered": True, "requestedFromUtc": "2026-11-30T23:00:00Z", "requestedToUtc": "2026-12-01T22:00:00Z"}})
+        job.set("PARSING")                                                   # Absturz mitten im Import
+        cfg = dict(self.cfg, source="api", apiDir=api, apiPollSeconds=0.05, apiTimeoutSeconds=0.3, maxRetries=0,
+                   tickdbRoot=os.path.join(self.tmp, "cont"), backupRoot=os.path.join(self.tmp, "bk"), to="2026-12-01",
+                   forwardFrom=None, reservesGB={"*": 0}, needPerDayGB={"db": 0, "backup": 0, "staging": 0})
+        json.dump(cfg, open(self.cp, "w"))
+        self.assertEqual(self.dlm.main(["run", "--config", self.cp]), 0)
+        d = self._state()["days"]["2026-12-01"]
+        self.assertNotIn("attempts", d)                                     # kein neuer API-Auftrag
+        self.assertFalse(os.path.isdir(os.path.join(api, "requests")))
+        self.assertEqual(d["trades"], 2600)
+        self.assertTrue(d["rawRetired"], d.get("rawKeptBecause"))
+        m = json.load(open(os.path.join(self.tmp, "cont", "MNQ", "MNQ.CONT", "2026", "2026-12-01.manifest.json")))
+        self.assertEqual(m["qualityChecks"]["Q12_lossless"]["result"], "PASS")
+        self.assertEqual(m["qualityChecks"]["completeness"]["vsExchange"][:12], "NICHT BELEGB")
+
     def test_api_source_unclaimed_request_is_withdrawn(self):
         api = os.path.join(self.tmp, "api")
         cfg = dict(self.cfg, source="api", apiDir=api, apiPollSeconds=0.05, apiTimeoutSeconds=0.3, maxRetries=0,

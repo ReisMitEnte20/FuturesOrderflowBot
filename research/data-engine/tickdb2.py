@@ -244,6 +244,74 @@ def assess(cols: dict, day: date, tick_size: float, continuous: bool, evidence: 
     return {"status": status, "statusReasons": why, "legacyStatus": old, "priceJumps": jumps, **a, **qa}
 
 
+DROPOUT_SHARE = 0.02           # NY-Kernzeit-Minute mit < 2 % des Median-Minutenvolumens -> Volumenaussetzer
+
+
+def _q(result: str, detail) -> dict:
+    return {"result": result, "detail": detail}
+
+
+def qchecks(cols: dict, day: date, q: dict, evidence: dict, verification: dict, file_ok: bool) -> dict:
+    """GENESIS Q1-Q15 je Tag (PASS / WARN / FAIL / NOT_AVAILABLE) und die vier Vollstaendigkeitsebenen.
+    Doppelte Zeilen werden nur gezaehlt, nie entfernt (zwei gleiche Trades koennen echt sein)."""
+    from datetime import time as dtime
+    sess = globex.session(day)
+    n = len(cols["ts"])
+    rth_a = int(globex.to_utc(day, dtime(9, 30)).timestamp()) // 60
+    rth_b = int(globex.to_utc(day, dtime(16, 0)).timestamp()) // 60
+    if sess.kind == "EARLY":
+        rth_b = min(rth_b, int(sess.end_utc.timestamp()) // 60)
+    mins = {r[0]: r[5] for r in q["minuteBars"]["rows"]}
+    rth_vols = [mins.get(m, 0) for m in range(rth_a, rth_b)]
+    med = float(np.median(rth_vols)) if rth_vols else 0.0
+    drops = [tickdb._iso_ns(m * 60_000_000_000)[:16] + "Z" for m, v in zip(range(rth_a, rth_b), rth_vols) if v < DROPOUT_SHARE * med]
+    out = {
+        "Q1_file_integrity": _q("PASS" if file_ok else "FAIL", "Parquet neu gelesen, Datei-SHA-256 und kanonische SHA-256 gleich"),
+        "Q2_instrument_contract": _q("PASS" if evidence.get("contractVerified") else "FAIL",
+                                     {"sourceInstrument": evidence.get("sourceInstrument"), "contractKind": evidence.get("contractKind"),
+                                      "frontHint": evidence.get("frontHint")}),
+        "Q3_time_range": _q("PASS" if evidence.get("requestCoversSession") else "FAIL",
+                            {"session": [globex.iso(sess.start_utc), globex.iso(sess.end_utc)],
+                             "requested": [evidence.get("requestedFromUtc"), evidence.get("requestedToUtc")],
+                             "first": q.get("firstTradeUtc"), "last": q.get("lastTradeUtc")}),
+        "Q4_order": _q("PASS" if not q["timeOrderViolations"] else "FAIL", {"timeReversals": q["timeOrderViolations"]}),
+        "Q5_duplicates": _q("PASS", {"identicalNeighbourRows": q["identicalNeighbourRows"],
+                                     "note": "gezaehlt, nicht entfernt - Reihenfolge der Quelle bleibt erhalten"}),
+        "Q6_volume": _q("PASS" if n and int(cols["volume"].min()) > 0 else ("FAIL" if n else "NOT_AVAILABLE"),
+                        {"sum": int(cols["volume"].sum()) if n else 0, "max": int(cols["volume"].max()) if n else 0}),
+        "Q7_aggressor": _q("PASS" if not q["tradesWithoutAggressor"] else "WARN",
+                           {"withoutSide": q["tradesWithoutAggressor"],
+                            "sideEqualsTickSide": bool(np.array_equal(cols["side"], cols["side_tick"])),
+                            "tickSideEqualsCumSideShare": round(float(np.mean(cols["side_tick"] == cols["side_cum"])), 6) if n else None}),
+        "Q8_session_coverage": _q("PASS" if all(v is None or v >= 99.0 for v in q["sessionCoveragePct"].values()) else "WARN",
+                                  q["sessionCoveragePct"]),
+        "Q9_gaps": _q("PASS" if not q.get("rthGapCount") and q["maxGapSeconds"] <= tickdb.PARTIAL_GAP_SECONDS else "WARN",
+                      {"rthGaps": q.get("rthGaps"), "maxGapSeconds": q["maxGapSeconds"], "gapsOver120s": q.get("gapsOver120sCount")}),
+        "Q10_volume_dropouts": _q("PASS" if not drops else "WARN", {"rthMedianMinuteVolume": med, "minutesBelow2pct": drops[:30],
+                                                                   "count": len(drops)}),
+        "Q11_independent_source": _q("NOT_AVAILABLE", "keine zweite unabhaengige Quelle fuer diesen Tag verglichen"),
+        "Q12_lossless": _q("PASS" if verification.get("perTradeEqual") and verification.get("rawRoundTripIdentical") else
+                           ("WARN" if verification.get("perTradeEqual") else "FAIL"),
+                           {"perTradeEqual": verification.get("perTradeEqual"),
+                            "rawRoundTripIdentical": verification.get("rawRoundTripIdentical")}),
+        "Q13_calendar": _q("WARN" if "ausserhalb" in (sess.note or "") else "PASS", {"kind": sess.kind, "note": sess.note}),
+        "Q14_roll": _q("FAIL" if q.get("priceJumps") else ("WARN" if evidence.get("rollDay") else "PASS"),
+                       {"intradayJumps": q.get("priceJumps"), "rollDayByCalendar": evidence.get("rollDay"),
+                        "note": "Endloskontrakt unadjustiert; Rollzeitpunkt von ATAS (volumenbasiert) nicht belegt"
+                                if evidence.get("contractKind") == "continuous" else None}),
+        "Q15_provenance": _q("PASS" if verification.get("rawSha256") else "FAIL",
+                             {"rawSha256": verification.get("rawSha256"), "probeReport": evidence.get("probeReport"),
+                              "request": evidence.get("request")}),
+    }
+    out["completeness"] = {
+        "vsApiAnswer": verification.get("perTradeEqual") is True,
+        "temporal": out["Q9_gaps"]["result"] == "PASS" and out["Q8_session_coverage"]["result"] == "PASS",
+        "independentSource": False,
+        "vsExchange": "NICHT BELEGBAR (eine ATAS-Quelle allein beweist keine vollstaendige Boersenhistorie)",
+    }
+    return out
+
+
 # --------------------------------------------------------------------------------------------------- Staging + Import
 
 class Job:
@@ -384,6 +452,8 @@ def import_staged(job: Job, raw_path: str, primary_root: str, backup_root: str |
                  "sha256": file_sha, "contentSha256": canon, "compression": f"zstd-{ZSTD_LEVEL}+delta"},
         "createdUtc": now_iso(),
     }
+    manifest["qualityChecks"] = qchecks(cols, day, qa, evidence | {"request": source.get("request")},
+                                        manifest["verification"] | {"perTradeEqual": True}, file_ok=True)
     targets = [(primary_root, tmp, pq_path, man_path)]
     if backup_root:
         targets.append((backup_root, bk_tmp, bk_pq, bk_pq.replace(".parquet", ".manifest.json")))
@@ -485,3 +555,36 @@ def verify_day(root: str, man_path: str) -> dict:
     except Exception as e:  # noqa: BLE001
         res["why"] = f"nicht lesbar: {e}"
     return res
+
+
+def requalify(root: str, man_path: str, backup_root: str | None = None, evidence_extra: dict | None = None) -> dict:
+    """Qualitaetsbewertung eines veroeffentlichten Tages aus der (verlustfreien) Parquet-Datei neu berechnen, z. B. nach
+    neuen Pruefregeln. Die Tagesdatei bleibt unveraendert; nur das Manifest (Primaer + Backup) wird atomar ersetzt."""
+    m = json.load(open(man_path, encoding="utf-8"))
+    v = verify_day(root, man_path)
+    if not v["ok"]:
+        raise RuntimeError(f"{m['tradingDay']}: {v.get('why')}")
+    p = os.path.join(root, m["file"]["path"])
+    cols = read_cols(p)
+    day = date.fromisoformat(m["tradingDay"])
+    ev = dict(m["evidence"], **(evidence_extra or {}))
+    tick = float(m["source"].get("tickSize", 0.25))
+    qa = assess(cols, day, tick, m["contractKind"] == "continuous", ev)
+    keep = {k: m[k] for k in ("schema", "instrument", "contract", "tradingDay", "contractKind", "session", "source",
+                              "verification", "file", "createdUtc", "trades", "volume", "buyVolume", "sellVolume",
+                              "unknownVolume", "delta", "ohlc", "qualityFlags")}
+    new = keep | {"status": qa["status"], "statusReasons": qa["statusReasons"], "legacyStatus": qa["legacyStatus"]} | \
+        {k: x for k, x in qa.items() if k not in ("status", "statusReasons", "legacyStatus")} | \
+        {"evidence": ev, "requalifiedUtc": now_iso()}
+    new["qualityChecks"] = qchecks(cols, day, qa, ev | {"request": m["source"].get("request")},
+                                   m["verification"], file_ok=True)
+    roots = [root] + ([backup_root] if backup_root else [])
+    for r in roots:
+        mp = os.path.join(r, os.path.relpath(man_path, root))
+        if r != root and not verify_day(r, mp)["ok"]:
+            raise RuntimeError(f"Backup {mp} nicht gleich")
+        with open(mp + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(new, f, indent=1)
+        os.replace(mp + ".tmp", mp)
+        build_catalog(r)
+    return new
