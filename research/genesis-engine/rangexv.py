@@ -39,6 +39,7 @@ class Bar:
     ticks: int = 0
     t_last: int = 0
     closed_by: str = ""    # "up" | "down" | "session_end"
+    i0: int = 0            # Index des ersten Trades (Feed-Reihenfolge); Abschluss bekannt bei i0 der Folgekerze
     fp: dict = field(default_factory=dict)
 
     @property
@@ -79,7 +80,7 @@ def build_session(price_ticks, volume, side, ts, scale: int, period: int = PERIO
                 oprev = cur.o; n_sess += 1
                 bars.append(cur); cur = None
         if cur is None:                                                        # R7/R8
-            cur = Bar(t=tt[i], o=p, h=p, l=p, c=p)
+            cur = Bar(t=tt[i], o=p, h=p, l=p, c=p, i0=i)
         if p > cur.h: cur.h = p
         if p < cur.l: cur.l = p
         cur.c = p; cur.t_last = tt[i]

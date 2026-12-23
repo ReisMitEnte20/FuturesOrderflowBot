@@ -26,7 +26,8 @@ class RegisterViolation(RuntimeError):
 
 
 def load_split(path: str = SPLIT) -> dict:
-    return json.load(open(path, encoding="utf-8"))
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
 
 
 def blocks_for(start: str, end: str, split: dict | None = None) -> list[dict]:
@@ -54,7 +55,8 @@ def check_use(start: str, end: str, purpose: str, split: dict | None = None, log
 def _read_log(path: str) -> list[dict]:
     if not os.path.exists(path):
         return []
-    return [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
+    with open(path, encoding="utf-8") as f:
+        return [json.loads(l) for l in f if l.strip()]
 
 
 def log_experiment(strategy: str, config_id: str, params: dict, start: str, end: str, purpose: str, result: dict,
@@ -76,14 +78,16 @@ def counts(log_path: str = LOG) -> dict:
 
 
 def sha256(path: str) -> str:
-    return hashlib.sha256(open(path, "rb").read().replace(b"\r\n", b"\n")).hexdigest()
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def verify_freeze(lock_path: str = LOCK) -> dict:
     """Eingefrorenes Register unveraendert? (Zeilenenden normalisiert, damit Git-autocrlf keinen Fehlalarm erzeugt.)"""
     if not os.path.exists(lock_path):
         return {"frozen": False, "ok": False, "why": "kein Lock"}
-    lk = json.load(open(lock_path, encoding="utf-8"))
+    with open(lock_path, encoding="utf-8") as f:
+        lk = json.load(f)
     bad = [p for p, h in lk["sha256"].items() if sha256(os.path.join(REPO, p)) != h]
     return {"frozen": True, "ok": not bad, "version": lk["version"], "frozenUtc": lk["frozenUtc"], "changed": bad}
 
@@ -93,7 +97,8 @@ def freeze(version: str) -> dict:
     lk = {"version": version, "frozenUtc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
           "rule": "Aenderungen nur als neue Version mit Begruendung; Zeitraeume nie umetikettieren.",
           "sha256": {p: sha256(os.path.join(REPO, p)) for p in files}}
-    json.dump(lk, open(LOCK, "w", encoding="utf-8"), indent=1)
+    with open(LOCK, "w", encoding="utf-8") as f:
+        json.dump(lk, f, indent=1)
     return lk
 
 
