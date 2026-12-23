@@ -27,6 +27,7 @@ import backtest as bt  # noqa: E402
 import fastexec as fx  # noqa: E402
 import globex  # noqa: E402
 import pulse_signals as ps  # noqa: E402
+import regime as rgm  # noqa: E402
 import research_register as rr  # noqa: E402
 import tickengine as te  # noqa: E402
 from risk import RiskManager  # noqa: E402
@@ -173,12 +174,21 @@ def _read(g, day):
             tb.column("timestamp_utc").cast("int64").to_numpy())
 
 
+def _start(day, d) -> int:
+    st = ps.day_times(day)["start"]
+    return int(st) if st is not None else int(d[3][0])
+
+
+def _regime_feat(day, d, rcf) -> dict:
+    return rgm.raw_features(rgm.minute_bars(d[0], d[3], _start(day, d)), rcf)
+
+
 def worker(args) -> dict:
     wid, warm, days = args
     import resource_guard as rgd
     spec = rr.load_pulse_spec(); cost = _cost()
     os.makedirs(os.path.join(OUT, "days"), exist_ok=True)
-    hist = ps.History(); stats = {"done": 0, "skipped": 0, "excluded": 0, "sec": 0.0}
+    hist = ps.History(); rh = rgm.RegimeHistory(); rcf = spec["regime"]; stats = {"done": 0, "skipped": 0, "excluded": 0, "sec": 0.0}
     todo = [d for d in days if not os.path.exists(os.path.join(OUT, "days", f"{d}.pkl"))]
     if not todo:
         return stats
@@ -190,7 +200,7 @@ def worker(args) -> dict:
             if d is None:
                 continue
             _, today = ps.process_day(day, *d, hist, spec, roll_day=is_roll_day(day, m))
-            ps.update_history(hist, day, *d, today)
+            ps.update_history(hist, day, *d, today); rh.update(_regime_feat(day, d, rcf))
         for day in todo:
             t0 = time.time(); m = manifest(day); d = _read(g, day)
             if d is None:                                         # (noch) keine Daten: kein Checkpoint, Tag bleibt offen
@@ -210,6 +220,9 @@ def worker(args) -> dict:
                     stats["excluded"] += 1
                     res["signalsIfIncluded"] = {k: len(v) for k, v in out.items()}
                 ps.update_history(hist, day, *d, today)
+                feat = _regime_feat(day, d, rcf)
+                res["regime"] = rgm.day_regime(feat, rh, rcf); res["start"] = _start(day, d)
+                rh.update(feat)
             tmp = os.path.join(OUT, "days", f"{day}.pkl.tmp")
             with open(tmp, "wb") as f:
                 pickle.dump(res, f)
@@ -288,6 +301,14 @@ def deflated_sharpe(x: np.ndarray, sr_all: list[float]) -> float:
     return _norm_cdf((sr - sr0) * math.sqrt(n - 1) / den)
 
 
+def trade_labels(r: tuple, dmap: dict, rcf: dict) -> set[str]:
+    """r = (Tag,) + Datensatz; Regime der Entscheidungsminute (Signalzeit)."""
+    d = dmap.get(r[0])
+    if not d or "regime" not in d:
+        return {"NA"}
+    return rgm.labels(d["regime"], int((r[2] - d["start"]) // rgm.MIN), rcf)
+
+
 def trade_metrics(recs: list[tuple]) -> dict:
     if not recs:
         return {"trades": 0}
@@ -332,6 +353,7 @@ def cmd_report(a) -> int:
     rep = {"spec": spec["specVersion"], "range": [a.start, a.end], "plannedDays": len(planned), "includedDays": len(inc),
            "excludedDays": exc, "notProcessed": missing_days, "rollDays": [d["day"] for d in days if d["roll"]], "variants": {}}
     pv, pc, srs, series = {}, {}, {}, {}
+    dmap = {d["day"]: d for d in inc}
     for name in VARIANTS:
         v = {}
         recs = {c: [] for c in CONFIGS}
@@ -362,6 +384,11 @@ def cmd_report(a) -> int:
             return {k: trade_metrics(vv) for k, vv in sorted(out.items())}
         v["byYear"] = split(lambda r: r[0][:4]); v["bySegment"] = split(lambda r: r[3])
         v["byDirection"] = split(lambda r: "LONG" if r[4] > 0 else "SHORT")
+        byreg = {}
+        for r in recs["M0"]:
+            for lab in trade_labels(r, dmap, spec["regime"]):
+                byreg.setdefault(lab, []).append(r[1:])
+        v["byRegime"] = {k: trade_metrics(vv) for k, vv in sorted(byreg.items())}
         # Erreichungsquoten (REACH) und BE+30-Wirkung
         rc = trim["REACH"]
         v["reachBeforeStop"] = {str(X): round(float(np.mean([r[11] >= X for r in rc])), 4) if rc else None for X in REACH_X}

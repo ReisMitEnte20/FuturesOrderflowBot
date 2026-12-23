@@ -80,3 +80,19 @@ Es ändert keine Signal-, Risiko- oder Gate-Regel. Festgelegt am 2026-12-23, bev
   - Netto bei S2 > 0.
   - Kontrolle gepaart p < 0,10.
   - Holm-p ≤ 0,20.
+
+## 5. Regime (für die Aufteilung in P1 und den Filter in P4; Umsetzung `regime.py`)
+
+- Grundlage sind Minutenkerzen ab Sessionbeginn.
+  - Eine Entscheidung in Minute m nutzt nur vollständige Minuten < m.
+  - Minuten ohne Trade übernehmen den letzten Schluss.
+- TREND/RANGE: Effizienzquote über 60 Minuten aus Minutenschlüssen.
+- COMPRESSION/EXPANSION: ATR 15 / ATR 120 aus der True Range der Minutenkerzen.
+- HIGH/LOW VOLATILITY: Spanne der letzten 60 Minuten gegen dieselbe Session-Minute der 20 Vortage (Q80/Q20).
+  - Nötig sind mindestens 10 Referenztage, sonst `NA`.
+- HIGH/LOW ACTIVITY: Trades der letzten 15 Minuten / Median derselben Session-Minute der Vortage (1,5 / 0,67).
+- `NOT_HIGH_VOL` gilt bei MID_VOL oder LOW_VOL.
+- Zuordnung (JSON `mapping`) als UND-Verknüpfung: Alle genannten Labels müssen zur Signalminute vorliegen.
+  Beispiel RETEST: TREND **und** EXPANSION.
+- P4 vergleicht gefiltert gegen ungefiltert gepaart je Tag: Tagesnetto gefiltert minus ungefiltert, Block-Bootstrap,
+  p < 0,10.
