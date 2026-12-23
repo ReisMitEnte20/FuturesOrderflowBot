@@ -71,3 +71,4 @@ dashboard/dist-demo/
 
 # PULSE 24: lokaler Build-Ausgabeordner (dotnet --artifacts-path)
 .artifacts/
+research/atas-rangexv-export/out/
