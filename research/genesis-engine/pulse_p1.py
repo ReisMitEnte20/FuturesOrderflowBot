@@ -210,15 +210,16 @@ def worker(args) -> dict:
             if d is not None:
                 roll = is_roll_day(day, m); res["roll"] = roll; res["trades"] = int(len(d[0]))
                 out, today = ps.process_day(day, *d, hist, spec, roll_day=roll)
-                if status in GOOD:
-                    tm = ps.day_times(day); p, _, _, t = d
-                    sw_idx = int(np.searchsorted(t, tm["switch"], "left")); le_idx = int(np.searchsorted(t, tm["last_entry"], "left"))
-                    for vno, name in enumerate(VARIANTS):
-                        r = run_variant_day(day, p, t, out[name], spec, cost, tm, sw_idx, le_idx, vno)
-                        r["signals"] = len(out[name]); res["variants"][name] = r
-                else:
+                # alle Tage mit Daten werden simuliert; bewertet (Gate) werden nur GOOD-Tage, die uebrigen gesondert berichtet
+                tm = ps.day_times(day); p, _, _, t = d
+                sw_idx = int(np.searchsorted(t, tm["switch"], "left")); le_idx = int(np.searchsorted(t, tm["last_entry"], "left"))
+                for vno, name in enumerate(VARIANTS):
+                    r = run_variant_day(day, p, t, out[name], spec, cost, tm, sw_idx, le_idx, vno)
+                    r["signals"] = len(out[name]); res["variants"][name] = r
+                if status not in GOOD:
                     stats["excluded"] += 1
-                    res["signalsIfIncluded"] = {k: len(v) for k, v in out.items()}
+                    res["quality"] = {k: (m or {}).get(k) for k in ("statusReasons", "maxGapSeconds", "rthGapCount", "gapsOver120sCount",
+                                                                    "sessionCoveragePct")}
                 ps.update_history(hist, day, *d, today)
                 feat = _regime_feat(day, d, rcf)
                 res["regime"] = rgm.day_regime(feat, rh, rcf); res["start"] = _start(day, d)
@@ -346,8 +347,10 @@ def cmd_report(a) -> int:
     planned = trading_days(a.start, a.end)
     have = {d["day"] for d in days}
     inc = [d for d in days if d["status"] in GOOD]
-    exc = [{"day": d["day"], "status": d["status"], "trades": d["trades"], "signalsIfIncluded": d.get("signalsIfIncluded")}
-           for d in days if d["status"] not in GOOD]
+    exc_days = [d for d in days if d["status"] not in GOOD]
+    exc = [{"day": d["day"], "status": d["status"], "trades": d["trades"], "quality": d.get("quality"),
+            "m0NetByVariant": {n: round(sum(x[8] for x in d["variants"][n]["M0"]), 2) for n in VARIANTS if n in d["variants"]}}
+           for d in exc_days]
     missing_days = [d for d in planned if d not in have]
     weeks = len(inc) / 5.0
     rep = {"spec": spec["specVersion"], "range": [a.start, a.end], "plannedDays": len(planned), "includedDays": len(inc),
@@ -398,6 +401,9 @@ def cmd_report(a) -> int:
         saved = sum(1 for k in common if m0[k][9] <= 0 and be[k][9] > m0[k][9])
         v["be30"] = {"pairs": len(common), "cutWinners": cut_w, "preventedLosses": saved,
                      "netEffect": round(sum(be[k][9] - m0[k][9] for k in common), 2)}
+        xr = [x for d in exc_days if name in d["variants"] for x in d["variants"][name]["M0"]]
+        v["excludedDaysM0"] = trade_metrics(xr)                     # nur Bericht ("mit und ohne"), nicht im Gate
+        v["withExcludedDaysNet"] = round((v["M0"].get("net") or 0) + (v["excludedDaysM0"].get("net") or 0), 2)
         rep["variants"][name] = v
     ho = holm(pv); bq = bh(pv)
     for name in VARIANTS:

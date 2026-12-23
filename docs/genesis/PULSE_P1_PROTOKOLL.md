@@ -12,7 +12,13 @@ Es ändert keine Signal-, Risiko- oder Gate-Regel. Festgelegt am 2026-12-23, bev
   Fehlende Trades werden nicht aufgefüllt.
 - **Historie über ausgeschlossene Tage hinweg:** Ein ausgeschlossener Tag mit Daten aktualisiert die Vortagsreferenzen.
   Das betrifft die Level und die Referenzverteilungen. Das entspricht dem Live-Betrieb, in dem ein Aufnahmeloch ebenfalls
-  in die Referenz eingeht. Signale entstehen an solchen Tagen nicht. Ein Tag ohne Daten wird übersprungen.
+  in die Referenz eingeht. Ein Tag ohne Daten wird übersprungen.
+- **Ausgeschlossene Tage mit Daten werden simuliert, aber nicht bewertet.** Sie gehen weder ins Gate noch in die Statistik.
+  Der Bericht nennt sie gesondert (Spezifikation §7):
+  - Anzahl;
+  - Lücken laut Manifest;
+  - Netto M0 je Variante;
+  - Netto „mit und ohne“ diese Tage.
 - **Rolltag:** CME-Rollkalender (`globex.front` wechselt gegenüber dem Vortag) oder Manifest mit Preissprung im
   Rollfenster. Am Rolltag gelten nur Intraday-POIs (`roll_day=True`).
 - **Parallelisierung:** DEV wird in Abschnitte geteilt. Jeder Abschnitt beginnt mit 20 Aufwärmtagen aus DEV, außer dem
