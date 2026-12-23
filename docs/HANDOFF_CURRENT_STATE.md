@@ -1,6 +1,21 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-22** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-23** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## PROJECT GENESIS – historische Tickdatenbank (2026-12-23, ~05:15Z) – Branch `feature/project-genesis` @ 69e1549a
+
+- **Pipeline (neu, geprüft):** `research/data-engine/tickdb2.py` (Format `fob-tickdb-2`, 2,7 Byte/Trade), gestufter Import
+  RAW_DOWNLOADING → … → RAW_RETIRED mit Vergleich je Trade, kanonischer SHA-256, byte-genauer Rekonstruktion der Rohdatei und
+  verifiziertem Backup; Rohdateien nur aus dem eigenen Staging gelöscht. `storage_guard.py` (Reserven, Junctions, Hochrechnung),
+  Q1–Q15 je Tag im Manifest. Behebt: API-Modus übersprang Rohdaten-Prüfung/-Aufbewahrung. Tests: 44/44 (`python -m unittest test_data_engine`).
+- **Ablage:** Primär `A:\FOB-Data\TickDB-Continuous`, Backup `D:\FOB-Data-Backup\TickDB-Continuous` (anderes physisches Laufwerk),
+  Audit-Rohproben `A:\FOB-Data\raw-audit`. Alte DB `F:\ATAS_Data\TickDB-Continuous` (v1, 3 Tage) unverändert.
+- **Phase A bestanden** (12 Tage, 2022–2026): alle Tage Primär + Backup bit-genau. 28.11.2025 = CME-Ausfall (kein Datenfehler),
+  05.01.2026 PARTIAL (reproduzierbare Serverlücke 235 s). ATAS-Endloskontrakt rollt Z5→H6 erst zur Sitzung 16.12.2025 (+253 Pkt).
+- **Läuft:** Jahre 2026→2024 (`A:\FOB-Data\_state\genesis\dm.json`), Log `run.log`, Stopp per Datei `STOP` im selben Ordner.
+  Wartet automatisch, solange eine Demo-Strategie scharf/gestartet ist oder eine Position/Order offen ist.
+- **Offen:** 2022/2023 erst nach Kalenderprüfung (`docs/genesis/calendar/`); Recorder-Fix 21.12 (`docs/genesis/FORENSIC_…`);
+  4RxV-Sessionreset (`docs/genesis/RANGEXV_SPEC.md`); Rollsprung-Scan über Tagesgrenzen; Research-Register vor Strategie-Ergebnissen.
 
 ## Historische Ticks über die ATAS-API geklärt (2026-12-23, ~04:30Z) – Branch `feature/pulse-command-center` @ 78ab6fa5+docs
 
