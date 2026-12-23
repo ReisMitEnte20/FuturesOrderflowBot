@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import unittest.mock
 from datetime import date, datetime, timedelta, timezone
@@ -858,6 +859,45 @@ class DownloadManagerTests(unittest.TestCase):
         self.assertEqual(self.dlm.main(["report", "--config", self.cp, "--out", out]), 0)
         md = open(os.path.join(out, "quality.md"), encoding="utf-8").read()
         self.assertIn("2026-12-01 | MNQZ6 | COMPLETE", md)
+
+
+class ApiResultReadTests(unittest.TestCase):
+    """2021-02-22: Lesen der Ergebnisdatei blockierte das Umbenennen .tmp -> .json der Probe -> Download wartete endlos."""
+    def setUp(self):
+        import dlm
+        self.dlm = dlm
+        self.tmp = tempfile.mkdtemp()
+        self.c = {"apiDir": self.tmp}
+        self.rid = "dlm-MNQ.CONT-2021-02-22-20261223T191452Z"
+        os.makedirs(os.path.join(self.tmp, "requests", "done")); os.makedirs(os.path.join(self.tmp, "results"))
+        self.res = os.path.join(self.tmp, "results", dlm._safe_id(self.rid) + ".json")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _write(self, path, obj, age=120):
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(obj, f)
+        t = time.time() - age
+        os.utime(path, (t, t))
+
+    def test_finished_tmp_rescue_only_with_proof(self):
+        fin = {"result": "fertig", "requestId": self.dlm._safe_id(self.rid), "finishedUtc": "2026-12-23T19:15:00Z", "instrument": "MNQ"}
+        self._write(self.res, {k: v for k, v in fin.items() if k not in ("result", "finishedUtc")})
+        self._write(self.res + ".tmp", fin)
+        self.assertIsNone(self.dlm._finished_tmp(self.c, self.rid, self.res))           # kein Fertig-Nachweis der Probe
+        open(os.path.join(self.tmp, "requests", "done", self.rid + ".fertig.20261223T191500Z.json"), "w").close()
+        self.assertEqual(self.dlm._finished_tmp(self.c, self.rid, self.res), fin)
+        self._write(self.res + ".tmp", fin, age=0)
+        self.assertIsNone(self.dlm._finished_tmp(self.c, self.rid, self.res))           # zu frisch (Probe schreibt evtl. noch)
+        self._write(self.res + ".tmp", dict(fin, result="fehler"))
+        self.assertIsNone(self.dlm._finished_tmp(self.c, self.rid, self.res))
+        self._write(self.res + ".tmp", dict(fin, requestId="anderer_auftrag"))
+        self.assertIsNone(self.dlm._finished_tmp(self.c, self.rid, self.res))
+        with open(self.res + ".tmp", "w") as f:
+            f.write('{"result": "fer')                                                 # unvollstaendig
+        os.utime(self.res + ".tmp", (time.time() - 120,) * 2)
+        self.assertIsNone(self.dlm._finished_tmp(self.c, self.rid, self.res))
 
 
 class CommandCenterTests(unittest.TestCase):

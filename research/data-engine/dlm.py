@@ -318,6 +318,31 @@ def _safe_id(s: str) -> str:
     return "".join(ch if ch.isalnum() else "_" for ch in s)    # wie FobApiProbe.Safe (Dateiname des Ergebnisses)
 
 
+def _read_json(path: str):
+    """Sofort wieder schliessen: Solange die Datei offen ist, kann die FOB API-Probe ihr Ergebnis nicht per Umbenennen
+    (.tmp -> .json) ersetzen (Windows; auch mit FILE_SHARE_DELETE nicht). Das Zeitfenster bleibt so minimal; trifft es doch,
+    greift _finished_tmp (2021-02-22)."""
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _finished_tmp(c, rid: str, res_path: str, min_age: float = 30.0):
+    """Rettung: Die Probe hat fertig gemeldet (Auftrag liegt als '<id>.fertig.*' in requests/done), das letzte Umbenennen
+    Ergebnis.tmp -> Ergebnis.json ist aber gescheitert. Dann ist die .tmp das vollstaendige Ergebnis. Nur lesen, nichts aendern;
+    die Tickdatei durchlaeuft danach die normale Pruefung je Trade."""
+    tmp = res_path + ".tmp"
+    done = os.path.join(c["apiDir"], "requests", "done")
+    try:
+        if time.time() - os.path.getmtime(tmp) < min_age:
+            return None
+        if not any(f.startswith(rid + ".fertig.") for f in os.listdir(done)):
+            return None
+        r = _read_json(tmp)
+    except (OSError, ValueError):
+        return None
+    return r if r.get("result") == "fertig" and r.get("requestId") == _safe_id(rid) and r.get("finishedUtc") else None
+
+
 def _staged_job(c, day: str, contract: str):
     """Abgebrochener Import (Absturz/Neustart) fuer diesen Tag mit vorhandener Rohdatei -> ohne neuen Download fortsetzen."""
     root = c["stagingDir"]
@@ -343,7 +368,7 @@ def _staged_job(c, day: str, contract: str):
             rq_dir = os.path.join(c["apiDir"], "requests")
             pending = os.path.isdir(rq_dir) and any(f == rid + ".json" or f.startswith(rid + ".json.taken")
                                                     for f in os.listdir(rq_dir))
-            if os.path.exists(res_p) or pending:
+            if os.path.exists(res_p) or os.path.exists(res_p + ".tmp") or pending:
                 return tickdb2.Job(root, jid), None, j
             job = tickdb2.Job(root, jid); job.data["abandoned"] = now_utc().strftime("%Y-%m-%dT%H:%M:%SZ"); job.save()
     return None
@@ -423,11 +448,15 @@ def run_day_api(c, st, d: dict, dry: bool) -> str:
         while time.monotonic() - t0 < c["apiTimeoutSeconds"]:
             if os.path.exists(res_path):
                 try:
-                    r = json.load(open(res_path, encoding="utf-8"))
+                    r = _read_json(res_path)
                     if r.get("result"):
                         res = r; break
                 except (OSError, ValueError):
                     pass
+            r = _finished_tmp(c, rid, res_path)
+            if r:
+                event(st, "rescue", f"{day}: Probe meldet fertig, Ergebnis lag nur als .tmp vor (Umbenennen gescheitert) -> .tmp gelesen")
+                res = r; break
             time.sleep(c["apiPollSeconds"])
         secs = round(time.monotonic() - t0)
         d.setdefault("attempts", []).append({"utc": now_utc().strftime("%Y-%m-%dT%H:%M:%SZ"), "source": "api", "seconds": secs,
