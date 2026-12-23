@@ -31,6 +31,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dlm  # noqa: E402  (eigene Module, nur lesende Funktionen genutzt)
 
+try:                                  # Systemzustand + Forschungsregister (optional; fehlen -> Felder bleiben leer)
+    import resource_guard as rg  # noqa: E402
+except Exception:  # noqa: BLE001
+    rg = None
+try:
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "genesis-engine"))
+    import research_register as rreg  # noqa: E402
+except Exception:  # noqa: BLE001
+    rreg = None
+
 ERR_RE = re.compile(r"(fehler|error|traceback|exception|fail|corrupt|abbruch|abgebrochen|blockiert|verfallen|timeout|"
                     r"partial|suspect|uncertain|warn)", re.I)
 OK_STATUSES = set(dlm.DONE)
@@ -49,6 +59,9 @@ class Monitor:
         self.cfg_path = cfg_path
         self._plan_cache: tuple[str, list[dict]] | None = None
         self._size_cache: tuple[float, dict] = (0.0, {})
+        self._man_cache: dict[str, tuple[float, int, int, str]] = {}   # Pfad -> (mtime, Dateibytes, Rohbytes, Tag)
+        self._man_ts = 0.0; self._man_val: dict = {}
+        self._io_prev: tuple[float, int, int] | None = None
 
     def cfg(self) -> dict:
         return dlm.load_cfg(self.cfg_path)
@@ -122,6 +135,61 @@ class Monitor:
         self._size_cache = (time.time(), out)
         return out
 
+    def compression(self, c: dict) -> dict:
+        """Kompressionsersparnis aus den Tages-Manifesten (Rohbytes der Quelle vs. Parquet-Dateibytes). 60 s Cache."""
+        if time.time() - self._man_ts < 60:
+            return self._man_val
+        root = c.get("tickdbRoot"); files = 0; fb = 0; rb = 0
+        if root and os.path.isdir(root):
+            for r, _, fs in os.walk(root):
+                for f in fs:
+                    if not f.endswith(".manifest.json"):
+                        continue
+                    path = os.path.join(r, f)
+                    try:
+                        mt = os.path.getmtime(path)
+                        hit = self._man_cache.get(path)
+                        if not hit or hit[0] != mt:
+                            with open(path, encoding="utf-8") as fh:
+                                m = json.load(fh)
+                            hit = (mt, int((m.get("file") or {}).get("bytes") or 0),
+                                   int((m.get("verification") or {}).get("rawBytes") or 0), f[:10])
+                            self._man_cache[path] = hit
+                    except (OSError, ValueError):
+                        continue
+                    if hit[1] and hit[2]:
+                        files += 1; fb += hit[1]; rb += hit[2]
+        self._man_val = {"days": files, "parquetBytes": fb, "rawBytes": rb,
+                         "ratio": round(rb / fb, 1) if fb else None,
+                         "savedBytes": rb - fb if fb else None}
+        self._man_ts = time.time()
+        return self._man_val
+
+    def system(self) -> dict | None:
+        if rg is None:
+            return None
+        try:
+            snap = rg.snapshot()
+        except Exception as e:  # noqa: BLE001
+            return {"error": repr(e)}
+        io = snap.get("io"); now = time.time()
+        if io:
+            if self._io_prev:
+                dt = max(now - self._io_prev[0], 1e-3)
+                snap["ioRate"] = {"readBytesPerSec": (io["readBytes"] - self._io_prev[1]) / dt,
+                                  "writeBytesPerSec": (io["writeBytes"] - self._io_prev[2]) / dt}
+            self._io_prev = (now, io["readBytes"], io["writeBytes"])
+        return snap
+
+    @staticmethod
+    def register() -> dict | None:
+        if rreg is None:
+            return None
+        try:
+            return {"counts": rreg.counts(), "freeze": rreg.verify_freeze()}
+        except Exception as e:  # noqa: BLE001
+            return {"error": repr(e)}
+
     def status(self) -> dict:
         c = self.cfg()
         raw = dlm._read_shared(dlm.state_path(c))
@@ -142,6 +210,8 @@ class Monitor:
             cy["planned"] += 1
             d = days.get(p["day"], {})
             s = d.get("status")
+            if p.get("kind") == "CLOSED" or s in ("MARKET_CLOSED", "HOLIDAY"):
+                cy["closed"] += 1
             if s in OK_STATUSES:
                 cy["ok"] += 1; done += 1
             elif queued(d) or s == "DOWNLOADING":
@@ -228,7 +298,32 @@ class Monitor:
         if os.path.isdir(req_dir):
             pending = sorted(f for f in os.listdir(req_dir) if f.endswith(".json"))
 
+        closed = sum(v.get("closed", 0) for v in per_year.values())
+        trading = len(plan) - closed
+        trading_ok = sum(v.get("ok", 0) - v.get("closed", 0) for v in per_year.values())
+        problem_days = sum(v.get("problem", 0) for v in per_year.values())
+        years_complete = sorted(y for y, v in per_year.items() if v.get("ok", 0) == v.get("planned", 0))
+        years_any = sorted(y for y, v in per_year.items() if v.get("ok", 0) > v.get("closed", 0))
+        reg_info = self.register()
+        runs = ((reg_info or {}).get("counts") or {}).get("runs")
+        if remaining:
+            phase = "Datenaufbau: historischer Download läuft" if alive else "Datenaufbau: Download angehalten"
+        else:
+            phase = "Datenaufbau abgeschlossen"
+        phase += "; Strategietests: " + ("noch keine Läufe im Register" if not runs else f"{runs} Läufe protokolliert")
+        research = {
+            "phase": phase,
+            "tradingDaysPlanned": trading, "closedDays": closed, "weekdaysPlanned": len(plan),
+            "tradingDaysDone": trading_ok, "tradingDaysOpen": trading - trading_ok - problem_days,
+            "problemDays": problem_days,
+            "yearsComplete": years_complete, "yearsWithData": years_any,
+            "compression": self.compression(c),
+            "system": self.system(),
+            "register": reg_info,
+        }
+
         return {
+            "research": research,
             "nowUtc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "config": {"from": c.get("from"), "to": c.get("to"), "order": c.get("order"), "path": self.cfg_path},
             "process": {"alive": alive, "pid": lock.get("pid") if lock else None,
@@ -249,7 +344,7 @@ class Monitor:
         }
 
 
-PAGE = r"""<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>GENESIS Download-Monitor</title>
+PAGE = r"""<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>GENESIS Research Command Center</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--ink:#1d2330;--muted:#5d6778;--line:#e3e6eb;--acc:#2f6fdb;--ok:#2e8540;--warn:#b7791f;--bad:#c53030;--track:#e9edf3}
@@ -272,11 +367,15 @@ th{color:var(--muted);font-weight:600}pre{margin:0;max-height:340px;overflow:aut
 .btn{font:inherit;font-weight:600;padding:6px 14px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
 .btn:disabled{opacity:.4;cursor:default}
 </style></head><body>
-<header><h1>GENESIS Download-Monitor</h1><span id="run" class="pill">…</span><span id="upd" class="muted"></span>
+<header><h1>GENESIS Research Command Center</h1><span id="run" class="pill">…</span><span id="upd" class="muted"></span>
 <span style="margin-left:auto;display:flex;gap:8px;align-items:center"><span id="actmsg" class="muted"></span>
 <button class="btn" id="bstop" onclick="act('stop')">■ Stoppen</button><button class="btn" id="bstart">▶ Starten</button></span></header>
 <div id="pausewhy" class="warn" style="display:none;padding:10px 20px;border-bottom:1px solid var(--line)"></div>
 <main>
+<section class="card wide"><h2>Research Command Center</h2><div id="phase" style="margin-bottom:10px"></div>
+<div style="display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
+<div class="kv" id="ccdata"></div><div class="kv" id="ccsys"></div><div class="kv" id="ccreg"></div></div>
+<h2 style="margin-top:14px">Forschungsprozesse <span class="muted" style="text-transform:none">(beim Resource Guard angemeldet)</span></h2><table id="ccproc"></table></section>
 <section class="card"><h2>Fortschritt</h2><div class="big" id="pct">–</div><div class="bar" style="margin:8px 0"><i class="o" id="pbar"></i></div>
 <div class="kv" id="prog"></div></section>
 <section class="card"><h2>Gerade</h2><div class="kv" id="cur"></div></section>
@@ -296,7 +395,39 @@ const n=x=>x==null?"–":Number(x).toLocaleString("de-DE");
 const cls=s=>GOOD.has(s)?"ok":/^OFFEN|DOWNLOADING/.test(s)?"muted":/CORRUPT|MISSING|FAIL/.test(s)?"bad":"warn";
 let logTab="run.log",last=null;
 function kv(el,rows){el.innerHTML=rows.map(([k,v])=>`<span class="muted">${k}</span><span>${v}</span>`).join("")}
+const gb=b=>b==null?"–":(b/1e9).toLocaleString("de-DE",{maximumFractionDigits:2})+" GB";
+function cc(d){
+ const r=d.research;if(!r)return;
+ document.getElementById("phase").innerHTML=`<b>Aktuelle Phase:</b> ${esc(r.phase)}`;
+ const c=r.compression||{};
+ kv(document.getElementById("ccdata"),[["Trades in der Datenbank",(d.trades/1e9).toLocaleString("de-DE",{maximumFractionDigits:3})+" Mrd."],
+  ["Handelstage fertig",`${n(r.tradingDaysDone)} / ${n(r.tradingDaysPlanned)}`],
+  ["Börse geschlossen",`${n(r.closedDays)} Tage (zählen nicht als fehlend)`],
+  ["Noch nicht geladen",n(r.tradingDaysOpen)+" Handelstage"],["Mit Datenproblem",`<span class="${r.problemDays?"warn":"ok"}">${n(r.problemDays)} Tage</span>`],
+  ["Jahre vollständig",esc(r.yearsComplete.join(", ")||"noch keins")],["Jahre mit Daten",esc(r.yearsWithData.join(", ")||"–")],
+  ["Kompression",c.ratio?`${gb(c.rawBytes)} roh → ${gb(c.parquetBytes)} (${c.ratio.toLocaleString("de-DE")}×, ${n(c.days)} Tage mit Manifest)`:"–"]]);
+ const s=r.system;
+ if(s&&!s.error){const L=s.limits||{},ram=s.ram,pr=s.pressure;
+  kv(document.getElementById("ccsys"),[["CPU",s.cpuPercent.toFixed(0)+" %"],
+   ["RAM",`${ram.usedPercent.toFixed(0)} % belegt · ${gb(ram.availableBytes)} frei von ${gb(ram.totalBytes)}`],
+   ["Forschung RAM",`${gb(s.researchRssBytes)} von max. ${gb(L.researchBudgetBytes)}`],
+   ["Guard-Zustand",`<span class="${pr==="OK"?"ok":pr==="PAUSE"?"warn":"bad"}">${esc(pr)}</span> (Pause unter ${gb(L.minFreeBytes)} frei)`],
+   ["Auslagerung",gb(s.swap.usedBytes)+" belegt"],
+   ["Disk-IO",s.ioRate?`lesen ${(s.ioRate.readBytesPerSec/1e6).toFixed(1)} MB/s · schreiben ${(s.ioRate.writeBytesPerSec/1e6).toFixed(1)} MB/s`:"wird gemessen …"]]);
+  const ps=(s.processes||[]).slice().sort((x,y)=>(y.alive-x.alive)||String(y.heartbeatUtc).localeCompare(String(x.heartbeatUtc))).slice(0,8);
+  const nAlive=ps.filter(p=>p.alive).length;
+  document.getElementById("ccproc").innerHTML=(nAlive?"":'<tr><td colspan="5" class="muted">Gerade kein Forschungsprozess aktiv. Zuletzt beendet:</td></tr>')+
+   (ps.length?"<tr><th>Name</th><th>PID</th><th>Aufgabe</th><th>RAM</th><th>Status</th></tr>"+ps
+   .map(p=>`<tr><td>${esc(p.name)}</td><td>${p.pid}</td><td>${esc(p.task||"")}</td><td>${p.alive?gb(p.rssBytes):"–"}</td><td class="${p.alive?"ok":"muted"}">${p.alive?"läuft · "+esc(p.status||""):"beendet · "+esc(p.status||"")} <span class="muted">${loc(p.heartbeatUtc)}</span></td></tr>`).join(""):"");
+ }else document.getElementById("ccsys").innerHTML=`<span class="muted">Systemwerte nicht verfügbar ${esc(s&&s.error||"")}</span>`;
+ const g=r.register;
+ if(g&&!g.error){const f=g.freeze||{};
+  kv(document.getElementById("ccreg"),[["Forschungsregister",f.frozen?(f.ok?'<span class="ok">eingefroren, unverändert</span>':'<span class="bad">GEÄNDERT nach Einfrieren</span>'):'<span class="warn">nicht eingefroren</span>'],
+   ["Getestete Strategien",n(g.counts.strategies)],["Konfigurationen",n(g.counts.configurations)],["Protokollierte Läufe",n(g.counts.runs)]]);
+ }else document.getElementById("ccreg").innerHTML=`<span class="muted">Register nicht lesbar ${esc(g&&g.error||"")}</span>`;
+}
 function render(d){
+ cc(d);
  last=d;const p=d.process,g=d.progress;
  const run=document.getElementById("run");
  if(p.alive&&p.stopRequested){run.textContent="STOPPT NACH AKTUELLEM TAG";run.className="pill warn"}

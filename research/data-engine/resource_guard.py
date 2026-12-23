@@ -75,6 +75,11 @@ def _proc_tree_rss(pid: int) -> int:
         return 0
 
 
+def _load_json(path: str):
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
 def registered(state_dir: str = STATE_DIR) -> list[dict]:
     """Alle registrierten Forschungsprozesse (tote Eintraege werden als 'beendet' gemeldet, nicht geloescht)."""
     out = []
@@ -85,7 +90,7 @@ def registered(state_dir: str = STATE_DIR) -> list[dict]:
         if not f.endswith(".json"):
             continue
         try:
-            r = json.load(open(os.path.join(d, f), encoding="utf-8"))
+            r = _load_json(os.path.join(d, f))
         except (OSError, ValueError):
             continue
         alive = psutil.pid_exists(r.get("pid", -1))
@@ -164,7 +169,7 @@ class ResearchGuard:
         os.makedirs(os.path.dirname(self.ckpt_path), exist_ok=True)
         _lower_priority()
         if os.path.exists(self.ckpt_path):
-            self.ckpt = json.load(open(self.ckpt_path, encoding="utf-8"))
+            self.ckpt = _load_json(self.ckpt_path)
         self._register()
         return self
 

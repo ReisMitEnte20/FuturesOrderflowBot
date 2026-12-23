@@ -815,5 +815,35 @@ class DownloadManagerTests(unittest.TestCase):
         self.assertIn("2026-12-01 | MNQZ6 | COMPLETE", md)
 
 
+class CommandCenterTests(unittest.TestCase):
+    def test_closed_days_are_not_missing_and_compression_from_manifests(self):
+        import json
+        import tempfile
+        import download_monitor as dm
+        t = tempfile.mkdtemp()
+        cfg = {"source": "api", "instrument": "MNQ", "apiInstrument": "MNQ", "contract": "auto", "apiDir": os.path.join(t, "api"),
+               "tickdbRoot": os.path.join(t, "db"), "backupRoot": os.path.join(t, "bk"), "stagingDir": os.path.join(t, "st"),
+               "auditDir": os.path.join(t, "au"), "stateDir": os.path.join(t, "state"), "from": "2025-12-22", "to": "2025-12-26",
+               "order": "newest_first"}
+        for k in ("apiDir", "tickdbRoot", "stateDir"):
+            os.makedirs(cfg[k], exist_ok=True)
+        cp = os.path.join(t, "dm.json")
+        with open(cp, "w", encoding="utf-8") as f:
+            json.dump(cfg, f)
+        days = {"2025-12-22": {"day": "2025-12-22", "status": "COMPLETE_SINGLE_SOURCE", "trades": 1000, "attempts": [{}]},
+                "2025-12-23": {"day": "2025-12-23", "status": "PARTIAL", "trades": 900, "attempts": [{}]},
+                "2025-12-25": {"day": "2025-12-25", "status": "MARKET_CLOSED", "trades": 0, "attempts": []}}
+        with open(os.path.join(cfg["stateDir"], "download_state.json"), "w", encoding="utf-8") as f:
+            json.dump({"days": days, "events": [], "paused": None}, f)
+        os.makedirs(os.path.join(cfg["tickdbRoot"], "x"), exist_ok=True)
+        with open(os.path.join(cfg["tickdbRoot"], "x", "2025-12-22.manifest.json"), "w", encoding="utf-8") as f:
+            json.dump({"file": {"bytes": 1000}, "verification": {"rawBytes": 40000}}, f)
+        r = dm.Monitor(cp).status()["research"]
+        self.assertEqual((r["weekdaysPlanned"], r["closedDays"], r["tradingDaysPlanned"]), (5, 1, 4))
+        self.assertEqual((r["tradingDaysDone"], r["problemDays"], r["tradingDaysOpen"]), (1, 1, 2))
+        self.assertEqual((r["compression"]["ratio"], r["compression"]["days"]), (40.0, 1))
+        self.assertEqual(r["yearsComplete"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
