@@ -2,6 +2,27 @@
 
 > Stand: **2026-12-22** (oberster Abschnitt). Historische Phasen siehe unten.
 
+## Endloskontrakt als Research-Quelle, API-Reichweite, Verbindungsabbruch (2026-12-23, ~00:40Z) – Branch `feature/pulse-command-center` @ 39de90eb
+
+- **MNQH6 liefert keine Daten (abgelaufen)** → historische Beschaffung über den MNQ-Endloskontrakt (ATAS `#MNQH7@CME`).
+- **Gebaut (a3bb61ed, 39de90eb):** `FobApiProbe` 1.1.0 (alte Kurzfenster), Tick-Qualität im Manifest, Demo-Schutz im
+  Download-Manager, Jahreskalender im Data Center; `MNQ.CONT` als eigene Kennung (Ordner, `contractKind: continuous`,
+  Monatshinweis), keine Vermischung in beide Richtungen, Endlos-Lauf nur in eigener Datenbank (`dlm.check_root_separation`);
+  `api_import.py` (API-Tag → Tick-Datenbank), `compare_ticks.py` (Tick-für-Tick-Vergleich). Tests: Data Engine 31/31,
+  C# 1413/1413, npm 323/323 (Stand a3bb61ed).
+- **Gemessen auf MNQH7 (API):** 7 Tage = maximale Abfragelänge (8-Tage-Abfrage auf genau 7 Tage gekürzt, 13,2 Mio. Ticks
+  in 18,5 s). Kurzfenster 8–60 Tage zurück liefern echte Ticks mit Aggressor; ≥ 120 Tage 0 (MNQH7 damals noch nicht gehandelt).
+- **Recorder 1.3.2:** 16./17./18./21./22.12 MNQH7 vollständig, keine Lücken (22.12-Lücke geschlossen).
+- **Offen:** API-Probe auf dem MNQ-Endlos-Chart (Plan `5m`, Tage 90…1460, RefWindows Dez + Stichproben 2022–2026 +
+  ganzer Tag 05.01.2026) → Reichweite je Jahr, Rollmonat/Preisanpassung, Vergleich gegen MNQZ6 03.12 (Replay-Parquet,
+  unabhängig) und MNQH7 (16.–18.12 stammen selbst aus der API → kein unabhängiger Nachweis). Zweite ATAS-Instanz nicht
+  getestet (eine aktive Sitzung je Konto, eine Rithmic-Anmeldung).
+- **Störung:** Rithmic-Verbindung in ATAS seit 22:29:38Z getrennt (Timeout, kein Auto-Reconnect) → keine Live-Ticks ab
+  23:00Z, PULSE ohne Daten. Nutzer muss in ATAS neu verbinden; Recorder holt die Lücke laut Design nach (noch nicht belegt).
+- **PULSE:** 1.1.1 geladen auf MNQH7, gestartet = nein, scharf = nein; Ordersperre frei. Start/Scharfschalten nur durch Nutzer.
+- **Nächster Schritt:** nach Neuverbindung Endlos-Probe laufen lassen, `compare_ticks.py` + `api_import.py` auswerten,
+  Phase-5-Bericht (12 Fragen). Kein Jahresdownload, keine Orders.
+
 ## Recorder 1.3.2, Datenlage PULSE GLOBAL, C:→D: (2026-12-22, ~21:45Z) – Branch `feature/pulse-command-center`
 
 - **Recorder 1.3.2 installiert**, während ATAS geschlossen war. Hash 3096559D…, Backup von 1.3.1 in
