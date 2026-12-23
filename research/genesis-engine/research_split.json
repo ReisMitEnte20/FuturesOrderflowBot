@@ -1,0 +1,26 @@
+{
+ "registerVersion": "1.0",
+ "decidedBy": "Astra, Direktive 04 (23.12.2026)",
+ "instrument": "MNQ (Endloskontrakt, Ticks)",
+ "blocks": [
+  {"id": "Y2019", "from": "2019-05-06", "to": "2019-12-31", "purpose": "robustness", "label": "Liquiditaets- und Robustheitstest",
+   "allowed": ["qa", "descriptive", "robustness"], "tickTouched": false, "contamination": "Tick: nur technische QA. Tagesbasis: QQQ/SPY-Validierung ALPHA4 2017-2021 (eingesehen)."},
+  {"id": "Y2020", "from": "2020-01-01", "to": "2020-12-31", "purpose": "stress", "label": "Krisen-Stresstest",
+   "allowed": ["qa", "descriptive", "stress"], "tickTouched": false, "contamination": "Tick: nur technische QA (Kalenderfenster, COVID-Tage). Tagesbasis: ALPHA4-Validierung (eingesehen)."},
+  {"id": "DEV", "from": "2021-01-01", "to": "2024-06-30", "purpose": "development", "label": "Strategieentwicklung",
+   "allowed": ["qa", "descriptive", "development", "optimization"], "tickTouched": false,
+   "contamination": "1m: 2022-12-27..2024-06-30 stark genutzt (PULSE24 DEV, ALPHA4 Charge 2/N dev, O01). Tagesbasis: D05R-Siegeloeffnung 2022-2026, ALPHA4-Validierung 2017-2021. 1h: QQQ I01 ab 2024-01-19."},
+  {"id": "VAL", "from": "2024-07-01", "to": "2024-12-31", "purpose": "validation", "label": "Validierung (NICHT unberuehrt)",
+   "allowed": ["qa", "descriptive", "validation"], "tickTouched": false,
+   "contamination": "1m: 2024-07-01..2024-10-02 in ALPHA4 Charge 2/N DEV (eingesehen); ganzes Halbjahr in O01 (Jahresergebnis 2024 eingesehen); PULSE24 VAL versiegelt, ungeoeffnet. 1h: NQ=F I01 ab 2024-07-25 (dev+val eingesehen). Tagesbasis: D05R-Siegeloeffnung."},
+  {"id": "FINAL", "from": "2025-01-01", "to": "2025-12-31", "purpose": "final", "label": "Reservierter finaler Tickdaten-Test (reserviert, NICHT vollkommen unberuehrt)",
+   "allowed": ["qa", "final_once"], "tickTouched": false,
+   "contamination": "1m: O01 OIP-P mit Jahresergebnis 2025 eingesehen; Charge 2/N VAL nie ausgewertet; PULSE24 VAL/HO versiegelt. 1h: QQQ I01 dev bis 2025-10-16, NQ=F I01 dev+val. Tagesbasis: D05R-Siegeloeffnung."},
+  {"id": "CMP", "from": "2026-01-01", "to": "2026-12-11", "purpose": "comparison", "label": "Vergleich mit bisherigen Ergebnissen",
+   "allowed": ["qa", "descriptive", "comparison"], "tickTouched": true,
+   "contamination": "1m/Footprint 2026-01-02..11-24 verbraucht (Strategy V2 dev+OOS, ~18.530 Konfigurationen, P0/P1/B-R0, R5). Tick: einzelne Tage (03.12., 27.11.-Fragment, 05.-07.01.)."},
+  {"id": "FWD", "from": "2026-12-14", "to": "2099-12-31", "purpose": "forward", "label": "Forward-Reservierung",
+   "allowed": ["qa"], "tickTouched": true, "contamination": "Laufender Forward-Test; nur Live-Recorder."}
+ ],
+ "gaps": [{"from": "2026-12-12", "to": "2026-12-13", "note": "Wochenende, keine Handelstage"}]
+}

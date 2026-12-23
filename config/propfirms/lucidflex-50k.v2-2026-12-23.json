@@ -1,0 +1,27 @@
+{
+  "id": "lucidflex-50k.v2-2026-12-23",
+  "name": "Lucid Trading – LucidFlex 50K",
+  "source": "https://support.lucidtrading.com/en/collections/16914631-lucidflex (geprüft 2026-12-23, siehe docs/genesis/LUCID_RULES_2026-12-23.md und docs/genesis/LUCID_CONFIG_V2_CHANGES.md)",
+  "note": "v2 von lucidflex-50k.json (FROZEN, unverändert, weiter Referenz für Forward-Test und alle bisherigen Läufe). Nur Simulation. Geändert: minTradingDays 3 → 1 (F-EVAL: keine eigene Mindesttage-Regel, „Pass in as few as 3 days with 40%“ folgt aus der Consistency; bei consistencyPct 0,40 ohne Wirkung, weil Bestehen mathematisch ≥ 3 Handelstage braucht). Unverändert und offen: dailyLossLimit 1.200 = vom Nutzer gewählte Option, Betrag für Flex offiziell NICHT BELEGT (nur inoffiziell 1.200, Q9; Variante Off = null nicht angelegt). maxPayoutPct 0,50 / maxPayout 2.000: Basis von „50 %“ ist ein Konflikt im Artikel F-PAY (Profit gesamt / Zyklus / Balance, Q1) und wird nicht in dieser Datei, sondern über die Engine-Option FlexProfitBase gewählt. consistencyPct 0,40 = offizieller Standard; das 50-%-Add-on (mit Cushion, Q11) ist eine Kaufoption, keine Korrektur.",
+  "startBalance": 50000,
+  "profitTarget": 3000,
+  "maxLossLimit": 2000,
+  "lockedMllOffset": 100,
+  "dailyLossLimit": 1200,
+  "dailyLossInFunded": true,
+  "consistencyPct": 0.40,
+  "minTradingDays": 1,
+  "maxMicrosEval": 40,
+  "profitSplit": 0.90,
+  "qualifyingDays": 5,
+  "minDayProfit": 150,
+  "minPayout": 500,
+  "maxPayoutPct": 0.50,
+  "maxPayout": 2000,
+  "maxPayouts": 5,
+  "scaling": [
+    { "fromProfit": -1000000, "maxMicros": 20 },
+    { "fromProfit": 1000, "maxMicros": 30 },
+    { "fromProfit": 2000, "maxMicros": 40 }
+  ]
+}

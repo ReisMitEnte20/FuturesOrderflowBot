@@ -1,0 +1,31 @@
+{
+  "id": "lucidpro-50k.v2-2026-12-23",
+  "name": "Lucid Trading – LucidPro 50K",
+  "source": "https://support.lucidtrading.com/en/collections/16780433-lucidpro (geprüft 2026-12-23, Artikel 12890029, 12890136, 12890122, 12890069, 12890109, 12890092, 16226068 und 16558826 New Live Structure; siehe docs/genesis/LUCID_RULES_2026-12-23.md und docs/genesis/LUCID_CONFIG_V2_CHANGES.md)",
+  "note": "v2 von lucidpro-50k.json (unverändert, weiter gültig für alle bisherigen Läufe). Nur Simulation, separater Vergleich – keine Kaufempfehlung. Geändert: maxPayouts 99 → 5 (New Live Structure: Payout 5 ist die letzte Sim-Stufe auch für Pro; nicht garantiert, Live nach Ermessen). Unverändert und offen: Auszahlungs-Caps 2.000/2.500 (Konflikt P-PAY gegen P-FUND „No simulated payout caps“, Q2), Consistency-Nenner Zyklusgewinn (Konflikt P-PAY gegen P-CONS, Q3), LucidScale-DLL 60 % (Basis ungeklärt, Aktivierung offiziell erst bei Schluss > 52.100, Q4). DLL 1.200 eingeschaltet (offiziell fester Betrag, Option An/Aus). Evaluation ohne Consistency, Bestehen ab 1 Handelstag. Funded: Puffer 52.100, Consistency 40 % je Auszahlungszyklus, Mindestgewinn 500 je Zyklus.",
+  "startBalance": 50000,
+  "profitTarget": 3000,
+  "maxLossLimit": 2000,
+  "lockedMllOffset": 100,
+  "dailyLossLimit": 1200,
+  "dailyLossInFunded": true,
+  "consistencyPct": 0.40,
+  "minTradingDays": 1,
+  "maxMicrosEval": 40,
+  "profitSplit": 0.90,
+  "qualifyingDays": 0,
+  "minDayProfit": 0,
+  "minPayout": 500,
+  "maxPayoutPct": 1.0,
+  "maxPayout": 2000,
+  "maxPayouts": 5,
+  "scaling": [
+    { "fromProfit": -1000000, "maxMicros": 40 }
+  ],
+  "product": "Pro",
+  "evalConsistency": false,
+  "scaleDllPct": 0.60,
+  "payoutBufferBalance": 52100,
+  "minCycleProfit": 500,
+  "payoutCaps": [2000, 2500]
+}

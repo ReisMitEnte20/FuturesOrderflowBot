@@ -14,6 +14,8 @@ import globex  # noqa: E402
 import tickdb  # noqa: E402
 import tickdb2  # noqa: E402
 import storage_guard  # noqa: E402
+import pyarrow as pa  # noqa: E402
+import pyarrow.parquet as pq  # noqa: E402
 
 
 class GlobexTests(unittest.TestCase):
@@ -355,6 +357,91 @@ class StorageGuardTests(unittest.TestCase):
             self.assertTrue(any("Staging" in p for p in storage_guard.check([], {}, staging=tmp, temp_cap_gb=1e-6)))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+class ResourceGuardTests(unittest.TestCase):
+    def setUp(self):
+        import resource_guard as rg
+        self.rg = rg
+        self.tmp = tempfile.mkdtemp()
+        self.lim = rg.limits(total_bytes=32 * 1024 ** 3, logical_cpus=24)
+
+    def test_limits_follow_hardware(self):
+        L = self.lim
+        self.assertAlmostEqual(L["researchBudgetBytes"] / L["totalBytes"], 0.60, places=2)
+        self.assertAlmostEqual(L["minFreeBytes"] / L["totalBytes"], 0.25, places=2)
+        self.assertEqual(L["maxWorkers"], 4)
+        self.assertLessEqual(L["perProcessBytes"] * L["maxWorkers"], L["researchBudgetBytes"])
+        self.assertLess(L["duckdbMemoryBytes"], L["perProcessBytes"])
+        small = self.rg.limits(total_bytes=8 * 1024 ** 3, logical_cpus=4)
+        self.assertEqual(small["maxWorkers"], 1)
+
+    def _guard(self, mem):
+        return self.rg.ResearchGuard("t", state_dir=self.tmp, mem_fn=mem, sleep_fn=lambda s: None, lim=self.lim, log=lambda m: None)
+
+    def test_pause_then_resume_when_memory_returns(self):
+        GB = 1024 ** 3
+        seq = iter([(4 * GB, 0), (5 * GB, 0), (20 * GB, 0)])      # 4/5 GB frei < 25 % von 32 -> Pause, dann frei
+        with self._guard(lambda: next(seq)) as g:
+            g.check()
+            self.assertEqual(g.pauses, 1)
+            self.assertEqual(g.status, "RUNNING")
+
+    def test_hard_pressure_aborts_and_keeps_checkpoint(self):
+        GB = 1024 ** 3
+        with self.assertRaises(self.rg.GuardAbort):
+            with self._guard(lambda: (2 * GB, 0)) as g:
+                g.done("2026-01-02", {"n": 1})
+                g.check()
+        ck = json.load(open(os.path.join(self.tmp, "checkpoints", "t.json")))
+        self.assertIn("2026-01-02", ck["done"])
+        reg = self.rg.registered(self.tmp)
+        self.assertEqual(reg[0]["status"], "ABGEBROCHEN")
+
+    def test_research_budget_exceeded_pauses(self):
+        GB = 1024 ** 3
+        seq = iter([(20 * GB, 25 * GB), (20 * GB, 1 * GB)])        # Forschung 25 GB > 60 % Budget -> Pause
+        with self._guard(lambda: next(seq)) as g:
+            g.check()
+            self.assertEqual(g.pauses, 1)
+
+    def test_iter_days_resumes_from_checkpoint(self):
+        GB = 1024 ** 3
+        base = os.path.join(self.tmp, "db", "MNQ", "MNQ.CONT", "2026")
+        os.makedirs(base)
+        for d in ("2026-01-02", "2026-01-05", "2026-01-06"):
+            pq.write_table(pa.table({"x": [1]}), os.path.join(base, d + ".parquet"))
+        with self._guard(lambda: (20 * GB, 0)) as g:
+            for day, _ in g.iter_days(os.path.join(self.tmp, "db"), "2026-01-01", "2026-12-31"):
+                g.done(day); break
+        with self._guard(lambda: (20 * GB, 0)) as g:
+            rest = [d for d, _ in g.iter_days(os.path.join(self.tmp, "db"), "2026-01-01", "2026-12-31")]
+        self.assertEqual(rest, ["2026-01-05", "2026-01-06"])
+
+    def test_stop_file_aborts(self):
+        GB = 1024 ** 3
+        with self.assertRaises(self.rg.GuardAbort):
+            with self._guard(lambda: (20 * GB, 0)) as g:
+                open(g.stop_path, "w").write("x")
+                g.check()
+
+    def test_duck_connection_is_limited(self):
+        GB = 1024 ** 3
+        with self._guard(lambda: (20 * GB, 0)) as g:
+            con = g.duck()
+            mem = con.execute("select current_setting('memory_limit')").fetchone()[0]
+            thr = con.execute("select current_setting('threads')").fetchone()[0]
+        self.assertTrue(mem.endswith("GiB") or mem.endswith("MiB") or mem.endswith("GB") or mem.endswith("MB"), mem)
+        self.assertEqual(int(thr), self.lim["threadsPerWorker"])
+
+    def test_read_day_refuses_oversized_table(self):
+        GB = 1024 ** 3
+        p = os.path.join(self.tmp, "x.parquet"); pq.write_table(pa.table({"a": list(range(1000))}), p)
+        lim = dict(self.lim, perProcessBytes=1000)
+        g = self.rg.ResearchGuard("t2", state_dir=self.tmp, mem_fn=lambda: (20 * GB, 0), sleep_fn=lambda s: None, lim=lim, log=lambda m: None)
+        with g:
+            with self.assertRaises(self.rg.GuardAbort):
+                g.read_day(p, ["a"])
 
 
 class DownloadManagerTests(unittest.TestCase):

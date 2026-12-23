@@ -1,0 +1,9 @@
+{
+ "version": "1.0",
+ "frozenUtc": "2026-12-23T07:03:48Z",
+ "rule": "Aenderungen nur als neue Version mit Begruendung; Zeitraeume nie umetikettieren.",
+ "sha256": {
+  "docs/genesis/GENESIS_RESEARCH_REGISTER.md": "3168d931cf91caab015576117fd1cf8b092b87af9a518b01c2d6a42e0a9cf712",
+  "research/genesis-engine/research_split.json": "a246e205aac400531fa77c8cc98467fcab6989b96e223aac3cc948805e869d51"
+ }
+}
