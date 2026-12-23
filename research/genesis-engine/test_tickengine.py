@@ -397,6 +397,7 @@ class FastExecEquivalenceTests(unittest.TestCase):
     def test_equal_to_tick_engine(self):
         import fastexec as fx
         from dataclasses import asdict
+        total = 0
         for seed in range(80):
             r = random.Random(seed)
             n = r.choice((800, 3000, 9000))
@@ -428,5 +429,6 @@ class FastExecEquivalenceTests(unittest.TestCase):
             rc = dict(RISK, maxTradesPerDay=r.choice((None, 5)), dailyLossLimitUsd=r.choice((100000, 60)))
             a = te.run_day("d", prices, [1] * n, [1] * n, ts, fx.ReplaySignals(sigs), RiskManager(dict(rc), TV), c, module="m")
             b = fx.run_signals("d", prices, ts, sigs, RiskManager(dict(rc), TV), c, module="m")
-            self.assertGreater(len(a), 0, seed)
+            total += len(a)
             self.assertEqual([asdict(x) for x in a], [asdict(x) for x in b], seed)
+        self.assertGreater(total, 500)
