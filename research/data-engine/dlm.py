@@ -1,4 +1,4 @@
-"""Download-Manager fuer die lokale MNQ-Tickdatenbank (ATAS-Replay als Quelle, nicht handelnd).
+r"""Download-Manager fuer die lokale MNQ-Tickdatenbank (ATAS-Replay als Quelle, nicht handelnd).
 
 Ein Auftrag = ein CME-Globex-Handelstag eines Monatskontrakts. Ablauf je Tag:
   1. Sitzung + Front-Kontrakt bestimmen (globex.py, Rollkalender). Kein Handelstag -> MARKET_CLOSED.
@@ -66,7 +66,23 @@ def load_cfg(p: str) -> dict:
                                      os.path.join(appdata, "FOB", "atas-demo", "status.json")] if appdata else [])
     c.setdefault("demoStatusMaxAgeSeconds", 600)
     c["rollsPath"] = c.get("rollsPath") or globex.default_rolls_path()
-    for k in ("probeExe", "tickdbRoot", "stateDir", "python", "collectorScript"):
+    c.setdefault("source", "replay")             # replay (AtasReplayProbe) | api (FobApiProbe-Auftragsdateien, kein Replay)
+    if c["source"] == "api":
+        c.setdefault("apiInstrument", c["instrument"])          # Chart-Instrument der Probe: 'MNQ' = Endlos (#MNQH7), 'MNQH7' = Monat
+        c.setdefault("apiTimeoutSeconds", 900)
+        c.setdefault("apiPollSeconds", 2.0)
+        if not c.get("apiDir"):
+            raise ValueError("Konfiguration: 'apiDir' fehlt (Ausgabeordner der FOB API-Probe, z. B. D:\\FOB-Ticks\\_api_probe)")
+        cont_src = tickdb.globex_norm(c["apiInstrument"]) is None
+        if cont_src and c["contract"] in ("auto", c["instrument"] + tickdb.CONTINUOUS_SUFFIX):
+            c["contract"] = c["instrument"] + tickdb.CONTINUOUS_SUFFIX   # Endlos-Quelle -> immer als Endlos gekennzeichnet
+        elif cont_src:
+            raise ValueError("Konfiguration: Endlos-Quelle (apiInstrument ohne Monatscode) nur mit contract 'auto' bzw. "
+                             f"'{c['instrument']}{tickdb.CONTINUOUS_SUFFIX}'")
+        elif c["contract"] != tickdb.globex_norm(c["apiInstrument"]):
+            raise ValueError("Konfiguration: Monats-Quelle verlangt contract = apiInstrument (kein Mischen)")
+    needed = ("tickdbRoot", "stateDir") if c["source"] == "api" else ("probeExe", "tickdbRoot", "stateDir", "python", "collectorScript")
+    for k in needed:
         if not c.get(k):
             raise ValueError(f"Konfiguration: '{k}' fehlt")
     check_root_separation(c)
@@ -126,8 +142,11 @@ def plan_days(c) -> list[dict]:
     for d in globex.days(start, end):
         s = globex.session(d)
         contract = c["contract"] if c["contract"] != "auto" else globex.front(c["instrument"], d, rolls)
-        out.append({"day": d.isoformat(), "kind": s.kind, "contract": contract,
-                    "startUtc": globex.iso(s.start_utc), "endUtc": globex.iso(s.end_utc), "note": s.note})
+        row = {"day": d.isoformat(), "kind": s.kind, "contract": contract,
+               "startUtc": globex.iso(s.start_utc), "endUtc": globex.iso(s.end_utc), "note": s.note}
+        if tickdb.is_continuous_label(contract):
+            row["frontHint"] = globex.front(c["instrument"], d, rolls)   # Monat laut CME-Rollkalender (ATAS rollt nach Volumen)
+        out.append(row)
     if c["order"] == "newest_first":
         out.reverse()
     return out
@@ -149,7 +168,7 @@ def cmd_plan(c) -> int:
     st = load_state(c)
     for p in plan_days(c):
         d = st["days"].setdefault(p["day"], {})
-        d.update({k: p[k] for k in ("day", "kind", "contract", "startUtc", "endUtc", "note")})
+        d.update({k: p[k] for k in ("day", "kind", "contract", "startUtc", "endUtc", "note", "frontHint") if k in p})
         ex = existing_status(c, p["day"], p["contract"])
         if p["kind"] == "CLOSED":
             d["status"] = "MARKET_CLOSED"
@@ -257,7 +276,67 @@ def blocker_line(log: str) -> str:
     return m[-1].strip()[:300] if m else ""
 
 
+def _safe_id(s: str) -> str:
+    return "".join(ch if ch.isalnum() else "_" for ch in s)    # wie FobApiProbe.Safe (Dateiname des Ergebnisses)
+
+
+def run_day_api(c, st, d: dict, dry: bool) -> str:
+    """Ein Handelstag ueber die ATAS-API: Auftragsdatei fuer die FOB API-Probe schreiben, auf das Ergebnis warten, uebernehmen.
+    Kein Replay, keine Bedienung von ATAS. Die Probe muss auf einem Chart mit exakt 'apiInstrument' laufen."""
+    import api_import
+    day = d["day"]; contract = d["contract"]
+    rid = f"dlm-{contract}-{day}-{now_utc():%Y%m%dT%H%M%SZ}"
+    req = {"id": rid, "instrument": c["apiInstrument"], "emptyRetries": 2,
+           "windows": [{"from": d["startUtc"], "to": d["endUtc"]}]}
+    if dry:
+        event(st, "dry-run", f"{day} {contract}: API-Auftrag (nicht geschrieben)", request=req)
+        return "dry"
+    rq_dir = os.path.join(c["apiDir"], "requests"); os.makedirs(rq_dir, exist_ok=True)
+    rq = os.path.join(rq_dir, rid + ".json")
+    with open(rq + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(req, f)
+    os.replace(rq + ".tmp", rq)
+    res_path = os.path.join(c["apiDir"], "results", _safe_id(rid) + ".json")
+    t0 = time.monotonic(); res = None
+    while time.monotonic() - t0 < c["apiTimeoutSeconds"]:
+        if os.path.exists(res_path):
+            try:
+                r = json.load(open(res_path, encoding="utf-8"))
+                if r.get("result"):
+                    res = r; break
+            except (OSError, ValueError):
+                pass
+        time.sleep(c["apiPollSeconds"])
+    secs = round(time.monotonic() - t0)
+    d.setdefault("attempts", []).append({"utc": now_utc().strftime("%Y-%m-%dT%H:%M:%SZ"), "source": "api", "seconds": secs,
+                                         "request": os.path.basename(rq)})
+    if res is None:
+        if os.path.exists(rq):                       # nie angenommen: zurueckziehen, damit er spaeter nicht ungeplant laeuft
+            try: os.replace(rq, rq + ".verfallen")
+            except OSError: pass
+        why = "API-Probe hat den Auftrag nicht angenommen (laeuft sie auf einem Chart mit Instrument " \
+              f"'{c['apiInstrument']}'?)" if os.path.exists(rq + ".verfallen") else "API-Probe: keine Antwort im Zeitlimit"
+        d["lastError"] = {"kind": "transient", "why": why}
+        return "transient"
+    if res.get("result") != "fertig" or res.get("instrument") != c["apiInstrument"]:
+        d["lastError"] = {"kind": "transient", "why": f"API-Ergebnis: {res.get('result')} / Instrument {res.get('instrument')}"}
+        return "transient"
+    steps = [x for x in res.get("steps", []) if not x.get("superseded")]
+    if not steps or not steps[-1].get("tickFile"):
+        d["lastError"] = {"kind": "transient", "why": "API-Ergebnis ohne Tickdatei"}
+        return "transient"
+    tick_file = os.path.join(c["apiDir"], steps[-1]["tickFile"])
+    m = api_import.import_day(c["tickdbRoot"], tick_file, res_path, date.fromisoformat(day), contract,
+                              instrument=c["instrument"], replace=d.get("redo", False))
+    d.update({"status": m["status"], "statusReasons": m["statusReasons"], "trades": m["trades"], "bytes": m["file"]["bytes"],
+              "recording": os.path.basename(tick_file), "probeSeconds": secs, "apiSeconds": steps[-1].get("seconds")})
+    d.pop("lastError", None)
+    return "ok"
+
+
 def run_day(c, st, d: dict, dry: bool) -> str:
+    if c.get("source") == "api":
+        return run_day_api(c, st, d, dry)
     day = d["day"]; contract = d["contract"]
     work = os.path.join(c["stateDir"], "jobs", day)
     os.makedirs(work, exist_ok=True)
@@ -299,7 +378,7 @@ def run_day(c, st, d: dict, dry: bool) -> str:
     ev["probeSeconds"] = secs
     m = tickdb.ingest(c["tickdbRoot"], jr["recordingDir"], contract, date.fromisoformat(day), "atas_replay",
                       c["replayMode"], jr.get("speedChosen") or c["speed"], jr.get("atasDataType"), ev,
-                      instrument=c["instrument"], replace=d.get("status") in ("PARTIAL", "CORRUPT", "UNVERIFIED"))
+                      instrument=c["instrument"], replace=d.get("redo", False))
     d.update({"status": m["status"], "statusReasons": m["statusReasons"], "trades": m["trades"], "bytes": m["file"]["bytes"],
               "recording": jr["recording"], "probeSeconds": secs})
     d.pop("lastError", None)
@@ -426,6 +505,9 @@ def _cmd_run(c, max_days: int | None, dry: bool) -> int:
             event(st, "live-guard", f"{p['day']}: Start wuerde das Live-Fenster {blocked} beruehren -> kein Start (Lauf endet hier)")
             break
         tries = 0
+        # Vorhandene, nicht fertige Tagesdatei (PARTIAL/CORRUPT/UNVERIFIED) wird ersetzt (alte Datei gesichert). Vor dem Status
+        # DOWNLOADING merken, sonst geht die Information verloren.
+        d["redo"] = d.get("status") in ("PARTIAL", "CORRUPT", "UNVERIFIED") or bool(d.get("redo"))
         while True:
             d["status"] = "DOWNLOADING"; save_state(c, st)
             event(st, "start", f"{p['day']} {d['contract']} [{d['startUtc']} .. {d['endUtc']}) Versuch {tries + 1}")
@@ -436,6 +518,7 @@ def _cmd_run(c, max_days: int | None, dry: bool) -> int:
             if res in ("ok", "dry"):
                 if res == "dry":
                     d["status"] = "MISSING"
+                d.pop("redo", None)
                 event(st, "done", f"{p['day']}: {d['status']} ({d.get('trades', 0)} Trades, {d.get('probeSeconds', 0)} s)")
                 last_err = None; done += 1; break
             err = d["lastError"]

@@ -153,7 +153,13 @@ def analyze(ts: list[int], sess: globex.Session) -> dict:
 
 
 SEGMENTS_ET = (("Asien", (18, 0), (3, 0)), ("London", (3, 0), (9, 30)), ("New York", (9, 30), (16, 0)), ("Spaet", (16, 0), (17, 0)))
+RTH_GAP_SECONDS = 60            # New-York-Kernzeit 09:30-16:00 ET: laenger ohne Trade -> Datenluecke (MNQ handelt dort sekuendlich)
 GENERATED_SHARE = 0.5           # Anteil Minuten, die exakt auf :00.0000000 beginnen -> Verdacht auf generierte Ticks
+
+
+def _iso_ns(n: int) -> str:
+    sec, frac = divmod(n, 1_000_000_000)
+    return datetime.fromtimestamp(sec, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S") + f".{frac // 100:07d}Z"
 
 
 def quality(cols: dict, sess: globex.Session, day: date) -> dict:
@@ -172,6 +178,12 @@ def quality(cols: dict, sess: globex.Session, day: date) -> dict:
         b = int(globex.to_utc(day, dtime(h1, m1)).timestamp()) // 60
         a, b = max(a, s_min), min(b, e_min)
         cov[name] = None if b <= a else round(100.0 * sum(1 for m in range(a, b) if m in minutes) / (b - a), 1)
+    rth_a = int(globex.to_utc(day, dtime(9, 30)).timestamp() * 1e9)
+    rth_b = int(globex.to_utc(day, dtime(16, 0)).timestamp() * 1e9)
+    rth_gaps = []
+    for x, y in zip(ts, ts[1:]):
+        if rth_a <= x and y < rth_b and (y - x) > RTH_GAP_SECONDS * 1_000_000_000:
+            rth_gaps.append({"fromUtc": _iso_ns(x), "toUtc": _iso_ns(y), "seconds": round((y - x) / 1e9, 1)})
     seen, dup_seq = set(), 0
     for q in seqs:
         if q in seen:
@@ -200,6 +212,7 @@ def quality(cols: dict, sess: globex.Session, day: date) -> dict:
         bars.append(cur)
     return {
         "sessionCoveragePct": cov,
+        "rthGaps": rth_gaps[:50], "rthGapCount": len(rth_gaps),
         "recorderSequence": {"duplicates": dup_seq, "ascending": all(b > a for a, b in zip(seqs, seqs[1:]))},
         "identicalNeighbourRows": same_rows,
         "tradesWithoutAggressor": no_side,
@@ -232,6 +245,9 @@ def decide_status(trades: int, a: dict, ev: dict, qa: dict | None = None) -> tup
         why.append(f"{a['timeOrderViolations']} Zeitruecklaeufe")
     if qa and qa["recorderSequence"]["duplicates"]:
         why.append(f"{qa['recorderSequence']['duplicates']} doppelte Recorder-Sequenznummern")
+    if qa and qa.get("rthGapCount"):
+        g = max(qa["rthGaps"], key=lambda x: x["seconds"])
+        why.append(f"{qa['rthGapCount']} Luecke(n) > {RTH_GAP_SECONDS} s in der New-York-Kernzeit (groesste {g['seconds']} s ab {g['fromUtc']})")
     if qa and qa["tradesWithoutAggressor"]:
         why.append(f"{qa['tradesWithoutAggressor']} Trades ohne Aggressorseite")
     return ("PARTIAL" if why else "COMPLETE"), why

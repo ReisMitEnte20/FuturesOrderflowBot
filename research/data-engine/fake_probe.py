@@ -20,7 +20,7 @@ with open(os.path.join(rec, "ticks.ndjson"), "w") as f:
     t = s + timedelta(seconds=1); i = 0
     while t < e:
         i += 1; f.write(json.dumps({"seq": i, "tMarket": t.strftime("%Y-%m-%dT%H:%M:%S.0000000Z"), "dataType": "Trade", "price": 27000.0, "volume": 1, "direction": "Sell"}) + "\n")
-        t += timedelta(minutes=2)
+        t += timedelta(seconds=30)   # dichter als die NY-Kernzeit-Lueckenregel (60 s)
 for fn in ("dom.ndjson", "bbo.ndjson"):
     open(os.path.join(rec, fn), "w").write("{}\n")
 jid = "fake_job"

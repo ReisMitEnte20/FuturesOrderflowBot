@@ -238,6 +238,14 @@ class TickDbTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             dlm.load_cfg(cfg)
 
+    def test_rth_gap_makes_day_partial(self):
+        rows = [r for r in self._full_day() if not ("2026-12-03T15:00" <= r[0] < "2026-12-03T15:05")]   # 5 min NY-Kernzeit fehlen
+        rec = os.path.join(self.tmp, "rec"); _rec(rec, "MNQZ6", rows)
+        m = tickdb.ingest(self.root, rec, "MNQZ6", date(2026, 12, 3), "atas_replay", "ticks", "100x", "TradesAndGeneratedBestPrices", EV)
+        self.assertEqual(m["status"], "PARTIAL")
+        self.assertEqual(m["rthGapCount"], 1)
+        self.assertTrue(any("New-York-Kernzeit" in w for w in m["statusReasons"]))
+
     def test_closed_day_refused(self):
         rec = os.path.join(self.tmp, "rec"); _rec(rec, "MNQZ6", self._full_day())
         with self.assertRaises(ValueError):
@@ -277,6 +285,81 @@ class DownloadManagerTests(unittest.TestCase):
         st = self._state()
         self.assertEqual(len(st["days"]["2026-12-01"]["attempts"]), n_att)        # fertiger Tag nicht erneut
         self.assertTrue(all(st["days"][d]["status"] == "COMPLETE" for d in ("2026-12-03", "2026-12-04")))
+
+    def test_api_source_runs_days_via_request_files_into_continuous_db(self):
+        import threading
+        api = os.path.join(self.tmp, "api"); os.makedirs(os.path.join(api, "requests"))
+        stop = threading.Event()
+
+        def fake_probe():                       # spielt die FOB API-Probe 1.2.0: Auftrag annehmen, Ticks + Ergebnis schreiben
+            os.makedirs(os.path.join(api, "results"), exist_ok=True)
+            while not stop.is_set():
+                for f in os.listdir(os.path.join(api, "requests")):
+                    if not f.endswith(".json"):
+                        continue
+                    p = os.path.join(api, "requests", f); r = json.load(open(p))
+                    os.replace(p, p + ".taken")
+                    if r["instrument"] != "MNQ":
+                        continue
+                    w = r["windows"][0]
+                    a = datetime.strptime(w["from"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+                    b = datetime.strptime(w["to"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+                    tf = "ticks_" + r["id"].replace("-", "_") + ".ndjson"
+                    with open(os.path.join(api, tf), "w") as o:
+                        t = a + timedelta(seconds=1)
+                        while t < b:
+                            o.write(json.dumps({"t": t.strftime("%Y-%m-%dT%H:%M:%S.0000000Z"), "p": 27000.0, "v": 1, "d": "Buy"}) + "\n")
+                            t += timedelta(seconds=30)
+                    rid = "".join(ch if ch.isalnum() else "_" for ch in r["id"])
+                    json.dump({"probe": "fake", "instrument": "MNQ", "tickSize": 0.25, "isReplay": False, "result": "fertig",
+                               "steps": [{"tickFile": tf, "answered": True, "seconds": 1.0, "errors": [],
+                                          "requestedFromUtc": w["from"], "requestedToUtc": w["to"]}]},
+                              open(os.path.join(api, "results", rid + ".json"), "w"))
+                stop.wait(0.05)
+
+        th = threading.Thread(target=fake_probe, daemon=True); th.start()
+        try:
+            cfg = dict(self.cfg, source="api", apiDir=api, apiPollSeconds=0.05, apiTimeoutSeconds=20,
+                       tickdbRoot=os.path.join(self.tmp, "cont"), to="2026-12-02", forwardFrom=None)
+            for k in ("probeExe", "python", "collectorScript"):
+                cfg.pop(k)
+            json.dump(cfg, open(self.cp, "w"))
+            self.assertEqual(self.dlm.main(["run", "--config", self.cp]), 0)
+        finally:
+            stop.set(); th.join(2)
+        st = self._state()
+        for day in ("2026-12-01", "2026-12-02"):
+            self.assertEqual(st["days"][day]["status"], "COMPLETE", st["days"][day].get("statusReasons"))
+            self.assertEqual(st["days"][day]["contract"], "MNQ.CONT")
+        self.assertTrue(os.path.isdir(os.path.join(self.tmp, "cont", "MNQ", "MNQ.CONT")))
+
+    def test_api_source_unclaimed_request_is_withdrawn(self):
+        api = os.path.join(self.tmp, "api")
+        cfg = dict(self.cfg, source="api", apiDir=api, apiPollSeconds=0.05, apiTimeoutSeconds=0.3, maxRetries=0,
+                   tickdbRoot=os.path.join(self.tmp, "cont"), to="2026-12-01", forwardFrom=None)
+        json.dump(cfg, open(self.cp, "w"))
+        self.dlm.main(["run", "--config", self.cp])
+        left = os.listdir(os.path.join(api, "requests"))
+        self.assertTrue(left and all(f.endswith(".verfallen") for f in left))
+        self.assertIn("nicht angenommen", self._state()["days"]["2026-12-01"]["lastError"]["why"])
+
+    def test_partial_day_in_database_is_replaced_on_rerun(self):
+        # Tag liegt als PARTIAL in der Datenbank (Luecke in der NY-Kernzeit) -> neuer Lauf ersetzt ihn (alte Datei gesichert)
+        rec = os.path.join(self.tmp, "rec"); os.makedirs(rec)
+        rows, t = [], datetime(2026, 11, 30, 23, 0, 1, tzinfo=timezone.utc)
+        while t < datetime(2026, 12, 1, 22, 0, tzinfo=timezone.utc):
+            if not (datetime(2026, 12, 1, 15, 0, tzinfo=timezone.utc) <= t < datetime(2026, 12, 1, 15, 5, tzinfo=timezone.utc)):
+                rows.append((t.strftime("%Y-%m-%dT%H:%M:%S.0000000Z"), 27000.0, 1, "Sell"))
+            t += timedelta(seconds=30)
+        _rec(rec, "MNQZ6", rows)
+        m = tickdb.ingest(self.cfg["tickdbRoot"], rec, "MNQZ6", date(2026, 12, 1), "atas_replay", "ticks", "100x",
+                          "TradesAndGeneratedBestPrices", EV)
+        self.assertEqual(m["status"], "PARTIAL")
+        self.cfg["to"] = "2026-12-01"; json.dump(self.cfg, open(self.cp, "w"))
+        self.assertEqual(self.dlm.main(["run", "--config", self.cp]), 0)
+        d = self._state()["days"]["2026-12-01"]
+        self.assertEqual(d["status"], "COMPLETE", d.get("lastError"))
+        self.assertNotIn("redo", d)
 
     def test_parquet_only_retention_removes_ticks_after_verification(self):
         self.cfg["rawRetention"] = "parquet_only"; json.dump(self.cfg, open(self.cp, "w"))
