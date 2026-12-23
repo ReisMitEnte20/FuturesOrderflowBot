@@ -387,7 +387,7 @@ th{color:var(--muted);font-weight:600}pre{margin:0;max-height:340px;overflow:aut
 <section class="card wide"><h2>Log</h2><div class="tabs" id="tabs"></div><pre id="log"></pre></section>
 </main>
 <script>
-const GOOD=new Set(["COMPLETE","COMPLETE_VERIFIED","COMPLETE_SINGLE_SOURCE","HOLIDAY","MARKET_CLOSED"]);
+const GOOD=new Set(["COMPLETE","COMPLETE_VERIFIED","COMPLETE_SINGLE_SOURCE","COMPLETE_THIN_MARKET","HOLIDAY","MARKET_CLOSED"]);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const loc=u=>u?new Date(u).toLocaleString("de-DE"):"–";
 const dur=s=>{if(s==null)return"–";s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} h ${m} min`:m?`${m} min ${s%60} s`:`${s} s`};

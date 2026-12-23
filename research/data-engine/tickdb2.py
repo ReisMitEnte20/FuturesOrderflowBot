@@ -63,9 +63,12 @@ RAW_SCHEMA = pa.schema([("t", pa.string()), ("p", pa.float64()), ("v", pa.int64(
 STATES = ("RAW_DOWNLOADING", "RAW_COMPLETE", "PARSING", "COMPRESSING", "VERIFYING", "BACKUP_VERIFYING", "COMPLETE", "RAW_RETIRED")
 # Qualitaetsstatus (GENESIS). COMPLETE_VERIFIED nur mit zweiter, unabhaengiger Quelle (Recorder/Replay) - die API allein
 # ergibt hoechstens COMPLETE_SINGLE_SOURCE.
-DAY_STATUSES = ("COMPLETE_VERIFIED", "COMPLETE_SINGLE_SOURCE", "PARTIAL", "SUSPECT", "CORRUPT", "MISSING", "HOLIDAY",
-                "FORWARD_RESERVED", "CONTRACT_UNCERTAIN")
-DONE_STATUSES = ("COMPLETE_VERIFIED", "COMPLETE_SINGLE_SOURCE", "HOLIDAY")
+# COMPLETE_THIN_MARKET: einzige Auffaelligkeit sind NY-Kernzeit-Luecken > 60 s, jede passt zur Handelsrate der 30 min davor
+# (erwartet <= 3 Trades), Tag zweimal identisch geladen -> duenner Markt (Feiertag, MNQ 2019), kein Datenverlust belegt.
+# Eigener Status: Forschung nutzt ihn NICHT automatisch (dort nur COMPLETE/COMPLETE_SINGLE_SOURCE).
+DAY_STATUSES = ("COMPLETE_VERIFIED", "COMPLETE_SINGLE_SOURCE", "COMPLETE_THIN_MARKET", "PARTIAL", "SUSPECT", "CORRUPT", "MISSING",
+                "HOLIDAY", "FORWARD_RESERVED", "CONTRACT_UNCERTAIN")
+DONE_STATUSES = ("COMPLETE_VERIFIED", "COMPLETE_SINGLE_SOURCE", "COMPLETE_THIN_MARKET", "HOLIDAY")
 
 
 class SourceDataError(ValueError):
@@ -262,8 +265,16 @@ def assess(cols: dict, day: date, tick_size: float, continuous: bool, evidence: 
             jumps.append({"utc": tickdb._iso_ns(ts[i + 1]), "ticks": int(dp[i])})
     status = {"COMPLETE": "COMPLETE_SINGLE_SOURCE", "PARTIAL": "PARTIAL", "MISSING": "MISSING",
               "UNVERIFIED": "SUSPECT"}.get(old, "SUSPECT")
+    thin = None
+    if (old == "PARTIAL" and evidence.get("apiStable") is True and qa_dec.get("rthGaps")
+            and all("New-York-Kernzeit" in w for w in why)):
+        thin = natural_silence(cols["ts"], qa_dec["rthGaps"])
+        if thin is not None:
+            status = "COMPLETE_THIN_MARKET"
+            why = why + [f"Hinweis: alle {len(thin)} Kernzeit-Luecke(n) passen zur Handelsrate der 30 min davor (erwartet "
+                         f"<= {THIN_EXPECTED_MAX:g} Trades), Tag zweimal identisch geladen -> duenner Markt, kein Datenverlust belegt"]
     capped = source_cap_hours(cols["ts"])
-    if capped and status in ("COMPLETE_SINGLE_SOURCE", "SUSPECT"):
+    if capped and status in ("COMPLETE_SINGLE_SOURCE", "COMPLETE_THIN_MARKET", "SUSPECT"):
         status = "PARTIAL"
     if capped:
         why = why + [f"{len(capped)} Stunde(n) mit exakt k*{SOURCE_CAP} Trades und fruehem Ende (Quellkappung, Befund 2020-12-24)"]
@@ -273,11 +284,29 @@ def assess(cols: dict, day: date, tick_size: float, continuous: bool, evidence: 
     if jumps and continuous and evidence.get("rollWindow") is not False:
         status = "CONTRACT_UNCERTAIN"
         why = why + [f"{len(jumps)} Preissprung/-spruenge >= {ROLL_JUMP_TICKS} Ticks im Rollfenster (Endloskontrakt unadjustiert)"]
-    return {"status": status, "statusReasons": why, "legacyStatus": old, "priceJumps": jumps, "sourceCapHours": capped, **a, **qa}
+    return {"status": status, "statusReasons": why, "legacyStatus": old, "priceJumps": jumps, "sourceCapHours": capped,
+            "thinMarket": thin, **a, **qa}
 
 
 SOURCE_CAP = 10_000
 SOURCE_CAP_EARLY_S = 300
+THIN_LOOKBACK_S = 1800         # Handelsrate aus den 30 min vor der Luecke
+THIN_EXPECTED_MAX = 3.0        # erwartete Trades in der Luecke <= 3  <=>  P(Luecke ohne Trade bei dieser Rate) >= ~5 %
+
+
+def natural_silence(ts_ns, gaps: list[dict]) -> list[dict] | None:
+    """Jede NY-Kernzeit-Luecke gegen die eigene Handelsrate der 30 min davor pruefen. Liefert die Belege je Luecke oder None,
+    sobald eine Luecke bei dieser Rate unwahrscheinlich ist (dann bleibt der Tag PARTIAL)."""
+    t = np.asarray(ts_ns, dtype=np.int64)
+    out = []
+    for g in gaps:
+        a = int(np.datetime64(g["fromUtc"].rstrip("Z"), "ns").astype(np.int64))
+        n = int(np.searchsorted(t, a, "left") - np.searchsorted(t, a - THIN_LOOKBACK_S * 10 ** 9, "left"))
+        exp = n / THIN_LOOKBACK_S * float(g["seconds"])
+        if exp > THIN_EXPECTED_MAX:
+            return None
+        out.append({"fromUtc": g["fromUtc"], "seconds": g["seconds"], "tradesPrev30min": n, "expectedTradesInGap": round(exp, 3)})
+    return out
 
 
 def source_cap_hours(ts) -> list[dict]:

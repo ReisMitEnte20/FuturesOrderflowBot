@@ -347,6 +347,56 @@ class TickDb2Tests(unittest.TestCase):
         self.assertTrue(os.path.exists(f))
 
 
+class ThinMarketTests(unittest.TestCase):
+    """COMPLETE_THIN_MARKET: NY-Kernzeit-Luecken, die zur eigenen Handelsrate passen (Feiertag/MNQ 2019), sind kein Datenverlust."""
+    EV = {"contractVerified": True, "dataTypeVerified": True, "replayEndProven": True, "contractKind": "continuous",
+          "requestCoversSession": True, "rollWindow": False}
+    DAY = date(2019, 5, 27)                      # Memorial Day, EARLY 22:00Z (Vortag) .. 17:00Z
+
+    def _cols(self, spacing_s, gap_at="2019-05-27T15:00:00", gap_s=120, extra_gap=None):
+        rng = np.random.default_rng(7)
+        s = int(np.datetime64("2019-05-26T22:00:05", "ns").astype(np.int64))
+        e = int(np.datetime64("2019-05-27T16:59:50", "ns").astype(np.int64))
+        t = np.arange(s, e, spacing_s * 10 ** 9, dtype=np.int64) + rng.integers(1, 900, size=1 + (e - s - 1) // (spacing_s * 10 ** 9)) * 10 ** 6
+        g0 = int(np.datetime64(gap_at, "ns").astype(np.int64))
+        t = t[(t < g0) | (t >= g0 + gap_s * 10 ** 9)]
+        if extra_gap:
+            a = int(np.datetime64(extra_gap[0], "ns").astype(np.int64)); t = t[(t < a) | (t >= a + extra_gap[1] * 10 ** 9)]
+        n = len(t); side = np.where(np.arange(n) % 2, 1, -1).astype(np.int8)
+        return {"ts": t, "price_ticks": (40000 + (np.arange(n) % 7)).astype(np.int64), "volume": np.ones(n, np.int64),
+                "side": side, "side_tick": side, "side_cum": side}
+
+    def test_natural_silence_rate_rule(self):
+        t = np.arange(0, 1800, 60, dtype=np.int64) * 10 ** 9             # 30 Trades in 30 min
+        g = [{"fromUtc": "1970-01-01T00:30:00Z", "seconds": 120.0}]
+        self.assertEqual(tickdb2.natural_silence(t, g)[0]["expectedTradesInGap"], 2.0)
+        self.assertIsNone(tickdb2.natural_silence(np.arange(0, 1800, 5, dtype=np.int64) * 10 ** 9, g))   # 360 Trades -> 24 erwartet
+
+    def test_thin_holiday_becomes_thin_market_only_when_stable(self):
+        cols = self._cols(40, gap_s=40)
+        r = tickdb2.assess(cols, self.DAY, 0.25, True, dict(self.EV, apiStable=True))
+        self.assertEqual(r["status"], "COMPLETE_THIN_MARKET", r["statusReasons"])
+        self.assertTrue(r["thinMarket"])
+        r = tickdb2.assess(cols, self.DAY, 0.25, True, dict(self.EV))                  # nicht zweimal geladen
+        self.assertEqual(r["status"], "PARTIAL")
+        self.assertIsNone(r["thinMarket"])
+
+    def test_dense_day_gap_stays_partial(self):
+        r = tickdb2.assess(self._cols(5), self.DAY, 0.25, True, dict(self.EV, apiStable=True))
+        self.assertEqual(r["status"], "PARTIAL")
+
+    def test_other_reason_keeps_partial(self):
+        cols = self._cols(40, gap_s=40, extra_gap=("2019-05-27T00:00:00", 2400))             # innere Luecke 40 min ausserhalb NY
+        r = tickdb2.assess(cols, self.DAY, 0.25, True, dict(self.EV, apiStable=True))
+        self.assertEqual(r["status"], "PARTIAL", r["statusReasons"])
+
+    def test_research_does_not_use_thin_days(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "genesis-engine"))
+        import pulse_p1
+        self.assertNotIn("COMPLETE_THIN_MARKET", pulse_p1.GOOD)
+        self.assertIn("COMPLETE_THIN_MARKET", tickdb2.DONE_STATUSES)
+
+
 class StorageGuardTests(unittest.TestCase):
     def test_reserve_and_staging_cap(self):
         tmp = tempfile.mkdtemp(prefix="sg_test_")
