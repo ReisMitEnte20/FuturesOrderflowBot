@@ -67,7 +67,25 @@ def trading_days(start: str, end: str) -> list[str]:
 _ROLLS = None
 
 
+ROLL_JUMP_POINTS = 100.0          # Eroeffnungssprung gegen den Vortagsschluss im Rollfenster (= tickdb2.ROLL_JUMP_TICKS / 4)
+ROLL_WINDOW_DAYS = (-3, 6)        # Kalendertage um den CME-Rolltermin
+
+
+def _prev_manifest(day: str) -> dict | None:
+    d = date.fromisoformat(day)
+    for _ in range(10):
+        d -= timedelta(days=1)
+        if globex.session(d).is_trading:
+            m = manifest(d.isoformat())
+            if m and m.get("trades"):
+                return m
+    return None
+
+
 def is_roll_day(day: str, m: dict | None) -> bool:
+    """Rolltag (nur Intraday-POIs): CME-Kalender ODER Eroeffnungssprung >= 100 Punkte im Rollfenster ODER Preissprung
+    im Manifest. Der ATAS-Endloskontrakt wechselt am CME-Rolltag oder einen Tag spaeter (roll_scan); der Sprung ist beim
+    ersten Trade des Tages bekannt (kausal)."""
     global _ROLLS
     if _ROLLS is None:
         _ROLLS = globex.load_rolls(globex.default_rolls_path())
@@ -75,8 +93,16 @@ def is_roll_day(day: str, m: dict | None) -> bool:
     while not globex.session(p).is_trading:
         p -= timedelta(days=1)
     a, b = globex.front("MNQ", d0, _ROLLS), globex.front("MNQ", p, _ROLLS)
-    cal = a is not None and b is not None and a != b
-    return bool(cal or (m and m.get("priceJumps")))
+    if a is not None and b is not None and a != b:
+        return True
+    if m and m.get("priceJumps"):
+        return True
+    near = any(ROLL_WINDOW_DAYS[0] <= (d0 - r.roll).days <= ROLL_WINDOW_DAYS[1] for r in _ROLLS)
+    if near and m and m.get("ohlc"):
+        pm = _prev_manifest(day)
+        if pm and pm.get("ohlc") and abs(float(m["ohlc"]["open"]) - float(pm["ohlc"]["close"])) >= ROLL_JUMP_POINTS:
+            return True
+    return False
 
 
 # --------------------------------------------------------------------------------------------- Ausfuehrung

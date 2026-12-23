@@ -19,8 +19,14 @@ Es ändert keine Signal-, Risiko- oder Gate-Regel. Festgelegt am 2026-12-23, bev
   - Lücken laut Manifest;
   - Netto M0 je Variante;
   - Netto „mit und ohne“ diese Tage.
-- **Rolltag:** CME-Rollkalender (`globex.front` wechselt gegenüber dem Vortag) oder Manifest mit Preissprung im
-  Rollfenster. Am Rolltag gelten nur Intraday-POIs (`roll_day=True`).
+- **Rolltag:** Am Rolltag gelten nur Intraday-POIs (`roll_day=True`). Ein Tag ist Rolltag, wenn mindestens eines gilt
+  (konservativ, alle drei Bedingungen):
+  - Der CME-Rollkalender wechselt den Front-Kontrakt gegenüber dem Vortag.
+  - Das Manifest meldet einen Preissprung.
+  - Im Rollfenster (−3 … +6 Kalendertage um den CME-Termin) ist die Eröffnung ≥ 100 Punkte vom Vortagsschluss entfernt.
+    Das ist beim ersten Trade des Tages bekannt, also kausal.
+  - Grund (roll_scan 2024–2026): Der ATAS-Endloskontrakt wechselt am CME-Rolltag oder **einen Tag später**, zum Beispiel
+    am 17.12.2024 statt am 16.12. Mit dem Kalender allein würden am Folgetag Vortagslevel des alten Kontrakts benutzt.
 - **Parallelisierung:** DEV wird in Abschnitte geteilt. Jeder Abschnitt beginnt mit 20 Aufwärmtagen aus DEV, außer dem
   ersten Abschnitt. An Aufwärmtagen wird nur die Historie gebildet, ohne Signale oder Bewertung.
   - Alle Referenzen der Historie sind auf 20 Tage begrenzt.
