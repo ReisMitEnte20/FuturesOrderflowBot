@@ -257,9 +257,12 @@ def assess(cols: dict, day: date, tick_size: float, continuous: bool, evidence: 
             jumps.append({"utc": tickdb._iso_ns(ts[i + 1]), "ticks": int(dp[i])})
     status = {"COMPLETE": "COMPLETE_SINGLE_SOURCE", "PARTIAL": "PARTIAL", "MISSING": "MISSING",
               "UNVERIFIED": "SUSPECT"}.get(old, "SUSPECT")
-    if jumps and continuous:
+    # ATAS rollt den Endloskontrakt an Sitzungsgrenzen (Befund Z5->H6). Ein Sprung INNERHALB eines Tages ist nur im
+    # Rollfenster (CME-Rolltermin -1 .. +5 Handelstage) ein Kontraktverdacht; sonst ein Marktereignis (Daten, Eroeffnung,
+    # Velocity-Logic-Pausen) und bleibt als 'priceJumps' im Manifest stehen. Unbekanntes Rollfenster -> vorsichtig.
+    if jumps and continuous and evidence.get("rollWindow") is not False:
         status = "CONTRACT_UNCERTAIN"
-        why = why + [f"{len(jumps)} Preissprung/-spruenge >= {ROLL_JUMP_TICKS} Ticks (Rollverdacht, Endloskontrakt unadjustiert)"]
+        why = why + [f"{len(jumps)} Preissprung/-spruenge >= {ROLL_JUMP_TICKS} Ticks im Rollfenster (Endloskontrakt unadjustiert)"]
     return {"status": status, "statusReasons": why, "legacyStatus": old, "priceJumps": jumps, **a, **qa}
 
 
@@ -315,8 +318,10 @@ def qchecks(cols: dict, day: date, q: dict, evidence: dict, verification: dict, 
                            {"perTradeEqual": verification.get("perTradeEqual"),
                             "rawRoundTripIdentical": verification.get("rawRoundTripIdentical")}),
         "Q13_calendar": _q("WARN" if "ausserhalb" in (sess.note or "") else "PASS", {"kind": sess.kind, "note": sess.note}),
-        "Q14_roll": _q("FAIL" if q.get("priceJumps") else ("WARN" if evidence.get("rollDay") else "PASS"),
+        "Q14_roll": _q("FAIL" if q.get("priceJumps") and evidence.get("rollWindow") is not False else
+                       ("WARN" if evidence.get("rollDay") or evidence.get("rollWindow") else "PASS"),
                        {"intradayJumps": q.get("priceJumps"), "rollDayByCalendar": evidence.get("rollDay"),
+                        "rollWindow": evidence.get("rollWindow"),
                         "note": "Endloskontrakt unadjustiert; Rollzeitpunkt von ATAS (volumenbasiert) nicht belegt"
                                 if evidence.get("contractKind") == "continuous" else None}),
         "Q15_provenance": _q("PASS" if verification.get("rawSha256") else "FAIL",

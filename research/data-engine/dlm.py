@@ -39,7 +39,7 @@ import tickdb  # noqa: E402
 import tickdb2  # noqa: E402
 
 DONE = ("COMPLETE", "MARKET_CLOSED") + tickdb2.DONE_STATUSES
-REDO = ("PARTIAL", "CORRUPT", "UNVERIFIED", "SUSPECT", "CONTRACT_UNCERTAIN")
+REDO = ("PARTIAL", "CORRUPT", "UNVERIFIED", "SUSPECT")       # CONTRACT_UNCERTAIN: neu laden aendert nichts -> requalify
 SYSTEMATIC_RC = {3: "Konfiguration/Vorpruefung", 8: "Geschwindigkeit nicht setzbar", 9: "Kontrakt/Datentyp/Einstellungen (systematisch)"}
 TRANSIENT_RC = {4: "Replay-Fenster/Transport", 5: "Bedienung (Modul/Datum)", 6: "Laden/Recorder-Instanz", 7: "Ladebereich/Ende"}
 
@@ -347,6 +347,30 @@ def roll_day(c, day: str) -> bool | None:
         return None
 
 
+def roll_window(c, day: str, before: int = 1, after: int = 5) -> bool | None:
+    """Liegt der Tag im Rollfenster (CME-Rolltermin -before .. +after Handelstage)? None, wenn kein Kalender greift."""
+    try:
+        rolls = globex.load_rolls(c["rollsPath"])
+    except (OSError, ValueError):
+        return None
+    d0 = date.fromisoformat(day)
+    if not rolls or d0 < rolls[0].roll - timedelta(days=14) or d0 > rolls[-1].roll + timedelta(days=14):
+        return None
+    for r in rolls:
+        lo, hi = r.roll, r.roll
+        for _ in range(before):
+            lo -= timedelta(days=1)
+            while not globex.session(lo).is_trading:
+                lo -= timedelta(days=1)
+        for _ in range(after):
+            hi += timedelta(days=1)
+            while not globex.session(hi).is_trading:
+                hi += timedelta(days=1)
+        if lo <= d0 <= hi:
+            return True
+    return False
+
+
 def run_day_api(c, st, d: dict, dry: bool) -> str:
     """Ein Handelstag ueber die ATAS-API: Auftragsdatei fuer die FOB API-Probe schreiben, auf das Ergebnis warten, dann die
     GENESIS-Importpipeline (tickdb2): Rohdatei ins eigene Staging, Parquet v2, Pruefung je Trade, Backup, Rohdatei erst
@@ -429,7 +453,8 @@ def run_day_api(c, st, d: dict, dry: bool) -> str:
           "contractKind": "continuous" if tickdb.is_continuous_label(contract) else "month",
           "apiAnswered": step.get("answered"), "apiSeconds": step.get("seconds"), "apiTicks": step.get("ticks"),
           "requestedFromUtc": req_from, "requestedToUtc": req_to, "requestCoversSession": covers,
-          "sourceInstrument": res.get("instrument"), "frontHint": d.get("frontHint"), "rollDay": roll_day(c, day)}
+          "sourceInstrument": res.get("instrument"), "frontHint": d.get("frontHint"), "rollDay": roll_day(c, day),
+          "rollWindow": roll_window(c, day)}
     m = tickdb2.import_staged(job, raw_path, c["tickdbRoot"], c.get("backupRoot"), date.fromisoformat(day), contract,
                               c["instrument"], float(res.get("tickSize") or 0.25),
                               {"dataSource": "atas_api_cumulative", "atasDataType": "CumulativeTrades", "probe": res.get("probe"),
