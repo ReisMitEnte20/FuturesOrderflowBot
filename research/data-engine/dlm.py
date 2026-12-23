@@ -42,7 +42,7 @@ DONE = ("COMPLETE", "MARKET_CLOSED") + tickdb2.DONE_STATUSES
 REDO = ("PARTIAL", "CORRUPT", "UNVERIFIED", "SUSPECT")       # CONTRACT_UNCERTAIN: neu laden aendert nichts -> requalify
 # Tagesdatei liegt vollstaendig vor, offen ist nur die Kontrakt-Zuordnung -> nicht neu laden (sonst "existiert bereits"),
 # sondern spaeter per 'requalify' mit Rollkalender-Evidenz neu bewerten.
-SETTLED_KEEP = ("CONTRACT_UNCERTAIN",)
+SETTLED_KEEP = ("CONTRACT_UNCERTAIN", "SOURCE_INVALID")   # SOURCE_INVALID: Quelldaten des Tages verletzen eine Pruefregel
 SYSTEMATIC_RC = {3: "Konfiguration/Vorpruefung", 8: "Geschwindigkeit nicht setzbar", 9: "Kontrakt/Datentyp/Einstellungen (systematisch)"}
 TRANSIENT_RC = {4: "Replay-Fenster/Transport", 5: "Bedienung (Modul/Datum)", 6: "Laden/Recorder-Instanz", 7: "Ladebereich/Ende"}
 
@@ -679,6 +679,8 @@ def _cmd_run(c, max_days: int | None, dry: bool) -> int:
             event(st, "start", f"{p['day']} {d['contract']} [{d['startUtc']} .. {d['endUtc']}) Versuch {tries + 1}")
             try:
                 res = run_day(c, st, d, dry)
+            except tickdb2.SourceDataError as e:       # Inhalt dieses einen Tages ungueltig -> Tag markieren, weiter
+                d["lastError"] = {"kind": "source", "why": f"Quelldaten: {e}"}; res = "source"
             except Exception as e:  # noqa: BLE001
                 d["lastError"] = {"kind": "systematic", "why": f"Ingest/Pruefung: {e}"}; res = "systematic"
             if res in ("ok", "dry"):
@@ -692,6 +694,11 @@ def _cmd_run(c, max_days: int | None, dry: bool) -> int:
             if res == "systematic":
                 st["paused"] = f"{p['day']}: systematischer Fehler: {err['why']} | {err.get('blocker', '')}"
                 event(st, "pause", st["paused"]); save_state(c, st); return 10
+            if res == "source" and last_err != err["why"]:
+                # Rohdatei bleibt im Staging (kein Bereinigen, kein Ersatz). Derselbe Quellfehler am Folgetag pausiert unten.
+                d["status"] = "SOURCE_INVALID"
+                event(st, "source-invalid", f"{p['day']}: {err['why']} -> SOURCE_INVALID (Rohdatei bleibt im Staging), weiter")
+                last_err = err["why"]; break
             if last_err and last_err == err["why"]:
                 st["paused"] = f"{p['day']}: derselbe Fehler wie am Vortag ({err['why']}) -> Pause statt Wiederholungsschleife"
                 event(st, "pause", st["paused"]); save_state(c, st); return 10

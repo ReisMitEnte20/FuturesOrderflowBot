@@ -764,6 +764,51 @@ class DownloadManagerTests(unittest.TestCase):
         self.assertIn("derselbe Fehler", st["paused"])
         self.assertNotIn("attempts", st["days"]["2026-12-03"])
 
+    def _run_with_source_errors(self, n_errors, max_days=None):
+        calls, orig = [], self.dlm.run_day
+
+        def fake(c, st, d, dry):
+            calls.append(d["day"])
+            if len(calls) <= n_errors:
+                raise self.dlm.tickdb2.SourceDataError("Menge <= 0 oder zu gross")
+            return orig(c, st, d, dry)
+        self.dlm.run_day = fake
+        try:
+            args = ["run", "--config", self.cp] + (["--max-days", str(max_days)] if max_days else [])
+            return self.dlm.main(args), calls
+        finally:
+            self.dlm.run_day = orig
+
+    def test_source_data_error_marks_day_and_continues(self):
+        rc, calls = self._run_with_source_errors(1, max_days=1)
+        self.assertEqual(rc, 0)
+        st = self._state()
+        self.assertIsNone(st["paused"])
+        self.assertEqual(st["days"][calls[0]]["status"], "SOURCE_INVALID")
+        self.assertEqual(st["days"][calls[0]]["lastError"]["kind"], "source")
+        self.assertEqual(calls.count(calls[0]), 1)                                    # keine Wiederholung
+        self.assertEqual(st["days"][calls[1]]["status"], "COMPLETE")                 # Warteschlange laeuft weiter
+        rc, calls2 = self._run_with_source_errors(0, max_days=1)                     # bleibt erledigt, kein neuer Versuch
+        self.assertNotIn(calls[0], calls2)
+
+    def test_same_source_error_on_two_days_pauses(self):
+        rc, calls = self._run_with_source_errors(2)
+        self.assertEqual(rc, 10)
+        st = self._state()
+        self.assertEqual(st["days"][calls[0]]["status"], "SOURCE_INVALID")
+        self.assertIn("derselbe Fehler", st["paused"])
+        self.assertNotEqual(st["days"][calls[1]]["status"], "SOURCE_INVALID")
+        self.assertEqual(len(calls), 2)
+
+    def test_other_ingest_error_still_pauses_as_systematic(self):
+        orig = self.dlm.run_day
+        self.dlm.run_day = lambda c, st, d, dry: (_ for _ in ()).throw(ValueError("Zeilen 3 != gelesene Trades 2"))
+        try:
+            self.assertEqual(self.dlm.main(["run", "--config", self.cp]), 10)
+        finally:
+            self.dlm.run_day = orig
+        self.assertIn("systematischer Fehler", self._state()["paused"])
+
     def test_live_guard_blocks_start(self):
         c = self.dlm.load_cfg(self.cp)
         c["liveGuard"] = {"weekdays": [0, 1, 2, 3, 4], "blockedUtc": [["07:30", "21:15"]]}

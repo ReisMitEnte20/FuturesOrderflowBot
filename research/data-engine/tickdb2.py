@@ -66,6 +66,11 @@ STATES = ("RAW_DOWNLOADING", "RAW_COMPLETE", "PARSING", "COMPRESSING", "VERIFYIN
 DAY_STATUSES = ("COMPLETE_VERIFIED", "COMPLETE_SINGLE_SOURCE", "PARTIAL", "SUSPECT", "CORRUPT", "MISSING", "HOLIDAY",
                 "FORWARD_RESERVED", "CONTRACT_UNCERTAIN")
 DONE_STATUSES = ("COMPLETE_VERIFIED", "COMPLETE_SINGLE_SOURCE", "HOLIDAY")
+
+
+class SourceDataError(ValueError):
+    """Inhalt der Quelldatei eines Tages verletzt eine Pruefregel (z. B. Menge <= 0). Tagesbezogen, nicht systematisch:
+    die Rohdatei bleibt unveraendert im Staging, es wird nichts bereinigt oder ergaenzt."""
 ROLL_JUMP_TICKS = 400          # Sprung >= 100 Punkte zwischen zwei Trades im Endloskontrakt -> Rollverdacht
 
 
@@ -93,15 +98,15 @@ def parse_raw(raw: bytes, tick_size: float) -> tuple[dict, dict]:
         raise ValueError(f"Zeilen {lines} != gelesene Trades {t.num_rows}")
     for k in ("t", "p", "v"):
         if t[k].null_count:
-            raise ValueError(f"Feld '{k}' fehlt in {t[k].null_count} Zeilen")
+            raise SourceDataError(f"Feld '{k}' fehlt in {t[k].null_count} Zeilen")
     ts = pc.cast(t["t"], pa.timestamp("ns", tz="UTC")).cast(pa.int64()).to_numpy()
     p = t["p"].to_numpy()
     pt = np.rint(p / tick_size).astype(np.int64)
     if not np.array_equal(pt * tick_size, p):
-        raise ValueError("Preis nicht auf dem Tick-Raster")
+        raise SourceDataError("Preis nicht auf dem Tick-Raster")
     v = t["v"].to_numpy().astype(np.int64)
     if (v <= 0).any() or (v > np.iinfo(np.int32).max).any():
-        raise ValueError("Menge <= 0 oder zu gross")
+        raise SourceDataError("Menge <= 0 oder zu gross")
     names: dict[int, set] = {}
     cols = {"ts": ts, "price_ticks": pt, "volume": v}
     for k, dst in (("d", "side"), ("td", "side_tick"), ("cd", "side_cum")):
