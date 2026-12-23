@@ -59,8 +59,33 @@ public static class TickStorage
         return best;
     }
 
+    /// <summary>Frühester Zeitstempel in den Teil-Dateien eines Tages (liest je Datei nur den Anfang; Teile sind in sich zeitlich geordnet).</summary>
+    public static DateTime? FirstInParts(string root, string contract, DateOnly day)
+    {
+        var dir = TickPaths.PartDir(root, contract, day);
+        if (!Directory.Exists(dir)) return null;
+        DateTime? best = null;
+        foreach (var f in Directory.GetFiles(dir, "*.jsonl"))
+            if (FirstLine(f) is { } t && (best is null || t < best)) best = t;
+        return best;
+    }
+
+    private static DateTime? FirstLine(string path)
+    {
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var sr = new StreamReader(fs, Encoding.UTF8);
+            for (int i = 0; i < 20 && sr.ReadLine() is { } line; i++)
+                if (TickLine.TryParse(line, out var t)) return t.TimeUtc;
+        }
+        catch (IOException) { }
+        return null;
+    }
+
     /// <summary>Welche Zeitbereiche der letzten Tage fehlen noch? Pro Handelstag: kein Bestand → ganzer Tag (bis jetzt);
-    /// sonst die Lücken der Tagesdatei plus das Stück nach dem letzten gespeicherten Trade. Alles vor <paramref name="earliestUtc"/>
+    /// sonst die Lücken der Tagesdatei (offener Tag ohne Tagesdatei: fehlender Anfang vor dem ersten Teil-Trade)
+    /// plus das Stück nach dem letzten gespeicherten Trade. Alles vor <paramref name="earliestUtc"/>
     /// (maximale Historientiefe des Datenfeeds) wird abgeschnitten. Bereiche werden in Stücke von <paramref name="chunk"/> zerlegt.</summary>
     /// <summary>
     /// Live-Lücke: Zwischen zwei aufeinanderfolgenden Live-Trades lag mehr als <paramref name="thresholdSeconds"/> Börsenzeit (Feed-Ausfall,
@@ -106,6 +131,8 @@ public static class TickStorage
                 if (meta is not null)
                     foreach (var g in meta.Gaps.Where(g => g.Where is "innen" or "Anfang"))
                         wanted.Add((g.FromUtc, g.ToUtc, "Lücke " + g.Where));
+                else if (FirstInParts(root, contract, day) is { } first && (first - start).TotalSeconds > toleranceSeconds)
+                    wanted.Add((start, first, "Lücke Anfang (offener Tag)"));   // 1.3.3: Tag noch nicht zusammengeführt, Anfang fehlt
                 var lastKnown = Max(meta?.LastUtc, partsLast) ?? start;
                 if ((stop - lastKnown).TotalSeconds > toleranceSeconds) wanted.Add((lastKnown, stop, "nach letztem Trade"));
             }

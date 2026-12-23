@@ -31,7 +31,7 @@ namespace FobTicks
     [DisplayName("FOB Tick-Recorder (nur lesend)")]
     public class FobTickRecorder : Indicator
     {
-        public const string RecorderVersion = "1.3.2";
+        public const string RecorderVersion = "1.3.3";
 
         [Display(Name = "Speicherordner (leer = gemeinsamer Ordner aus START-TRADING-DEMO / %APPDATA%\\FOB\\fob-local.json)")]
         public string Root { get; set; } = "";
@@ -62,7 +62,7 @@ namespace FobTicks
         private string _root = "", _rootSource = "", _contract = "";
         private SpaceState _space = new(null, SpaceLevel.Unbekannt, "noch nicht geprüft");
         private long _droppedLive;
-        private DateTime _lastLiveUtc = DateTime.MinValue;   // Börsenzeit des letzten Live-Trades (Lückenerkennung)
+        private DateTime _lastLiveUtc = DateTime.MinValue;   // Börsenzeit des letzten Live-Trades bzw. Startzeit des Nachladens (Lückenerkennung)
         private long _liveGaps; private object? _lastLiveGap;
         private string _contractNote = "";
         private string? _front, _rollsUntil, _rollsError;
@@ -122,8 +122,12 @@ namespace FobTicks
                 ReadFeed();
                 if (HistoryTradingDays > 0 && _replay == false)
                 {
-                    var plan = TickStorage.PlanBackfill(_root, _contract, _cal, DateTime.UtcNow, HistoryTradingDays, _earliest, TimeSpan.FromMinutes(Math.Max(5, ChunkMinutes)));
+                    var planNow = DateTime.UtcNow;
+                    var plan = TickStorage.PlanBackfill(_root, _contract, _cal, planNow, HistoryTradingDays, _earliest, TimeSpan.FromMinutes(Math.Max(5, ChunkMinutes)));
                     lock (_gate) foreach (var r in plan) _plan.Enqueue(r);
+                    // 1.3.3: Das Nachladen reicht bis zum Start. Bezugspunkt der Live-Lückenerkennung ist daher der Start – auch wenn
+                    // vor dem ersten Live-Trade die Verbindung abbricht (Start in der Tagespause, Abbruch, erster Trade Stunden später).
+                    _lastLiveUtc = planNow;
                 }
                 MergeOldDays();
                 RequestNext();

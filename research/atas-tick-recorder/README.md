@@ -4,6 +4,11 @@ ATAS-Indikator, der eine lokale Nasdaq-Tickdatenbank aufbaut. Pro Trade werden g
 Der Indikator sendet keine Orders, greift auf kein Konto zu und macht keine Netzwerkaufrufe. Den ATAS-Cache liest er nicht.
 Die Daten gehören **nie** ins Repo.
 
+**Version 1.3.3 (Korrektur):** Startete der Recorder in der Tagespause und brach die Verbindung vor dem ersten Live-Trade ab,
+erkannte 1.3.2 die Lücke nicht (kein vorheriger Live-Trade als Bezug). Nachweis: 22./23.12.2026, Start 22:22Z, Abbruch 22:29Z,
+erster Live-Trade 03:35Z, Lücke 23:00–03:35Z ohne Nachladen. Jetzt gilt der Startzeitpunkt des Nachladens als Bezug. Zusätzlich
+plant das Nachladen beim Start bei einem noch offenen Tag ohne Tagesdatei den fehlenden Anfang vor dem ersten gespeicherten Trade.
+
 **Lückenlos nach Neustart und Feed-Ausfall (Version 1.3.2):**
 
 - **Beim Start:** Der Recorder lädt bis zu 5 Handelstage nach. Das entspricht der vollen Feed-Tiefe von 168 h. Angefragt werden nur
