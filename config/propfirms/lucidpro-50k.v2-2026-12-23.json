@@ -27,5 +27,14 @@
   "scaleDllPct": 0.60,
   "payoutBufferBalance": 52100,
   "minCycleProfit": 500,
-  "payoutCaps": [2000, 2500]
+  "payoutCaps": [2000, 2500],
+  "v2Rules": {
+    "note": "Nur für LucidTraderEngineV2 (docs/genesis/LUCID_ENGINE_V2.md); PropFirmProfile.Load ignoriert diesen Block, alle übrigen Schlüssel unverändert. inactivity*: R-INACT (Q14 als Szenario S14a/S14b in der Engine). maxFunded*/maxEvalPlusFunded*: MAXACC. Kein Consistency-Add-on für Pro (Evaluation ohne Consistency, P-CONS).",
+    "inactivityCalendarDays": 30,
+    "inactivityMinAbsNetUsd": 1,
+    "maxFundedAccountsHousehold": 5,
+    "maxEvalPlusFundedHousehold": 10,
+    "consistencyAddOnPct": null,
+    "consistencyAddOnCushionSensitivityPct": null
+  }
 }

@@ -11,6 +11,9 @@ Nur Simulation. Keine Orders, keine Kontodaten, keine Kaufempfehlung.
 | `config/propfirms/lucidflex-50k.v2-2026-12-23.json` | `lucidflex-50k.json` (FROZEN, unverändert) | `minTradingDays` 3 → 1, `id`, `source`, `note` |
 
 - Das Schema ist identisch: dieselben Schlüssel in derselben Reihenfolge und mit denselben Typen (per Skript geprüft).
+  **Nachtrag 2026-12-23 (LucidTraderEngine V2):** Beide v2-Dateien haben am Ende einen neuen Block `v2Rules` (Inaktivität, Haushaltsgrenzen,
+  Flex-Add-on-Prozente) für `LucidTraderEngineV2`. Die bisherigen Schlüssel sind in Wert und Bedeutung unverändert; `PropFirmProfile.Load`
+  ignoriert den Block. Details: `docs/genesis/LUCID_ENGINE_V2.md`.
   Beide Dateien lädt der vorhandene Loader `PropFirmProfile.Load` (`src/TradingBot.Backtesting/PropFirm/LucidFlexSimulator.cs:17`)
   fehlerfrei.
 - Kein Code liest die v2-Dateien automatisch. Alle Lader nennen den Dateinamen fest (`lucidflex-50k.json` oder `lucidpro-50k.json`).

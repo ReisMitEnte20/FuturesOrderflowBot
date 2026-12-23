@@ -23,5 +23,14 @@
     { "fromProfit": -1000000, "maxMicros": 20 },
     { "fromProfit": 1000, "maxMicros": 30 },
     { "fromProfit": 2000, "maxMicros": 40 }
-  ]
+  ],
+  "v2Rules": {
+    "note": "Nur für LucidTraderEngineV2 (docs/genesis/LUCID_ENGINE_V2.md); PropFirmProfile.Load ignoriert diesen Block, alle übrigen Schlüssel unverändert. inactivity*: R-INACT (30 Kalendertage ohne Trade mit |Netto| >= 1 USD, Zählweise am Grenztag Q14 als Szenario S14a/S14b in der Engine). maxFunded*/maxEvalPlusFunded*: MAXACC. consistencyAddOnPct: F-CONS/F-CUST 50-%-Add-on (Kaufoption, S11a). consistencyAddOnCushionSensitivityPct: nur Sensitivität S11b = Beispiel 1.560/3.000, Cushion-Formel NICHT BELEGT.",
+    "inactivityCalendarDays": 30,
+    "inactivityMinAbsNetUsd": 1,
+    "maxFundedAccountsHousehold": 5,
+    "maxEvalPlusFundedHousehold": 10,
+    "consistencyAddOnPct": 0.50,
+    "consistencyAddOnCushionSensitivityPct": 0.52
+  }
 }
