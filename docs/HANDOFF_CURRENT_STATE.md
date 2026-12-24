@@ -2,6 +2,8 @@
 
 > Stand: **2026-12-24, ~16:00 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
 
+## Studie 17 POI→Absorption→Aggression (Nutzer-Strategie): durchgefallen, OOS −880 USD, PF 0,73; Standard R20 jedes Jahr negativ (`docs/genesis/STUDY17_ERGEBNIS_DEV.md`, Register 100) (2026-12-24, ~17:00 MEZ)
+
 ## Studien 15/16: Orderflow im Kontext, kein Überlebender (2026-12-24, ~16:00 MEZ) – `feature/project-genesis`
 
 - **Studie 15** (`3b784b2b`): 1.216 Konfigurationen.
