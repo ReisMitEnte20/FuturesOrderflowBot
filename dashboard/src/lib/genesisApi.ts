@@ -37,6 +37,8 @@ export const STUDY_META: Record<string, { title: string; what: string }> = {
   STUDY4: { title: "Studie 4", what: "G06 S/R-Gedächtnis mit Limit-Einstieg (konservativer Trade-through-Fill)" },
   STUDY5: { title: "Studie 5", what: "Vola-Überraschung (H4-N03) und Orderfluss erste Stunde / über Nacht bis Schluss" },
   STUDY6: { title: "Studie 6", what: "Sammeltest auf 1-Minuten-Cache, vorregistrierte Mechanismen" },
+  STUDY7: { title: "Studie 7", what: "Trend-/Fortsetzungsfamilie RTH mit Beta-, Symmetrie- und Timing-Kontrolle" },
+  STUDY8: { title: "Studie 8", what: "Nicht-RTH-Sitzungen (Tokio, London, Schlussfluss) mit Beta-Kontrolle" },
 };
 export function studyTitle(id: string): string { return STUDY_META[id]?.title ?? id; }
 export function studyWhat(id: string): string { return STUDY_META[id]?.what ?? ""; }
