@@ -1,0 +1,11 @@
+{
+ "version": "1.0",
+ "frozenUtc": "2026-12-24T02:55:45Z",
+ "rule": "Vorregistrierung vor jedem Ergebnis; Aenderungen nur als neue Version mit Begruendung",
+ "experimentRunsAtFreeze": 33,
+ "sha256": {
+  "docs/genesis/STUDY5_PROTOKOLL.md": "fdceff4b145914bcea326e910449db71bc32d10c8888f9a0952444ddbd4e462f",
+  "research/genesis-engine/study5.py": "d50c6fd5f3aa42c24633ed647eeebfd7c8af64e5e39054fdbf5bb2f4fde9a337",
+  "research/genesis-engine/test_study5.py": "b759ba006e573a3974f7dcd7a50be6ae25824cbd8bf512e186e92c7ee88e97f3"
+ }
+}

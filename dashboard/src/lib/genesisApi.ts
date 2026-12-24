@@ -35,6 +35,8 @@ export const STUDY_META: Record<string, { title: string; what: string }> = {
   STUDY2: { title: "Studie 2", what: "G01 Kostenhülle · G05 Extrem-Minuten-Umkehr nach Orderfluss · G08 Tages-Imbalance" },
   STUDY3: { title: "Studie 3", what: "G11 Volatilitäts-Regime und G20 Residual-Orderflow (vorregistriert)" },
   STUDY4: { title: "Studie 4", what: "G06 S/R-Gedächtnis mit Limit-Einstieg (konservativer Trade-through-Fill)" },
+  STUDY5: { title: "Studie 5", what: "Vola-Überraschung (H4-N03) und Orderfluss erste Stunde / über Nacht bis Schluss" },
+  STUDY6: { title: "Studie 6", what: "Sammeltest auf 1-Minuten-Cache, vorregistrierte Mechanismen" },
 };
 export function studyTitle(id: string): string { return STUDY_META[id]?.title ?? id; }
 export function studyWhat(id: string): string { return STUDY_META[id]?.what ?? ""; }
