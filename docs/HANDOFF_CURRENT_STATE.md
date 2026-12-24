@@ -1,6 +1,41 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-24** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-24, ~07:00 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## Forschungsnacht: Studien 5 bis 11, Kandidat C02 „Noise-Band“ wartet auf Freigabe (2026-12-24, ~07:00 MEZ) – `feature/project-genesis` @ b8f5a79d
+
+- **Studien 5–11**, alle auf DEV, vorregistriert und vor dem Lauf eingefroren. Kein DEV-Gate bestanden, VAL/FINAL/2019/2020 unberührt.
+  - Studie 5: Vola-Überraschung H4-N03; Orderfluss in der ersten Stunde und über Nacht.
+  - Studie 6: 1m-Cache und Batch-Runner, 11 Hypothesen.
+  - Studie 7: Trend-/Fortsetzungsfamilie mit Beta-, Symmetrie- und Timing-Kontrolle.
+  - Studie 8: Sitzungen außerhalb RTH.
+  - Studie 9: Volumenprofil.
+  - Studie 10: Walk-Forward-Logit, OOS schlechter als Label-Permutation.
+  - Studie 11: Abdeckungs-Sweep mit `MECHANISMUS_INVENTAR.md` (187 Einträge).
+- **Register:** 75 Einträge, 74 Konfigurationen; konservativ N ≈ 104.
+- **Infrastruktur:**
+  - 1m-Bar-Cache, nur DEV: `A:/FOB-Data/_state/research/bars1m/`, gegen Ticks 8/8 exakt validiert.
+  - Profil-Cache: `profile1d/`.
+  - `batch1m.py`: ein Batch braucht etwa 6 min statt über 2 h.
+- **Wichtigster Befund:** Auf 30–60 min setzt MNQ eher fort, als dass er umkehrt. Fast alle knappen Kandidaten leben von der Tagesrichtung.
+- **Kandidat C02 „Noise-Band“** (Zarattini/Aziz/Barbon 2024; Studie 11):
+  - DEV 739 Trades, PF 1,40, alle Jahre positiv, Beta-Überschuss p 0,001, Holm 0,001.
+  - Gescheitert ist er nur am alten Timing-Placebo, das nicht kausal ist: 88,5 % von dessen Gewinn kommen aus Einstiegen vor dem Signal.
+  - Unabhängiges Audit `STUDY11_C02_AUDIT.md`:
+    - kein Leck;
+    - tickgenau identisch;
+    - faire Placebo-Variante (a″) mit p < 0,05;
+    - Abweichung gefunden: Flat um 16:59 statt 15:59; mit 15:59 sind es +12.146 USD bei PF 1,36.
+  - Schwächen: Die 10 besten Tage bringen etwa 45 % des Gewinns; DSR nur 0,14–0,19.
+- **Offene Entscheidung des Nutzers:**
+  - `STUDY_C02X_PROTOKOLL_ENTWURF.md` sieht vor, C02 unverändert (Flat 15:59) auf den reservierten Blöcken 2019/2020 zu testen, die dabei einmalig verbraucht werden.
+  - Teststärke: etwa 68 % bei echtem Effekt, 21 % bei halbem Effekt, 2 % Fehlalarm.
+  - Vergleich und Empfehlung: `STUDY_X_VERGLEICH.md`.
+  - Nicht ausgeführt.
+- **Tests:** pytest `research/genesis-engine` 152/152, npm 337/337, Build OK.
+- **Nächster Schritt:**
+  - Bei Freigabe: Lock einfrieren → `build_bars_x` → `study_c02x` → Log → Ergebnis.
+  - Erst bei Bestehen folgen VAL 2H2024 (einmalig), dann FINAL 2025 (einmalig), dann Forward/Lucid im Simulator; jeweils mit eigener Freigabe.
 
 ## Dashboard neu gegliedert, Studien 2 bis 4 auf DEV ohne Überlebende (2026-12-24) – `feature/project-genesis`
 
