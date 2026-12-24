@@ -1,0 +1,12 @@
+{
+ "version": "1.0",
+ "frozenUtc": "2026-12-24T04:35:48Z",
+ "rule": "Studie 11 vor jedem Ergebnis eingefroren; Aenderung nur als neue Version, zaehlt im Mehrfachtest-Budget.",
+ "experimentRunsAtFreeze": 71,
+ "sha256": {
+  "docs/genesis/STUDY11_PROTOKOLL.md": "982da39685be8a2698c654175dd3234af6523d47eedeb70f8888f8e6de35a073",
+  "research/genesis-engine/study11.py": "1500908e651ce63c6692f385ce11d59d5bf02db04c4cb42e43eaef08f9de17c2",
+  "research/genesis-engine/test_study11.py": "cfe907100f5928bd1fb8cc191dd6186b543e022881c4f9431e2cc0941a212b17",
+  "docs/genesis/calendar/fomc_scheduled_2020H2_2024.json": "e9b6e650be5ee869c5f1a7bb4895c7e4b9632a199fef50b8f035a9dcd2183873"
+ }
+}
