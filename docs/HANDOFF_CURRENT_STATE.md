@@ -21,7 +21,7 @@
   - GENESIS-Berichte in Ergebnisse: Monte Carlo, Kostenstress, Gate-Tabelle, Journal, Vergleich.
   - Detail je Variante in Forschung, Ledger-Trades im Replay, Kandidatenkarte im Cockpit.
 - **Wichtig zum Backend:** Aus dem Worktree mit Env `Artifacts__Root=A:\Projects\FuturesOrderflowBot\artifacts` starten. Sonst fehlen die alten Backtest-Berichte (23) und der Monte-Carlo-Cache.
-- **Register:** 87 Einträge. **Tests:** dotnet 1469/1469, npm 346/346, Python 191/191 (venv unittest).
+- **Register:** 85 Einträge. **Tests:** dotnet 1469/1469, npm 346/346, Python 191/191 (venv unittest).
 - **Stand der Forschung:**
   - Auf DEV sind alle testbaren Mechanismen aus Inventar und Literatur geprüft, kein Überlebender.
   - Scalping mit Marktorders ist auch mit realistischen Kosten zu dünn.
