@@ -200,20 +200,49 @@ Zum Vergleich mit dem geloggten Flat 16:59 (K1–K6, ohne K7): 0,78 / 0,30 / 0,0
   - Abweichung 0,00 ≤ 1 USD;
   - (a″) in DEV p < 0,10.
 
-## 8. Ablauf nach Freigabe
+## 8. Ausführung nach Freigabe
 
-1. `STUDY_C02X_PROTOKOLL.md` + `build_bars_x.py` + `study_c02x.py` + Tests schreiben.
-   - `study_c02x.py` ruft `study11.na_checks`/`na_run` und `batch1m` unverändert auf. Flat wird nach §1a gesetzt; dazu kommen
-     `fastexec` (wie `audit_c02.tick_trade`) und (a″) (wie `audit_c02.fixed_exit_pair`).
-   - Die Tests prüfen:
-     - Identität zu `study11` auf synthetischen Tagen, bis auf den Flat;
-     - Flat = `flat_ns`;
-     - die Kausalität von (a″) (T₂ ≥ T, Ausstieg = Flat);
-     - die Registerzwecke je Block;
-     - das separate Cache-Verzeichnis;
-     - die Tick-/Balken-Zuordnung.
-   - Dazu kommt eine Mutationsprobe.
-2. Einfrieren.
-3. Cache-Bau 2019/2020 (Resource Guard).
-4. Ein Lauf.
-5. Bericht, `STUDY_C02X_ERGEBNIS.md`, zwei Log-Einträge (Y2019 `robustness`, Y2020 `stress`) unter der Sperre.
+**Code steht bereit** (nicht eingefroren, nicht gelaufen):
+- `research/genesis-engine/build_bars_x.py`, `study_c02x.py`, `test_study_c02x.py`.
+- Alle Befehle, die 2019/2020 berühren, haben eine **harte Sperre**: Ohne `--approved-by-user <JJJJ-MM-TT>` (gültiges Datum, nicht
+  in der Zukunft) **und** einen vorhandenen, unveränderten `STUDY_C02X_PROTOKOLL.lock.json` brechen sie vor jedem Datenzugriff ab
+  (Exit 2).
+- Zusätzlich gibt es je Tag `check_use`: 2019 mit `robustness`, 2020 mit `stress`. DEV, VAL, FINAL und 2019 vor dem 06.05. werden
+  verweigert.
+
+**Lock umfasst:**
+- das Protokoll;
+- `study_c02x.py`, `build_bars_x.py`, `test_study_c02x.py`;
+- `study11.py`, `audit_c02.py`, `batch1m.py`, `bars1m.py`, `fastexec.py`, `tickengine.py`, `risk.py`.
+
+Jede spätere Änderung an einer dieser Dateien sperrt Bau, Lauf und Bericht.
+
+**Flat 15:59 ohne Eingriff in `study11.py`:**
+- Die Tagessicht `DayX(Day11)` setzt `flat = batch1m.flat_ns(day)` und wird an `na_checks`, `na_run`, `controls`, `session_grid` und
+  (a″) übergeben.
+- Die Historie (Band, Gap, Katastrophen-Stop) wird wie in Studie 11 mit `Day11` fortgeschrieben.
+
+**DEV-Paritätsprobe** (bereits gelaufen, nur DEV, kein Log, `study_c02x.py parity-dev`, 2 min 53 s):
+- Der C02X-Motor reproduziert die Audit-Referenz exakt: 739 Trades, +12.145,58 USD, max. |Δ| je Trade 0,00, Placebo (a″) je Tag
+  und Seed |Δ| 0,00.
+
+**Befehlsfolge** (Venv-Python, Arbeitsordner `research/genesis-engine`, Datum = Freigabedatum des Nutzers):
+
+| # | Schritt | Befehl / Handlung | geschätzte Dauer |
+|---|---|---|---|
+| 0 | Freigabe | Nutzer nennt das Datum, z. B. `2026-12-24` | – |
+| 1 | Protokoll | Diesen Entwurf als `docs/genesis/STUDY_C02X_PROTOKOLL.md` übernehmen (Status „eingefroren“, sonst unverändert). Alle Tests grün: `python -m unittest discover -p "test_*.py"` | 3 min |
+| 2 | Einfrieren | `python study_c02x.py freeze --approved-by-user 2026-12-24 --version c02x-v1`, danach Commit von Protokoll und Lock durch den Hauptstrang | < 1 min |
+| 3 | Balken 2019/2020 | `python build_bars_x.py --approved-by-user 2026-12-24` → `A:/FOB-Data/_state/research/bars1m_x/` (≈ 420 Tagesdateien, DEV-Bau ≈ 1 s/Tag; 2019/2020-Dateien sind kleiner) | 5–8 min |
+| 4 | Lauf | `python study_c02x.py run --approved-by-user 2026-12-24` (Balken, Kontrollen, (a″), tickgenau je Trade) | 3–6 min |
+| 5 | Bericht + Log | `python study_c02x.py report --approved-by-user 2026-12-24 --log` → `study_c02x_report.json`. Zwei Log-Einträge (Y2019 `robustness`, Y2020 `stress`) unter der Sperrdatei. Verweigert, wenn der Lauf unvollständig oder technisch ungültig ist oder C02X schon geloggt wurde | < 1 min |
+| 6 | Ergebnis | `docs/genesis/STUDY_C02X_ERGEBNIS.md` aus dem Bericht schreiben: K1–K7 je Block und gesamt, Gültigkeit, Bericht-Kennzahlen. Commit durch den Hauptstrang | 15 min |
+
+**Gesamt ≈ 30 min**, davon ≈ 15 min Rechenzeit.
+
+**Ablaufregeln:**
+- **Abbruch durch den Resource Guard:** denselben Befehl erneut starten. Bau und Lauf setzen aus Checkpoints fort (Bau: Guard-Checkpoint
+  plus vorhandene Tagesdateien; Lauf: eine `.pkl` je Tag).
+- **Bericht ohne `--log` vorher ansehen:** erlaubt, ändert aber nichts. Ein gültiger, vollständiger Lauf **wird** geloggt, unabhängig
+  vom Ergebnis.
+- Es gibt keinen zweiten Lauf und keine Parameteränderung nach Sicht.
