@@ -1,0 +1,11 @@
+{
+ "version": "STUDY14-v1",
+ "frozenUtc": "2026-12-24T11:02:37Z",
+ "rule": "vor jedem DEV-Ergebnis eingefroren; Aenderung nur als neue Version",
+ "experimentRunsAtFreeze": 85,
+ "sha256": {
+  "docs/genesis/STUDY14_PROTOKOLL.md": "d08e470e31e3d4b710e53e2bd845dfbbf493d0ff53608a6df6674af5d0b7fe9d",
+  "research/genesis-engine/study14.py": "b3977b74bccadaba0c74ff9fca37e9942cc9077a2247bfa23edfc65d840cca4d",
+  "research/genesis-engine/test_study14.py": "2c56d8ecb34fad6d782d207e91860944521ac4ba907e67e657c57740b2f670b4"
+ }
+}
