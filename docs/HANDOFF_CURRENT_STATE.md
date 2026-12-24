@@ -1,6 +1,17 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-24, ~16:00 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-24, ~21:45 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## Studie 20 + ES-Vorbereitung (2026-12-24, ~21:45 MEZ) – `feature/project-genesis`
+
+- **Studie 20** (früher Einstieg sobald das Kerzen-Delta kippt, Zeit-Ausstieg T15, Tagestrend day_f; Nutzer-Idee nach den Beispiel-Charts):
+  durchgefallen, OOS 129 Trades, −274 USD, PF 0,87 (`docs/genesis/STUDY20_ERGEBNIS_DEV.md`, Register 103).
+  Brutto je Trade nach Slippage −2,1 bis −2,6 Ticks wie Studie 17 → vor Slippage ~0 Ticks: Absorptions-Setup ohne Richtung.
+- **ES (S&P) für MNQ-Kontext:** Download-Konfiguration `A:/FOB-Data/_state/genesis-es/dm-es.json` (außerhalb Repo, Plan 1.968 Tage).
+  **Blocker:** In ATAS muss ein Chart des ES-Endloskontrakts mit FobApiProbe offen sein (Nutzer-Schritt, nicht freigegeben).
+  Lesebaustein `research/genesis-engine/xmarket.py` (+5 Tests): gemeinsame Tage, Raster ohne Vorgriff, Divergenz, SMT.
+- **Nächster Schritt:** ES laden → Studie 21 (NQ-ES-Divergenz-Reversion nach Mesfin 2026, SMT an Session-Extremen) vorregistrieren.
+- Beispiel-Charts (chart17.py/draw17.py) nur im Scratchpad, nie committen (Marktdaten-Ableitungen).
 
 ## Studie 19 POI-Durchbruch: durchgefallen (OOS −649 USD, PF 0,51; alle Kombis ohne Filter PF 0,58–0,86; `docs/genesis/STUDY19_ERGEBNIS_DEV.md`, Register 102) (2026-12-24, ~18:45 MEZ)
 
