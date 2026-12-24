@@ -1,0 +1,12 @@
+{
+ "version": "STUDY12-v2",
+ "frozenUtc": "2026-12-24T08:29:59Z",
+ "rule": "v2 = nur Laufzeitaenderung in execute (Praefix-Ausfuehrung, identische Ergebnisse), siehe Protokoll Abschnitt 7",
+ "experimentRunsAtFreeze": 77,
+ "sha256": {
+  "docs/genesis/STUDY12_PROTOKOLL.md": "0d62a647c62ff63736e2451ba164e75ee2f722da31e5803371f5b17dab7c2260",
+  "docs/genesis/STUDY12_LITERATUR.md": "68e16557cb2b634c9f49005ef2f4c4176bfd1eccfa17a3a881e70e5b608d6ca8",
+  "research/genesis-engine/study12.py": "97f94b9c2be3ea3a6e31c8bf2269422e300910258171df159acc43382d59babe",
+  "research/genesis-engine/test_study12.py": "1524fc34b9f24cc0d9b2c633fe614816bba0bfba27f5c97f1cf9d0e2dabf10bb"
+ }
+}

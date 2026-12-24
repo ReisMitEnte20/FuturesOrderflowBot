@@ -1,0 +1,12 @@
+{
+ "version": "STUDY12-v1",
+ "frozenUtc": "2026-12-24T08:20:44Z",
+ "rule": "Vorregistrierung Studie 12 (Scalping) vor jedem DEV-Ergebnis; Parameter ex ante; Aenderung nur als neue Version",
+ "experimentRunsAtFreeze": 75,
+ "sha256": {
+  "docs/genesis/STUDY12_PROTOKOLL.md": "32e128a0b12d3a8ce09479a50648367a589d3010c3d9ecfa83abc392cb43d435",
+  "docs/genesis/STUDY12_LITERATUR.md": "68e16557cb2b634c9f49005ef2f4c4176bfd1eccfa17a3a881e70e5b608d6ca8",
+  "research/genesis-engine/study12.py": "7eb9bc9d65c0333cee61d6a5812bc264544da71b26ed22f83952df6a4b747447",
+  "research/genesis-engine/test_study12.py": "2997ff0290cc56f7fbb1b1ef7a3f2001df55fcf4d7ffdc284d55092381b61a1e"
+ }
+}
