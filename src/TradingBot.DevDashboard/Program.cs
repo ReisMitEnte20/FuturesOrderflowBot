@@ -53,6 +53,9 @@ builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.Demo.TickDbSe
 builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.PulseLab.PulseFeed(
     () => sp.GetRequiredService<TradingBot.DevDashboard.Services.Demo.TickDbService>().Root, repoRoot));
 builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.DataCenter.DataCenterService());
+// GENESIS-Forschungsstand (nur lesen): Experiment-Register, Datenabdeckung, Kostenhülle. Startet keine Läufe.
+builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Research.GenesisResearchService(
+    repoRoot, sp.GetRequiredService<TradingBot.DevDashboard.Services.DataCenter.DataCenterService>()));
 builder.Services.AddSingleton<TradingBot.DevDashboard.Services.Demo.DemoControlService>();
 // Prop-Readiness Gate T (nur lesen, vorregistrierte Schwellen aus docs/PROP_READINESS_GATES.md). Schaltet nichts frei.
 builder.Services.AddSingleton<TradingBot.DevDashboard.Services.Demo.PropGateService>();
@@ -590,12 +593,16 @@ demo.MapGet("/replay", (string run, string sig, bool? history, TradingBot.DevDas
 
 // Data Center: lokale MNQ-Tickdatenbank (Kalender, Tagesdetail, Download-Fortschritt). Nur lesen; Downloads startet der Collector.
 var dc = app.MapGroup("/api/datacenter").RequireCors(ReactCors);
-dc.MapGet("/", (TradingBot.DevDashboard.Services.DataCenter.DataCenterService s) => Results.Ok(s.Get(DateTimeOffset.UtcNow)));
-dc.MapGet("/day", (string day, string contract, TradingBot.DevDashboard.Services.DataCenter.DataCenterService s) =>
+dc.MapGet("/", (string? source, TradingBot.DevDashboard.Services.DataCenter.DataCenterService s) => Results.Ok(s.Get(DateTimeOffset.UtcNow, source)));
+dc.MapGet("/day", (string day, string contract, string? source, TradingBot.DevDashboard.Services.DataCenter.DataCenterService s) =>
 {
-    try { return s.Day(day, contract) is { } m ? Results.Ok(m) : Results.NotFound(new { error = "kein Manifest für " + day + " " + contract }); }
+    try { return s.Day(day, contract, "MNQ", source) is { } m ? Results.Ok(m) : Results.NotFound(new { error = "kein Manifest für " + day + " " + contract }); }
     catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
 });
+
+// GENESIS-Forschung: Register + Datenabdeckung + Kostenhülle (nur lesen).
+app.MapGet("/api/research/genesis", (TradingBot.DevDashboard.Services.Research.GenesisResearchService g) => Results.Ok(g.Get(DateTimeOffset.UtcNow)))
+   .RequireCors(ReactCors);
 
 var ss = app.MapGroup("/api/backtest/sessions").RequireCors(ReactCors);
 ss.MapGet("/plan", (string from, string to, int? closeOutMinutes, SessionPlanService s) =>

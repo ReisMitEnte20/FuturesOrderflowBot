@@ -56,7 +56,7 @@ export function AlgorithmInspector({ summary, detail, price, sessionText, classN
         <h2 className="cc-title">Algorithm Inspector</h2>
         <div className="ml-auto flex items-center gap-1.5">
           {!popout && (
-            <Link className="cc-btn !h-6 !px-2" to={`/live?popout=inspector&s=${encodeURIComponent(s.id)}`} target="_blank" title="Inspector in eigenem Fenster"><ExternalLink className="h-3.5 w-3.5" /></Link>
+            <Link className="cc-btn !h-6 !px-2" to={`/?popout=inspector&s=${encodeURIComponent(s.id)}`} target="_blank" title="Inspector in eigenem Fenster"><ExternalLink className="h-3.5 w-3.5" /></Link>
           )}
         </div>
       </header>

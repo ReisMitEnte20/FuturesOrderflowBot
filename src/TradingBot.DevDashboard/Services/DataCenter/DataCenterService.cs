@@ -7,14 +7,26 @@ namespace TradingBot.DevDashboard.Services.DataCenter;
 /// Nur lesend: Übersicht der lokalen MNQ-Tickdatenbank (research/data-engine: tickdb.py + dlm.py).
 /// Liest ausschließlich <c>catalog.json</c>, Tages-Manifeste (<c>*.manifest.json</c>) und die Zustandsdatei des Download-Managers –
 /// nie die Parquet-Dateien selbst, keine Marktdaten über die API. Kein Start/Stopp von Downloads (das macht der Collector).
-/// Ordner: FOB_TICKDB → %APPDATA%\FOB\fob-local.json „tickdbRoot“; Zustand: FOB_TICKDB_STATE → „tickdbState“ → &lt;root&gt;\_state.
+/// Zwei Quellen: <c>genesis</c> (Standard; historische kontinuierliche MNQ-Datenbank) und <c>replay</c> (alte ATAS-Replay-Datenbank).
+/// genesis: FOB_GENESIS_TICKDB → fob-local.json „genesisTickdbRoot“ → A:\FOB-Data\TickDB-Continuous (falls vorhanden);
+///          Zustand FOB_GENESIS_STATE → „genesisTickdbState“ → Geschwisterordner _state\genesis.
+/// replay:  FOB_TICKDB → fob-local.json „tickdbRoot“; Zustand FOB_TICKDB_STATE → „tickdbState“ → &lt;root&gt;\_state.
+/// fob-local.json wird nur gelesen, nie geschrieben.
 /// </summary>
 public sealed partial class DataCenterService
 {
     private readonly string? _fixedRoot, _fixedState;
     public DataCenterService(string? root = null, string? stateDir = null) { _fixedRoot = root; _fixedState = stateDir; }
 
-    public static readonly string[] Statuses = { "COMPLETE", "PARTIAL", "DOWNLOADING", "MISSING", "CORRUPT", "UNAVAILABLE", "MARKET_CLOSED", "UNVERIFIED" };
+    public static readonly string[] Statuses = { "COMPLETE", "COMPLETE_SINGLE_SOURCE", "COMPLETE_THIN_MARKET", "PARTIAL", "CONTRACT_UNCERTAIN", "SUSPECT",
+        "DOWNLOADING", "MISSING", "SOURCE_INVALID", "CORRUPT", "UNAVAILABLE", "MARKET_CLOSED", "UNVERIFIED" };
+
+    /// <summary>Vollständig geprüfte Tage (alle COMPLETE-Varianten).</summary>
+    public static bool IsComplete(string s) => s.StartsWith("COMPLETE", StringComparison.Ordinal);
+
+    public const string SourceGenesis = "genesis", SourceReplay = "replay";
+    public static string NormalizeSource(string? s) => string.Equals(s, SourceReplay, StringComparison.OrdinalIgnoreCase) ? SourceReplay : SourceGenesis;
+    private const string GenesisDefaultRoot = @"A:\FOB-Data\TickDB-Continuous";
 
     public sealed record DayRow(string Day, string? Contract, string Status, string? Kind, long? Trades, long? Volume, long? Delta, long? Bytes,
         double? MaxGapSeconds, string? Source, string? Speed, IReadOnlyList<string> Reasons, string? FirstTradeUtc, string? LastTradeUtc,
@@ -25,24 +37,42 @@ public sealed partial class DataCenterService
 
     public sealed record View(bool Configured, string? Root, string RootSource, string? StateDir, IReadOnlyList<DayRow> Days,
         IReadOnlyDictionary<string, int> ByStatus, long TotalBytes, long TotalTrades, long? FreeBytes, Progress? Download, string? Note,
-        string ForwardFrom = ForwardFromDefault, IReadOnlyList<string>? StateDirs = null, long? CacheFreeBytes = null, string? CacheDir = null);
+        string ForwardFrom = ForwardFromDefault, IReadOnlyList<string>? StateDirs = null, long? CacheFreeBytes = null, string? CacheDir = null,
+        string Source = SourceGenesis, int CompleteDays = 0);
 
     /// <summary>Ab hier gehören Tage dem Live-Recorder (Forward), nie der historischen Datenbank (wie dlm.py „forwardFrom“).</summary>
     public const string ForwardFromDefault = "2026-12-14";
 
-    private (string? root, string source) ResolveRoot()
+    private (string? root, string source) ResolveRoot(string source = SourceReplay)
     {
         if (_fixedRoot is not null) return (_fixedRoot, "fest (Test)");
+        if (source == SourceGenesis)
+        {
+            var g = Environment.GetEnvironmentVariable("FOB_GENESIS_TICKDB");
+            if (!string.IsNullOrWhiteSpace(g)) return (g, "FOB_GENESIS_TICKDB");
+            var gl = LocalJson("genesisTickdbRoot");
+            if (gl is not null) return (gl, "%APPDATA%\\FOB\\fob-local.json (genesis)");
+            return Directory.Exists(GenesisDefaultRoot) ? (GenesisDefaultRoot, "GENESIS-Standardordner") : (null, "GENESIS-Datenbank nicht gefunden");
+        }
         var env = Environment.GetEnvironmentVariable("FOB_TICKDB");
         if (!string.IsNullOrWhiteSpace(env)) return (env, "FOB_TICKDB");
         var v = LocalJson("tickdbRoot");
         return v is not null ? (v, "%APPDATA%\\FOB\\fob-local.json") : (null, "nicht konfiguriert");
     }
 
-    private string? ResolveState(string? root)
+    private string? ResolveState(string? root, string source = SourceReplay)
     {
         if (_fixedState is not null) return _fixedState;
         if (_fixedRoot is not null) return root is null ? null : Path.Combine(root, "_state");   // Test: nie die Maschinen-Konfiguration lesen
+        if (source == SourceGenesis)
+        {
+            var g = Environment.GetEnvironmentVariable("FOB_GENESIS_STATE");
+            if (!string.IsNullOrWhiteSpace(g)) return g;
+            var gl = LocalJson("genesisTickdbState");
+            if (gl is not null) return gl;
+            var parent = root is null ? null : Directory.GetParent(Path.GetFullPath(root))?.FullName;
+            return parent is null ? null : Path.Combine(parent, "_state", "genesis");
+        }
         var env = Environment.GetEnvironmentVariable("FOB_TICKDB_STATE");
         if (!string.IsNullOrWhiteSpace(env)) return env;
         return LocalJson("tickdbState") ?? (root is null ? null : Path.Combine(root, "_state"));
@@ -78,13 +108,17 @@ public sealed partial class DataCenterService
     private static IReadOnlyList<string> Strs(JsonElement e, string k) =>
         e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Array ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToList() : Array.Empty<string>();
 
-    public View Get(DateTimeOffset now)
+    public View Get(DateTimeOffset now, string? source = null)
     {
-        var (root, src) = ResolveRoot();
+        var srcKind = _fixedRoot is not null && source is null ? SourceReplay : NormalizeSource(source);
+        var (root, src) = ResolveRoot(srcKind);
         if (root is null)
             return new View(false, null, src, null, Array.Empty<DayRow>(), new Dictionary<string, int>(), 0, 0, null, null,
-                "Tickdatenbank nicht konfiguriert: „tickdbRoot“ in %APPDATA%\\FOB\\fob-local.json setzen (oder FOB_TICKDB).");
-        var stateDir = ResolveState(root);
+                srcKind == SourceGenesis
+                    ? "GENESIS-Datenbank nicht gefunden: FOB_GENESIS_TICKDB setzen oder „genesisTickdbRoot“ in %APPDATA%\\FOB\\fob-local.json."
+                    : "Tickdatenbank nicht konfiguriert: „tickdbRoot“ in %APPDATA%\\FOB\\fob-local.json setzen (oder FOB_TICKDB).",
+                Source: srcKind);
+        var stateDir = ResolveState(root, srcKind);
         var rows = new Dictionary<string, DayRow>();
         if (ReadJson(Path.Combine(root, "catalog.json")) is { } cat && cat.TryGetProperty("days", out var days) && days.ValueKind == JsonValueKind.Array)
         {
@@ -99,7 +133,7 @@ public sealed partial class DataCenterService
         // Mehrere Zustandsordner (z. B. _state = Jahresplan, _state_probe = Probetag): Tage zusammenführen; Fortschritt = zuletzt aktualisierter.
         var stateDirs = new List<string>();
         if (stateDir is not null) stateDirs.Add(stateDir);
-        if (_fixedState is null && Directory.Exists(root))
+        if (_fixedState is null && srcKind == SourceReplay && Directory.Exists(root))
             foreach (var extra in Directory.GetDirectories(root, "_state*").OrderBy(x => x, StringComparer.Ordinal))
                 if (!stateDirs.Any(x => string.Equals(Path.GetFullPath(x), Path.GetFullPath(extra), StringComparison.OrdinalIgnoreCase))) stateDirs.Add(extra);
         Progress? prog = null; DateTimeOffset progAt = DateTimeOffset.MinValue;
@@ -114,8 +148,8 @@ public sealed partial class DataCenterService
                 {
                     var e = p.Value; var status = Str(e, "status") ?? "MISSING";
                     if (status == "DOWNLOADING") current = p.Name;
-                    if (status is not ("COMPLETE" or "MARKET_CLOSED" or "UNAVAILABLE")) open++;
-                    if (status == "COMPLETE" && Dbl(e, "probeSeconds") is { } s) secs.Add(s);
+                    if (!IsComplete(status) && status is not ("MARKET_CLOSED" or "UNAVAILABLE")) open++;
+                    if (IsComplete(status) && Dbl(e, "probeSeconds") is { } s) secs.Add(s);
                     string? err = e.TryGetProperty("lastError", out var le) && le.ValueKind == JsonValueKind.Object ? Str(le, "why") : null;
                     if (rows.TryGetValue(p.Name, out var have))
                     {
@@ -150,25 +184,25 @@ public sealed partial class DataCenterService
         catch (Exception) { }
         return new View(true, root, src, stateDir, list, by, list.Sum(r => r.Bytes ?? 0), list.Sum(r => r.Trades ?? 0), free, prog,
             Directory.Exists(root) ? null : "Ordner existiert (noch) nicht – es wurden noch keine Tage gespeichert.",
-            ForwardFromDefault, stateDirs, cacheFree, cacheDir);
+            ForwardFromDefault, stateDirs, cacheFree, cacheDir, srcKind, list.Count(r => IsComplete(r.Status)));
     }
 
     // Zwei Zustände desselben Tages ohne Manifest: der „weitere“ gewinnt (DOWNLOADING > PARTIAL > MISSING …).
     private static string Better(string a, string b)
     {
-        static int R(string s) => s switch { "DOWNLOADING" => 6, "COMPLETE" => 5, "PARTIAL" => 4, "UNVERIFIED" => 3, "CORRUPT" => 2, "MARKET_CLOSED" => 1, "UNAVAILABLE" => 1, _ => 0 };
+        static int R(string s) => s switch { "DOWNLOADING" => 6, _ when IsComplete(s) => 5, "PARTIAL" => 4, "UNVERIFIED" => 3, "CORRUPT" => 2, "MARKET_CLOSED" => 1, "UNAVAILABLE" => 1, _ => 0 };
         return R(b) > R(a) ? b : a;
     }
 
     [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}$")] private static partial Regex DayRx();
-    [GeneratedRegex(@"^[A-Z]{2,4}[FGHJKMNQUVXZ]\d$")] private static partial Regex ContractRx();
+    [GeneratedRegex(@"^(?:[A-Z]{2,4}[FGHJKMNQUVXZ]\d|[A-Z]{2,4}\.CONT)$")] private static partial Regex ContractRx();
 
     /// <summary>Manifest eines Tages (Status, Zahlen, Lücken, Quelle, Prüfsummen). Nur validierte Namen, kein freier Pfad.</summary>
-    public JsonElement? Day(string day, string contract, string instrument = "MNQ")
+    public JsonElement? Day(string day, string contract, string instrument = "MNQ", string? source = null)
     {
         if (!DayRx().IsMatch(day ?? "") || !ContractRx().IsMatch(contract ?? "") || !Regex.IsMatch(instrument, "^[A-Z]{2,4}$"))
             throw new ArgumentException("Ungültiger Tag/Kontrakt");
-        var (root, _) = ResolveRoot();
+        var (root, _) = ResolveRoot(_fixedRoot is not null && source is null ? SourceReplay : NormalizeSource(source));
         if (root is null) return null;
         return ReadJson(Path.Combine(root, instrument, contract!, day![..4], day + ".manifest.json"));
     }

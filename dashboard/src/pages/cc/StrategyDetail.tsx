@@ -103,7 +103,7 @@ export default function StrategyDetailPage() {
       )}
       {tab === "logic" && <LogicTab detail={detail.data} />}
       {tab === "trades" && (
-        <Panel title={`Trades heute (${detail.data?.trades.length ?? 0})`} actions={<Link to="/journal" className="text-[11.5px] text-[var(--cc-accent)] hover:underline">alle im Journal →</Link>}>
+        <Panel title={`Trades heute (${detail.data?.trades.length ?? 0})`} actions={<Link to="/performance?sec=journal" className="text-[11.5px] text-[var(--cc-accent)] hover:underline">alle im Journal →</Link>}>
           {detail.data?.trades.length ? <TradeTable trades={detail.data.trades} showStrategy={false} /> : <DataNotice kind="empty">Heute keine Trades gemeldet.</DataNotice>}
         </Panel>
       )}
@@ -241,7 +241,7 @@ function BacktestsTab({ id }: { id: string }) {
     <Panel title="Backtests">
       <div className="space-y-2 px-3 py-2.5 text-[12.5px] text-[var(--fg-dim)]">
         {group?.source === "backtest" ? <p>Vergleichsstichprobe: <span className="text-[var(--fg)]">{group.note}</span> ({group.trades.length} Trades, {group.days.length} Tage).</p> : <p>Für diese Strategie liefert die Vergleichsschnittstelle keine Backtest-Stichprobe{group ? ` (Quelle: ${group.source})` : ""}.</p>}
-        <p>Gespeicherte Backtest-Läufe, Holdout und Robustheit: <Link to="/backtesting?view=results" className="text-[var(--cc-accent)] hover:underline">Backtesting → Ergebnisse</Link>. PULSE-Studien: <Link to="/pulse" className="text-[var(--cc-accent)] hover:underline">Strategy Lab</Link>.</p>
+        <p>Gespeicherte Backtest-Läufe, Holdout und Robustheit: <Link to="/backtesting?view=results" className="text-[var(--cc-accent)] hover:underline">Backtesting → Ergebnisse</Link>. PULSE-Studien: <Link to="/forschung" className="text-[var(--cc-accent)] hover:underline">Forschung</Link>.</p>
       </div>
     </Panel>
   );

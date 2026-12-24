@@ -2,7 +2,14 @@
 // Nur LESEN – Downloads werden im ATAS Session Collector gestartet/gestoppt, nicht im Dashboard.
 import { apiUrl } from "./apiBase.ts";
 
-export type DayStatus = "COMPLETE" | "PARTIAL" | "DOWNLOADING" | "MISSING" | "CORRUPT" | "UNAVAILABLE" | "MARKET_CLOSED" | "UNVERIFIED";
+export type DayStatus = "COMPLETE" | "COMPLETE_SINGLE_SOURCE" | "COMPLETE_THIN_MARKET" | "PARTIAL" | "CONTRACT_UNCERTAIN" | "SUSPECT" | "DOWNLOADING"
+  | "MISSING" | "SOURCE_INVALID" | "CORRUPT" | "UNAVAILABLE" | "MARKET_CLOSED" | "UNVERIFIED";
+
+/** Datenquelle des Data Centers: „genesis“ = historische kontinuierliche MNQ-Datenbank (Standard), „replay“ = alte ATAS-Replay-Datenbank. */
+export type DcSource = "genesis" | "replay";
+
+/** Alle COMPLETE-Varianten gelten als vollständig geprüft. */
+export const isComplete = (s: string | null | undefined): boolean => !!s && s.startsWith("COMPLETE");
 
 export interface DcDay {
   day: string; contract: string | null; status: DayStatus; kind: string | null; trades: number | null; volume: number | null; delta: number | null;
@@ -17,17 +24,24 @@ export interface DcView {
   configured: boolean; root: string | null; rootSource: string; stateDir: string | null; days: DcDay[]; byStatus: Record<string, number>;
   totalBytes: number; totalTrades: number; freeBytes: number | null; download: DcProgress | null; note: string | null;
   forwardFrom?: string; stateDirs?: string[] | null; cacheFreeBytes?: number | null; cacheDir?: string | null;
+  source?: DcSource; completeDays?: number;
 }
 
-export async function fetchDataCenter(signal?: AbortSignal): Promise<DcView> {
-  const r = await fetch(apiUrl("/api/datacenter/"), { signal });
+/** Vollständige Tage aus byStatus (alle COMPLETE-Varianten) – funktioniert auch mit älteren Backends ohne completeDays. */
+export function completeDays(v: Pick<DcView, "byStatus" | "completeDays">): number {
+  if (typeof v.completeDays === "number" && v.completeDays > 0) return v.completeDays;
+  return Object.entries(v.byStatus ?? {}).filter(([k]) => isComplete(k)).reduce((a, [, n]) => a + (n ?? 0), 0);
+}
+
+export async function fetchDataCenter(signal?: AbortSignal, source: DcSource = "genesis"): Promise<DcView> {
+  const r = await fetch(apiUrl(`/api/datacenter/?source=${source}`), { signal });
   if (!r.ok) throw new Error(`Data Center: HTTP ${r.status}`);
   return r.json();
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function fetchDayManifest(day: string, contract: string, signal?: AbortSignal): Promise<any> {
-  const r = await fetch(apiUrl(`/api/datacenter/day?day=${encodeURIComponent(day)}&contract=${encodeURIComponent(contract)}`), { signal });
+export async function fetchDayManifest(day: string, contract: string, signal?: AbortSignal, source: DcSource = "genesis"): Promise<any> {
+  const r = await fetch(apiUrl(`/api/datacenter/day?day=${encodeURIComponent(day)}&contract=${encodeURIComponent(contract)}&source=${source}`), { signal });
   if (!r.ok) throw new Error(`Tagesdetail: HTTP ${r.status}`);
   return r.json();
 }
@@ -35,7 +49,12 @@ export async function fetchDayManifest(day: string, contract: string, signal?: A
 /** Status: Farbe (Status-Palette, nie für Serien verwendet), Symbol (Farbe nie allein) und Klartext. */
 export const STATUS_META: Record<DayStatus, { label: string; glyph: string; color: string; text: string; pattern?: "hatch" | "outline" }> = {
   COMPLETE: { label: "Vollständig", glyph: "✓", color: "#2fbf71", text: "#06140c" },
+  COMPLETE_SINGLE_SOURCE: { label: "Vollständig (eine Quelle)", glyph: "✔", color: "#2fbf71", text: "#06140c" },
+  COMPLETE_THIN_MARKET: { label: "Vollständig (dünner Markt)", glyph: "◒", color: "#2fbf71", text: "#06140c" },
   PARTIAL: { label: "Teilweise", glyph: "◐", color: "#e0a526", text: "#1d1300" },
+  CONTRACT_UNCERTAIN: { label: "Kontrakt unsicher", glyph: "⇄", color: "#e0a526", text: "#1d1300" },
+  SUSPECT: { label: "Verdächtig", glyph: "!", color: "#e0a526", text: "#1d1300" },
+  SOURCE_INVALID: { label: "Quelle ungültig", glyph: "⊘", color: "#e5484d", text: "#ffffff" },
   UNVERIFIED: { label: "Ungeprüft", glyph: "?", color: "#e2702d", text: "#1f0d02" },
   CORRUPT: { label: "Beschädigt", glyph: "✕", color: "#e5484d", text: "#ffffff" },
   DOWNLOADING: { label: "Lädt", glyph: "↓", color: "#3b8eea", text: "#ffffff" },
@@ -43,7 +62,13 @@ export const STATUS_META: Record<DayStatus, { label: string; glyph: string; colo
   UNAVAILABLE: { label: "Nicht verfügbar", glyph: "–", color: "#3a4656", text: "#c9d4e0" },
   MARKET_CLOSED: { label: "Börse geschlossen", glyph: "⌀", color: "#1d2735", text: "#8aa0b8", pattern: "hatch" },
 };
-export const STATUS_ORDER: DayStatus[] = ["COMPLETE", "PARTIAL", "DOWNLOADING", "UNVERIFIED", "CORRUPT", "MISSING", "UNAVAILABLE", "MARKET_CLOSED"];
+export const STATUS_ORDER: DayStatus[] = ["COMPLETE", "COMPLETE_SINGLE_SOURCE", "COMPLETE_THIN_MARKET", "PARTIAL", "CONTRACT_UNCERTAIN", "SUSPECT",
+  "DOWNLOADING", "UNVERIFIED", "SOURCE_INVALID", "CORRUPT", "MISSING", "UNAVAILABLE", "MARKET_CLOSED"];
+
+/** Status-Metadaten mit Rückfall für unbekannte (neuere) Statuswerte – nie undefined. */
+export function statusMeta(s: string | null | undefined): { label: string; glyph: string; color: string; text: string; pattern?: "hatch" | "outline" } {
+  return (s && STATUS_META[s as DayStatus]) || { label: s ? String(s) : "Unbekannt", glyph: "?", color: "#3a4656", text: "#c9d4e0" };
+}
 
 /** Kalender eines Monats: Wochenzeilen × Mo–Fr. Leere Zellen = null. Datumsrechnung in UTC (Handelstage sind reine Kalendertage). */
 export function monthGrid(year: number, month0: number): (string | null)[][] {
@@ -81,7 +106,7 @@ export function fmtInt(n: number | null | undefined): string {
 /** Kurztext für die Hover-Anzeige einer Kalenderzelle. */
 export function dayTooltip(d: DcDay | undefined, iso: string): string {
   if (!d) return `${iso}: kein Eintrag (nicht geplant)`;
-  const m = STATUS_META[d.status];
+  const m = statusMeta(d.status);
   const parts = [`${iso} · ${m.label}`, d.contract ? `Kontrakt ${d.contract}` : null, d.trades != null ? `${fmtInt(d.trades)} Trades` : null,
     d.bytes != null ? fmtBytes(d.bytes) : null, d.reasons.length ? d.reasons.join("; ") : null, d.lastError ? `Fehler: ${d.lastError}` : null];
   return parts.filter(Boolean).join(" · ");
@@ -112,10 +137,10 @@ export function calendarClass(d: DcDay | undefined, iso: string, forwardFrom = "
   if (d?.status === "MARKET_CLOSED" || CME_CLOSED.has(iso)) return "closed";
   if (iso >= forwardFrom) return "forward";
   if (!d) return "pending";
+  if (isComplete(d.status)) return "verified";
   switch (d.status) {
-    case "COMPLETE": return "verified";
-    case "PARTIAL": case "UNVERIFIED": return "partial";
-    case "CORRUPT": case "UNAVAILABLE": return "gap";
+    case "PARTIAL": case "UNVERIFIED": case "CONTRACT_UNCERTAIN": case "SUSPECT": return "partial";
+    case "CORRUPT": case "UNAVAILABLE": case "SOURCE_INVALID": return "gap";
     default: return "pending";
   }
 }

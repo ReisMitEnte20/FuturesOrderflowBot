@@ -1,7 +1,7 @@
 // Data Center: Kalender Mo–Fr (Wochenende gehört zum Montag), Statussymbole (Farbe nie allein), Hover-Text, Formatierung.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { monthGrid, STATUS_META, STATUS_ORDER, dayTooltip, fmtBytes, yearsOf } from "../src/lib/dataCenterApi.ts";
+import { monthGrid, STATUS_META, STATUS_ORDER, dayTooltip, fmtBytes, yearsOf, calendarClass as calClass, statusMeta, completeDays, isComplete } from "../src/lib/dataCenterApi.ts";
 
 test("Dezember 2026: 5 Wochenzeilen Mo–Fr, 1.12. ist Dienstag, 31.12. ist Donnerstag", () => {
   const g = monthGrid(2026, 11);
@@ -69,4 +69,24 @@ test("Minutenbalken und Session-Abdeckung aus dem Manifest; Unbekanntes bleibt l
   assert.deepEqual(parseMinuteBars({}), []);
   assert.deepEqual(sessionCoverage(man).map((x) => x.pct), [100, 99.5, 100, null]);
   assert.deepEqual(sessionCoverage({}).map((x) => x.pct), [null, null, null, null]);
+});
+
+test("GENESIS-Status: alle COMPLETE-Varianten = geprüft, unsicher/verdächtig = teilweise, ungültige Quelle = Lücke", () => {
+  const d = (status) => ({ day: "2023-03-01", status, reasons: [], hasManifest: true });
+  for (const s of ["COMPLETE", "COMPLETE_SINGLE_SOURCE", "COMPLETE_THIN_MARKET"]) assert.equal(calClass(d(s), "2023-03-01"), "verified", s);
+  for (const s of ["CONTRACT_UNCERTAIN", "SUSPECT"]) assert.equal(calClass(d(s), "2023-03-01"), "partial", s);
+  assert.equal(calClass(d("SOURCE_INVALID"), "2023-03-01"), "gap");
+  assert.equal(isComplete("COMPLETE_SINGLE_SOURCE"), true);
+  assert.equal(isComplete("CONTRACT_UNCERTAIN"), false);
+});
+
+test("Unbekannter Status bricht nichts (Rückfall-Metadaten)", () => {
+  assert.equal(statusMeta("NEU_IM_BACKEND").label, "NEU_IM_BACKEND");
+  assert.equal(statusMeta(undefined).label, "Unbekannt");
+  assert.equal(statusMeta("COMPLETE_SINGLE_SOURCE").label, "Vollständig (eine Quelle)");
+});
+
+test("Vollständige Tage: completeDays vom Backend, sonst Summe aller COMPLETE-Varianten", () => {
+  assert.equal(completeDays({ byStatus: { COMPLETE: 1, COMPLETE_SINGLE_SOURCE: 1917, PARTIAL: 49 }, completeDays: 0 }), 1918);
+  assert.equal(completeDays({ byStatus: {}, completeDays: 1917 }), 1917);
 });

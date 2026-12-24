@@ -1,12 +1,13 @@
-// Data Center: lokale MNQ-Tickdatenbank (ATAS-Replay → Parquet). Kalender je Jahr, Tagesdetail, Download-Fortschritt.
+// Data Center: lokale MNQ-Tickdatenbank. Standard = GENESIS (historische kontinuierliche MNQ-Ticks 2019–2026), umschaltbar auf die
+// alte ATAS-Replay-Datenbank (?src=replay). Kalender je Jahr, Tagesdetail, Download-Fortschritt.
 // Nur lesend: Downloads startet und stoppt der ATAS Session Collector. Keine Orders, keine Marktdaten über die API.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { cn } from "@/lib/utils";
 import {
-  fetchDataCenter, fetchDayManifest, monthGrid, yearsOf, fmtBytes, fmtInt, dayTooltip, STATUS_META,
+  fetchDataCenter, fetchDayManifest, monthGrid, yearsOf, fmtBytes, fmtInt, dayTooltip, statusMeta, completeDays,
   calendarClass, countClasses, CAL_META, CAL_ORDER, parseMinuteBars, sessionCoverage,
-  type DcView, type DcDay, type CalClass, type MinuteBar,
+  type DcView, type DcDay, type CalClass, type MinuteBar, type DcSource,
 } from "@/lib/dataCenterApi";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -127,7 +128,7 @@ function DayChartReplay({ bars }: { bars: MinuteBar[] }) {
   );
 }
 
-function DayDetail({ d, iso, onClose, forwardFrom }: { d?: DcDay; iso: string; onClose: () => void; forwardFrom?: string }) {
+function DayDetail({ d, iso, onClose, forwardFrom, source }: { d?: DcDay; iso: string; onClose: () => void; forwardFrom?: string; source: DcSource }) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [man, setMan] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -135,10 +136,10 @@ function DayDetail({ d, iso, onClose, forwardFrom }: { d?: DcDay; iso: string; o
     setMan(null); setErr(null);
     if (!d?.hasManifest || !d.contract) return;
     const ac = new AbortController();
-    fetchDayManifest(iso, d.contract, ac.signal).then(setMan).catch((e) => { if (!ac.signal.aborted) setErr(String(e.message ?? e)); });
+    fetchDayManifest(iso, d.contract, ac.signal, source).then(setMan).catch((e) => { if (!ac.signal.aborted) setErr(String(e.message ?? e)); });
     return () => ac.abort();
-  }, [iso, d?.contract, d?.hasManifest]);
-  const m = d ? STATUS_META[d.status] : null;
+  }, [iso, d?.contract, d?.hasManifest, source]);
+  const m = d ? statusMeta(d.status) : null;
   const cls = CAL_META[calendarClass(d, iso, forwardFrom)];
   const bars = useMemo(() => parseMinuteBars(man), [man]);
   const row = (k: string, v: React.ReactNode) => (
@@ -226,14 +227,16 @@ export function DataCenter() {
   const thisYear = new Date().getUTCFullYear();
   const year = Number(params.get("year") ?? thisYear);
   const picked = params.get("day");
+  const source: DcSource = params.get("src") === "replay" ? "replay" : "genesis";
 
   useEffect(() => {
     let alive = true; const ac = new AbortController();
-    const load = () => fetchDataCenter(ac.signal).then((v) => { if (alive) { setView(v); setErr(null); } }).catch((e) => { if (alive && !ac.signal.aborted) setErr(String(e.message ?? e)); });
+    setView(null);
+    const load = () => fetchDataCenter(ac.signal, source).then((v) => { if (alive) { setView(v); setErr(null); } }).catch((e) => { if (alive && !ac.signal.aborted) setErr(String(e.message ?? e)); });
     load();
     const t = setInterval(load, 15000);
     return () => { alive = false; ac.abort(); clearInterval(t); };
-  }, []);
+  }, [source]);
 
   const byDay = useMemo(() => new Map((view?.days ?? []).map((d) => [d.day, d])), [view]);
   const years = useMemo(() => yearsOf(view?.days ?? [], thisYear), [view, thisYear]);
@@ -250,21 +253,41 @@ export function DataCenter() {
 
   return (
     <div className="space-y-3 p-3 sm:p-4" data-testid="datacenter">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-[18px] font-semibold">Data Center · MNQ-Tickdatenbank</h1>
-        <span className="text-[11px] text-[var(--fg-faint)]">ATAS-Replay (Einzeltrades) → Parquet · nur lesend · Start/Stopp im Session Collector</span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="cc-seg" role="tablist" aria-label="Datenbank">
+            {([["genesis", "GENESIS · 2019–2026"], ["replay", "ATAS-Replay (alt)"]] as [DcSource, string][]).map(([k, label]) => (
+              <button key={k} role="tab" aria-selected={source === k} data-testid={`dc-src-${k}`} onClick={() => set({ src: k === "genesis" ? null : k, day: null, year: null })}
+                className={cn(source === k && "!bg-[rgba(47,211,198,0.12)] !text-[var(--fg)]")}>{label}</button>
+            ))}
+          </div>
+        </div>
+        <span className="text-[11px] text-[var(--fg-faint)]">{source === "genesis" ? "Kontinuierliche MNQ-Einzeltrades (Aggressorseite) → Parquet · Forschungsbasis · nur lesend" : "ATAS-Replay (Einzeltrades) → Parquet · nur lesend · Start/Stopp im Session Collector"}</span>
       </div>
       {err && <div className="rounded border border-[var(--red)] p-2 text-[12px] text-[var(--red)]">Backend nicht erreichbar: {err}</div>}
       {view && !view.configured && <div className="rounded border border-[var(--line-2)] p-3 text-[13px]">{view.note}</div>}
       {view?.configured && (
         <>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4 2xl:grid-cols-6">
-            <Tile label="Tage mit Daten" value={fmtInt((view.byStatus.COMPLETE ?? 0) + (view.byStatus.PARTIAL ?? 0))} sub={`${fmtInt(view.byStatus.COMPLETE ?? 0)} vollständig`} />
+            <Tile label="Tage mit Daten" value={fmtInt(completeDays(view) + (view.byStatus.PARTIAL ?? 0))} sub={`${fmtInt(completeDays(view))} vollständig · ${fmtInt(view.byStatus.PARTIAL ?? 0)} teilweise`} />
             <Tile label="Trades gesamt" value={fmtInt(view.totalTrades)} />
             <Tile label="Speicher belegt" value={fmtBytes(view.totalBytes)} sub={`Ziel frei ${fmtBytes(view.freeBytes)} · ATAS-Cache frei ${fmtBytes(view.cacheFreeBytes ?? null)}`} />
-            <Tile label="Download" value={dlText} sub={dl?.paused ?? (dl?.updatedUtc ? `Stand ${dl.updatedUtc}` : undefined)} />
-            <Tile label="Offene Tage" value={fmtInt(dl?.openDays ?? null)} sub={dl?.hoursRemaining != null ? `≈ ${String(dl.hoursRemaining).replace(".", ",")} h Restzeit` : "Restzeit nach dem ersten Tag"} />
-            <Tile label="Tempo" value={dl?.secondsPerDayAvg != null ? `${Math.round(dl.secondsPerDayAvg / 60)} min/Tag` : "–"} sub="gemessen, vollständige Tage" />
+            {source === "genesis" ? (
+              <>
+                {/* Historische Datenbank ist fertig geladen: Zeitraum und offene Qualitätsfälle statt Download-Tempo. */}
+                <Tile label="Zeitraum" value={view.days.length ? `${view.days[0].day.slice(0, 4)}–${view.days[view.days.length - 1].day.slice(0, 4)}` : "–"}
+                  sub={view.days.length ? `${view.days[0].day} bis ${view.days[view.days.length - 1].day}` : undefined} />
+                <Tile label="Nicht vollständig" value={fmtInt((view.byStatus.PARTIAL ?? 0) + (view.byStatus.MISSING ?? 0) + (view.byStatus.SOURCE_INVALID ?? 0))}
+                  sub={`${fmtInt(view.byStatus.PARTIAL ?? 0)} teilweise · ${fmtInt(view.byStatus.MISSING ?? 0)} fehlt · ${fmtInt(view.byStatus.SOURCE_INVALID ?? 0)} ungültig`} />
+                <Tile label="Forschungsbasis" value="nur vollständige Tage" sub="teilweise Tage werden in Studien ausgeschlossen" />
+              </>
+            ) : (
+              <>
+                <Tile label="Download" value={dlText} sub={dl?.paused ?? (dl?.updatedUtc ? `Stand ${dl.updatedUtc}` : undefined)} />
+                <Tile label="Offene Tage" value={fmtInt(dl?.openDays ?? null)} sub={dl?.hoursRemaining != null ? `≈ ${String(dl.hoursRemaining).replace(".", ",")} h Restzeit` : "Restzeit nach dem ersten Tag"} />
+                <Tile label="Tempo" value={dl?.secondsPerDayAvg != null ? `${Math.round(dl.secondsPerDayAvg / 60)} min/Tag` : "–"} sub="gemessen, vollständige Tage" />
+              </>
+            )}
           </div>
           {dl?.paused && <div className="rounded border border-[#e0a526] bg-[rgba(224,165,38,.08)] p-2 text-[12px]" role="status">⏸ Lauf pausiert: {dl.paused}</div>}
           {view.note && <div className="text-[12px] text-[var(--fg-dim)]">{view.note}</div>}
@@ -307,7 +330,7 @@ export function DataCenter() {
                     {yearDays.slice().reverse().map((d) => (
                       <tr key={d.day} className="border-t border-[var(--line)] hover:bg-[var(--panel-2)] cursor-pointer" onClick={() => set({ day: d.day })}>
                         <td className="px-2 py-1 mono">{d.day}</td><td className="px-2 py-1 mono">{d.contract ?? "–"}</td>
-                        <td className="px-2 py-1">{STATUS_META[d.status].glyph} {STATUS_META[d.status].label}</td>
+                        <td className="px-2 py-1">{statusMeta(d.status).glyph} {statusMeta(d.status).label}</td>
                         <td className="px-2 py-1 mono text-right">{fmtInt(d.trades)}</td><td className="px-2 py-1 mono text-right">{fmtInt(d.delta)}</td>
                         <td className="px-2 py-1 mono text-right">{d.maxGapSeconds != null ? `${d.maxGapSeconds} s` : "–"}</td>
                         <td className="px-2 py-1 mono text-right">{fmtBytes(d.bytes)}</td>
@@ -319,7 +342,7 @@ export function DataCenter() {
                 </table>
               </div>
             )}
-            {picked && <DayDetail iso={picked} d={byDay.get(picked)} onClose={() => set({ day: null })} forwardFrom={view.forwardFrom} />}
+            {picked && <DayDetail iso={picked} d={byDay.get(picked)} onClose={() => set({ day: null })} forwardFrom={view.forwardFrom} source={source} />}
           </div>
 
           {dl && dl.lastEvents.length > 0 && (

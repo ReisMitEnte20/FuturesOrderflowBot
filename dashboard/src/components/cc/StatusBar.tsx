@@ -70,7 +70,7 @@ export function StatusBar() {
   const now = useNow(1000);
   const items = buildStatusItems(ov.data, ov.okAt, ov.error, now);
   return (
-    <Link to="/health" className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden [mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]" title="System Health öffnen – alle Systemzustände" data-testid="status-bar">
+    <Link to="/system" className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden [mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]" title="System Health öffnen – alle Systemzustände" data-testid="status-bar">
       {items.map((i) => (
         <span key={i.key} className={cn("flex h-[26px] flex-shrink-0 items-center gap-1.5 rounded-[4px] px-2 text-[11px] hover:bg-[rgba(34,53,79,0.4)]", i.strong && "bg-[var(--cc-armed)] text-[#1a0b05] hover:bg-[var(--cc-armed)]", i.cls)} title={i.tip}>
           {!i.strong && <Dot tone={i.tone} pulse={i.pulse} />}

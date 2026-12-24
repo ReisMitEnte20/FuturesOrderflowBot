@@ -1,63 +1,22 @@
 import { Link, useLocation } from "react-router";
 import { cn } from "@/lib/utils";
+import { NAV_MODEL, navMatches, type NavKey } from "@/lib/navModel";
 import { useTradingStore } from "@/stores/tradingStore";
 import {
-  Activity, BookOpenText, Bot, CandlestickChart, ChartColumn, ChevronsLeft, ChevronsRight, Database, FlaskConical, FlaskRound,
-  Gauge, HeartPulse, History, Layers, LayoutDashboard, LineChart, Radio, Settings, ShieldAlert, Telescope, Wallet, Workflow, X, Zap,
+  Archive, ChevronsLeft, ChevronsRight, Database, FlaskConical, History, Layers, LayoutDashboard, LineChart, Microscope, Server, X,
   type LucideIcon,
 } from "lucide-react";
 
-// Kommandozentrale: Navigation in vier Gruppen. Alle bisherigen Routen bleiben erreichbar (Gruppe „Weitere“).
-interface NavDef { to: string; icon: LucideIcon; label: string; match: (path: string, q: URLSearchParams) => boolean }
-const is = (p: string) => (path: string) => path === p;
-export const NAV_GROUPS: { title: string; items: NavDef[] }[] = [
-  {
-    title: "Command Center",
-    items: [
-      { to: "/", icon: LayoutDashboard, label: "Overview", match: is("/") },
-      { to: "/live", icon: Radio, label: "Live Trading", match: is("/live") },
-      { to: "/strategies", icon: Layers, label: "Strategies", match: (p) => p === "/strategies" || p.startsWith("/strategies/") },
-      { to: "/positions", icon: Wallet, label: "Positions", match: is("/positions") },
-    ],
-  },
-  {
-    title: "Analytics",
-    items: [
-      { to: "/journal", icon: BookOpenText, label: "Trade Journal", match: is("/journal") },
-      { to: "/performance", icon: LineChart, label: "Performance", match: is("/performance") },
-      { to: "/risk", icon: ShieldAlert, label: "Risk Management", match: is("/risk") },
-      { to: "/backtesting?view=replay", icon: History, label: "Replay", match: (p, q) => p === "/backtesting" && q.get("view") === "replay" },
-    ],
-  },
-  {
-    title: "Research",
-    items: [
-      { to: "/backtesting", icon: FlaskConical, label: "Backtesting", match: (p, q) => (p === "/backtesting" && q.get("view") !== "replay") || p === "/research" || p === "/backtest" },
-      { to: "/pulse", icon: Activity, label: "Strategy Lab", match: is("/pulse") },
-      { to: "/alpha", icon: FlaskRound, label: "Project Alpha", match: (p, q) => p === "/alpha" && q.get("view") !== "forward" },
-      { to: "/alpha?view=forward", icon: Telescope, label: "Forward Testing", match: (p, q) => p === "/alpha" && q.get("view") === "forward" },
-    ],
-  },
-  {
-    title: "Infrastructure",
-    items: [
-      { to: "/datacenter", icon: Database, label: "Data Center", match: is("/datacenter") },
-      { to: "/demo", icon: Bot, label: "ATAS Connection", match: is("/demo") },
-      { to: "/marktdaten", icon: CandlestickChart, label: "Tick Recorder", match: is("/marktdaten") },
-      { to: "/health", icon: HeartPulse, label: "System Health", match: is("/health") },
-      { to: "/settings", icon: Settings, label: "Settings", match: is("/settings") },
-    ],
-  },
-  {
-    title: "Weitere",
-    items: [
-      { to: "/signals", icon: Zap, label: "Signals", match: is("/signals") },
-      { to: "/pipeline", icon: Workflow, label: "Pipeline", match: is("/pipeline") },
-      { to: "/desk", icon: Gauge, label: "Paper-Desk", match: is("/desk") },
-      { to: "/market", icon: ChartColumn, label: "Rithmic-Kerzen", match: is("/market") },
-    ],
-  },
-];
+// Navigation: Modell (Punkte, Pfade, Hinweise) in lib/navModel.ts; hier nur Symbole und Darstellung.
+interface NavDef { to: string; icon: LucideIcon; label: string; hint: string; match: (path: string, q: URLSearchParams) => boolean }
+const ICONS: Record<NavKey, LucideIcon> = {
+  cockpit: LayoutDashboard, strategies: Layers, results: LineChart, forschung: Microscope, backtesting: FlaskConical, replay: History,
+  archive: Archive, data: Database, system: Server,
+};
+export const NAV_GROUPS: { title: string; items: NavDef[] }[] = NAV_MODEL.map((g) => ({
+  title: g.title,
+  items: g.items.map((i) => ({ to: i.to, icon: ICONS[i.key], label: i.label, hint: i.hint, match: (p: string, q: URLSearchParams) => navMatches(i, p, q) })),
+}));
 
 /** Seitentitel aus der Navigation (für die Kopfzeile). */
 export function navLabel(path: string, q: URLSearchParams): string | null {
@@ -72,7 +31,7 @@ function NavItem({ item, active, collapsed, onNavigate }: { item: NavDef; active
       to={item.to}
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
-      title={item.label}
+      title={collapsed ? `${item.label} – ${item.hint}` : item.hint}
       aria-label={item.label}
       className={cn(
         "group relative flex h-[30px] items-center gap-2.5 rounded-[5px] text-[12.5px] transition-colors",
@@ -121,7 +80,7 @@ export function Sidebar({ collapsed, onToggle, mobileOpen, onClose }: { collapse
             <div key={g.title} className="mb-2">
               {narrow ? <div className="mx-2 my-1.5 h-px bg-[var(--cc-line)]" /> : <p className="px-2.5 pb-1 pt-1.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-[var(--cc-muted)]">{g.title}</p>}
               <div className="space-y-[1px]">
-                {g.items.map((item) => <NavItem key={item.to} item={item} active={item.match(location.pathname, q)} collapsed={narrow} onNavigate={onClose} />)}
+                {g.items.map((item) => <NavItem key={item.label} item={item} active={item.match(location.pathname, q)} collapsed={narrow} onNavigate={onClose} />)}
               </div>
             </div>
           ))}

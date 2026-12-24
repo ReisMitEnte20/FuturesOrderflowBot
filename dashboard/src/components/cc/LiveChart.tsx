@@ -309,7 +309,7 @@ export function LiveChart({ strategyId, levels, decisions, className, compact, p
             </button>
           )}
           {!popout && (
-            <Link className="cc-btn !h-6 !px-2" to={`/live?popout=chart${strategyId ? `&s=${encodeURIComponent(strategyId)}` : ""}`} target="_blank" title="Chart in eigenem Fenster (z. B. zweiter Monitor)">
+            <Link className="cc-btn !h-6 !px-2" to={`/?popout=chart${strategyId ? `&s=${encodeURIComponent(strategyId)}` : ""}`} target="_blank" title="Chart in eigenem Fenster (z. B. zweiter Monitor)">
               <ExternalLink className="h-3.5 w-3.5" />
             </Link>
           )}

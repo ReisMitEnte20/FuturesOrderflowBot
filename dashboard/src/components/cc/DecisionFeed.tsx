@@ -39,7 +39,7 @@ export function DecisionFeed({ strategies, selected, className, limit = 200, pop
             <button aria-pressed={!onlySel} onClick={() => setOnlySel(false)}>Alle</button>
             <button aria-pressed={onlySel} onClick={() => setOnlySel(true)} disabled={!selected}>Gewählte</button>
           </div>
-          {!popout && <Link className="cc-btn !h-6 !px-2" to="/live?popout=feed" target="_blank" title="Feed in eigenem Fenster"><ExternalLink className="h-3.5 w-3.5" /></Link>}
+          {!popout && <Link className="cc-btn !h-6 !px-2" to="/?popout=feed" target="_blank" title="Feed in eigenem Fenster"><ExternalLink className="h-3.5 w-3.5" /></Link>}
         </div>
       </header>
       <RemoteState error={feed.error} okAt={feed.okAt} errAt={feed.errAt} now={now} what="Feed" />

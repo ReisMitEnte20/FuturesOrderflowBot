@@ -90,4 +90,48 @@ public sealed class DataCenterServiceTests : IDisposable
         if (Environment.GetEnvironmentVariable("FOB_TICKDB") is null && !v.Get(DateTimeOffset.UtcNow).Configured)
             v.Get(DateTimeOffset.UtcNow).Note.Should().Contain("nicht konfiguriert");
     }
+
+    [Fact]
+    public void Genesis_statuses_count_as_complete_and_continuous_contract_is_accepted()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "dc_gen_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "MNQ", "MNQ.CONT", "2023"));
+            File.WriteAllText(Path.Combine(root, "catalog.json"), """
+            {"schema":"fob-tickdb-2","days":[
+              {"tradingDay":"2023-01-03","contract":"MNQ.CONT","status":"COMPLETE_SINGLE_SOURCE","trades":900000,"bytes":10},
+              {"tradingDay":"2023-01-04","contract":"MNQ.CONT","status":"COMPLETE_THIN_MARKET","trades":1000,"bytes":1},
+              {"tradingDay":"2023-01-05","contract":"MNQ.CONT","status":"PARTIAL","trades":500,"bytes":1},
+              {"tradingDay":"2023-01-06","contract":"MNQ.CONT","status":"SOURCE_INVALID","trades":0,"bytes":0}
+            ]}
+            """);
+            File.WriteAllText(Path.Combine(root, "MNQ", "MNQ.CONT", "2023", "2023-01-03.manifest.json"), """{"tradingDay":"2023-01-03","trades":900000}""");
+            var state = Path.Combine(root, "_state");
+            Directory.CreateDirectory(state);
+            File.WriteAllText(Path.Combine(state, "download_state.json"), """
+            {"updatedUtc":"2026-12-20T00:00:00Z","days":{
+              "2023-01-03":{"status":"COMPLETE_SINGLE_SOURCE","probeSeconds":60},
+              "2023-01-05":{"status":"PARTIAL"},
+              "2023-01-09":{"status":"MISSING"}}}
+            """);
+            var s = new DataCenterService(root, state);
+            var v = s.Get(DateTimeOffset.Parse("2026-12-20T01:00:00Z"));
+            v.ByStatus["COMPLETE_SINGLE_SOURCE"].Should().Be(1);
+            v.ByStatus["COMPLETE_THIN_MARKET"].Should().Be(1);
+            v.ByStatus["SOURCE_INVALID"].Should().Be(1);
+            v.CompleteDays.Should().Be(2);
+            v.Download!.OpenDays.Should().Be(2);                 // PARTIAL + MISSING, COMPLETE_* zählt als erledigt
+            v.Download.SecondsPerDayAvg.Should().Be(60);
+            s.Day("2023-01-03", "MNQ.CONT")!.Value.GetProperty("trades").GetInt64().Should().Be(900000);
+            FluentActions.Invoking(() => s.Day("2023-01-03", "MNQ.CONT/..")).Should().Throw<ArgumentException>();
+            FluentActions.Invoking(() => s.Day("2023-01-03", "..CONT")).Should().Throw<ArgumentException>();
+            DataCenterService.IsComplete("COMPLETE").Should().BeTrue();
+            DataCenterService.IsComplete("CONTRACT_UNCERTAIN").Should().BeFalse();
+            DataCenterService.NormalizeSource("REPLAY").Should().Be("replay");
+            DataCenterService.NormalizeSource(null).Should().Be("genesis");
+            DataCenterService.NormalizeSource("../x").Should().Be("genesis");
+        }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
 }

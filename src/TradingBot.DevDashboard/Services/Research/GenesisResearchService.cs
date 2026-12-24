@@ -1,0 +1,154 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using TradingBot.DevDashboard.Services.DataCenter;
+
+namespace TradingBot.DevDashboard.Services.Research;
+
+/// <summary>
+/// Nur lesend: GENESIS-Forschungsstand für das Dashboard.
+/// Quellen: Experiment-Register (docs/genesis/register/EXPERIMENT_LOG.jsonl, append-only), Datenabdeckung der GENESIS-Tickdatenbank
+/// (über <see cref="DataCenterService"/>, nur catalog/manifest) und die Kostenhülle G01 aus dem Studie-2-Bericht.
+/// Startet keine Läufe, liest keine Parquet-Dateien, keine Execution-Referenz.
+/// Forschungsordner: FOB_GENESIS_RESEARCH → Geschwisterordner der Tickdatenbank „_state\research“.
+/// </summary>
+public sealed class GenesisResearchService
+{
+    private readonly string? _repoRoot;
+    private readonly DataCenterService _dc;
+    private readonly string? _fixedResearchDir;
+
+    public GenesisResearchService(string? repoRoot, DataCenterService dc, string? researchDir = null)
+    { _repoRoot = repoRoot; _dc = dc; _fixedResearchDir = researchDir; }
+
+    public sealed record Experiment(string Utc, string Study, string Strategy, string? ConfigId, string? From, string? To, string? Block,
+        long? Trades, double? Net, double? Pf, double? PHolm, bool? Passed, JsonNode? Result);
+
+    public sealed record StudyGroup(string Study, int Variants, int Passed, long Trades, double? BestNet, string? BestStrategy, string? LastUtc,
+        IReadOnlyList<Experiment> Experiments, string? Protocol, string? ResultDoc);
+
+    public sealed record YearCoverage(string Year, int Complete, int Partial, int Closed, int Other, long Trades);
+
+    public sealed record Coverage(bool Configured, string? Root, int Days, int CompleteDays, long Trades, long Bytes, IReadOnlyList<YearCoverage> Years);
+
+    public sealed record HorizonStat(string Segment, string Horizon, int Seconds, double Mean, double Median, double? Q75, double? Q90, bool Blocked, long N);
+
+    public sealed record CostEnvelope(double CostRoundTurnTicks, double BlockFactor, IReadOnlyList<HorizonStat> Horizons, string Source);
+
+    public sealed record Blocks(string Dev, string Val, string Final, string Cmp, string Fwd);
+
+    public sealed record View(int RegisterEntries, int Survivors, IReadOnlyList<StudyGroup> Studies, Coverage Coverage, CostEnvelope? Cost,
+        Blocks Blocks, string? Note);
+
+    private string? ResearchDir(string? tickRoot)
+    {
+        if (_fixedResearchDir is not null) return _fixedResearchDir;
+        var env = Environment.GetEnvironmentVariable("FOB_GENESIS_RESEARCH");
+        if (!string.IsNullOrWhiteSpace(env)) return env;
+        var parent = tickRoot is null ? null : Directory.GetParent(Path.GetFullPath(tickRoot))?.FullName;
+        return parent is null ? null : Path.Combine(parent, "_state", "research");
+    }
+
+    private static double? D(JsonNode? n, string k) => n?[k] is JsonValue v && v.TryGetValue<double>(out var d) && double.IsFinite(d) ? d : null;
+    private static long? L(JsonNode? n, string k) => n?[k] is JsonValue v && v.TryGetValue<long>(out var l) ? l : (D(n, k) is { } d ? (long)d : null);
+    private static bool? B(JsonNode? n, string k) => n?[k] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : null;
+    private static string? S(JsonNode? n, string k) => n?[k] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+
+    /// <summary>Liest das Register zeilenweise (Datei bleibt klein; defekte Zeilen werden übersprungen, nie repariert).</summary>
+    public IReadOnlyList<Experiment> ReadRegister()
+    {
+        var list = new List<Experiment>();
+        if (_repoRoot is null) return list;
+        var p = Path.Combine(_repoRoot, "docs", "genesis", "register", "EXPERIMENT_LOG.jsonl");
+        if (!File.Exists(p)) return list;
+        using var fs = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var sr = new StreamReader(fs);
+        string? line;
+        while ((line = sr.ReadLine()) is not null)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            JsonNode? n;
+            try { n = JsonNode.Parse(Tolerant(line)); } catch (JsonException) { continue; }
+            if (n is null) continue;
+            var strategy = S(n, "strategy") ?? "?";
+            var res = n["result"];
+            var passed = B(res, "pass") ?? B(res, "passP1") ?? B(res, "passed");
+            list.Add(new Experiment(S(n, "utc") ?? "", StudyOf(strategy), strategy, S(n, "configId"), S(n, "from"), S(n, "to"), S(n, "block"),
+                L(res, "trades"), D(res, "net"), D(res, "pf"), D(res, "pHolm"), passed, res?.DeepClone()));
+        }
+        return list;
+    }
+
+    /// <summary>Studie = Präfix bis zum ersten „/“ (z. B. „PULSE/RETEST/T1D0“ → „PULSE“, „STUDY2/G05/OVR“ → „STUDY2“).</summary>
+    public static string StudyOf(string strategy) { var i = strategy.IndexOf('/'); return i > 0 ? strategy[..i] : strategy; }
+
+    private (string? protocol, string? result) Docs(string study)
+    {
+        if (_repoRoot is null) return (null, null);
+        var dir = Path.Combine(_repoRoot, "docs", "genesis");
+        string? Find(string pattern) => Directory.Exists(dir) ? Directory.GetFiles(dir, pattern).Select(Path.GetFileName).OrderBy(x => x).LastOrDefault() : null;
+        if (study.StartsWith("STUDY", StringComparison.Ordinal) && int.TryParse(study[5..], out var k))
+            return (Find($"STUDY{k}_PROTOKOLL.md"), Find($"STUDY{k}_ERGEBNIS*.md"));
+        if (study == "PULSE") return (Find("PULSE_GLOBAL_SPEC.md"), Find("PULSE_P1_ERGEBNIS*.md"));
+        return (null, null);
+    }
+
+    public View Get(DateTimeOffset now)
+    {
+        var reg = ReadRegister();
+        var studies = reg.GroupBy(e => e.Study).Select(g =>
+        {
+            var exps = g.ToList();
+            var best = exps.Where(e => e.Net is not null).OrderByDescending(e => e.Net).FirstOrDefault();
+            var (proto, resDoc) = Docs(g.Key);
+            return new StudyGroup(g.Key, exps.Count, exps.Count(e => e.Passed == true), exps.Sum(e => e.Trades ?? 0), best?.Net, best?.Strategy,
+                exps.Max(e => e.Utc), exps, proto, resDoc);
+        }).OrderBy(s => s.LastUtc, StringComparer.Ordinal).ToList();
+
+        var dv = _dc.Get(now, DataCenterService.SourceGenesis);
+        var years = dv.Days.GroupBy(d => d.Day[..4]).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new YearCoverage(g.Key,
+            g.Count(d => DataCenterService.IsComplete(d.Status)), g.Count(d => d.Status == "PARTIAL"), g.Count(d => d.Status == "MARKET_CLOSED"),
+            g.Count(d => !DataCenterService.IsComplete(d.Status) && d.Status is not ("PARTIAL" or "MARKET_CLOSED")), g.Sum(d => d.Trades ?? 0))).ToList();
+        var cov = new Coverage(dv.Configured, dv.Root, dv.Days.Count, dv.CompleteDays, dv.TotalTrades, dv.TotalBytes, years);
+
+        CostEnvelope? cost = null;
+        var rdir = ResearchDir(dv.Root);
+        if (rdir is not null)
+        {
+            var p = Path.Combine(rdir, "study2", "study2_report_DEV.json");
+            try
+            {
+                if (File.Exists(p))
+                {
+                    using var fs = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    // Python schreibt „Infinity“/„NaN“ – für die Kostenhülle irrelevant, aber der Parser muss sie tolerieren.
+                    var text = Tolerant(new StreamReader(fs).ReadToEnd());
+                    var g01 = JsonNode.Parse(text)?["G01"];
+                    if (g01?["horizons"] is JsonObject hz)
+                    {
+                        var hs = hz.Select(kv =>
+                        {
+                            var parts = kv.Key.Split('|');
+                            var h = parts.Length > 1 ? parts[1] : kv.Key;
+                            return new HorizonStat(parts[0], h, Seconds(h), D(kv.Value, "mean") ?? 0, D(kv.Value, "median") ?? 0, D(kv.Value, "q75"), D(kv.Value, "q90"),
+                                B(kv.Value, "blocked") ?? false, L(kv.Value, "n") ?? 0);
+                        }).OrderBy(h => h.Segment, StringComparer.Ordinal).ThenBy(h => h.Seconds).ToList();
+                        cost = new CostEnvelope(D(g01, "C_RT_ticks") ?? 0, 3, hs, "Studie 2 / G01 (DEV)");
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { cost = null; }
+        }
+
+        return new View(reg.Count, reg.Count(e => e.Passed == true), studies, cov, cost,
+            new Blocks("2021-01-01 – 2024-06-30", "2. Hj. 2024", "2025 (einmalig)", "2026", "ab 2026-12-14"),
+            _repoRoot is null ? "Repo-Wurzel nicht gefunden – Register nicht lesbar." : null);
+    }
+
+    /// <summary>Python-JSON kann Infinity/NaN enthalten (z. B. PF ohne Verlusttrade) – als null lesen statt die Zeile zu verlieren.</summary>
+    public static string Tolerant(string json) => json.Replace("-Infinity", "null").Replace("Infinity", "null").Replace("NaN", "null");
+
+    public static int Seconds(string h) =>
+        h.EndsWith('s') && int.TryParse(h[..^1], out var s) ? s :
+        h.EndsWith('m') && int.TryParse(h[..^1], out var m) ? m * 60 :
+        h.EndsWith('h') && int.TryParse(h[..^1], out var hh) ? hh * 3600 : 0;
+}

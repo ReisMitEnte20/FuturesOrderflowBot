@@ -22,7 +22,9 @@ export function Layout() {
     ? "pulse"
     : pathname.startsWith("/alpha")
     ? "alpha"
-    : ["/", "/live", "/strategies", "/positions", "/journal", "/performance", "/risk", "/health"].some((p) => pathname === p || (p !== "/" && pathname.startsWith(p + "/")))
+    : pathname.startsWith("/forschung")
+    ? "forschung"
+    : ["/", "/strategies", "/performance", "/system", "/datacenter"].some((p) => pathname === p || (p !== "/" && pathname.startsWith(p + "/")))
     ? "cc"
     : "default";
   const [chatPref, setChatPref] = useState<Record<string, boolean>>({});

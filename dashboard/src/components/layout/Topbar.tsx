@@ -7,6 +7,7 @@ import { Button } from "@/components/common/Button";
 import { StatusBar } from "@/components/cc/StatusBar";
 import { RITHMIC_API } from "@/lib/apiBase";
 import { navLabel } from "./Sidebar";
+import { isRithmicPage } from "@/lib/navModel";
 
 const API_BASE = RITHMIC_API;
 
@@ -14,22 +15,10 @@ const API_BASE = RITHMIC_API;
 // und periodisch abgefragt, damit die Anzeige den echten Backend-Zustand zeigt (z. B. nach Reload/ForcedLogout).
 const STATUS_POLL_MS = 10_000;
 
-// Seiten, auf denen die Rithmic-Kerzenquelle (Marktdaten-Login, keine Orders) bedient wird.
-const RITHMIC_PAGES = new Set(["/market", "/desk", "/settings"]);
-
-const TITLES: Record<string, string> = {
-  "/": "Overview",
-  "/marktdaten": "Tick Recorder",
-  "/desk": "Paper-Desk",
-  "/signals": "Signals",
-  "/research": "Backtesting",
-  "/market": "Rithmic-Kerzen",
-  "/pipeline": "Pipeline",
-};
-
 export function Topbar({ onMenu }: { onMenu?: () => void }) {
   const { pathname, search } = useLocation();
-  const title = navLabel(pathname, new URLSearchParams(search)) ?? TITLES[pathname] ?? (pathname.startsWith("/strategies/") ? "Strategie" : "FutureOrderFlowBot");
+  const q = new URLSearchParams(search);
+  const title = navLabel(pathname, q) ?? (pathname.startsWith("/strategies/") ? "Strategie" : "FutureOrderFlowBot");
   const [loginOpen, setLoginOpen] = useState(false);
   const connectionStatus = useTradingStore((s) => s.connectionStatus);
   const userId = useTradingStore((s) => s.rithmicCredentials?.userId);
@@ -88,7 +77,7 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
           <ShieldCheck className="h-3 w-3" strokeWidth={2} />
           Read-only · Sim
         </span>
-        {RITHMIC_PAGES.has(pathname) && (
+        {isRithmicPage(pathname, q.get("sec")) && (
           <StatusIndicator status={connectionStatus} userId={userId} onConnectClick={() => setLoginOpen(true)} onDisconnect={handleDisconnect} />
         )}
       </div>

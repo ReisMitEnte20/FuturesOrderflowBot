@@ -36,7 +36,7 @@ export function DemoBot() {
       <header className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold text-[var(--fg)]">Demo-Bot · NY-POC + Eröffnungs-Pullback</h1>
         <span className="text-[12px] text-[var(--fg-dim)]">nur Anzeige – bedient wird in ATAS</span>
-        <Link className="chip text-[var(--fg)]" to="/pulse">PULSE 24 · 4RxV &amp; Simulation ↗</Link>
+        <Link className="chip text-[var(--fg)]" to="/alpha?sec=pulse24">PULSE 24 · 4RxV &amp; Simulation ↗</Link>
         <nav className="ml-auto flex gap-1">
           {AREAS.map((a) => (
             <button key={a.key} onClick={() => go({ a: a.key, run: null, sig: null, h: null })} data-testid={`area-${a.key}`}

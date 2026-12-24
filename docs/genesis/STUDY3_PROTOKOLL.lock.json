@@ -1,0 +1,11 @@
+{
+ "version": "1.0",
+ "frozenUtc": "2026-12-24T00:20:44Z",
+ "rule": "Vorregistrierung vor jedem Ergebnis; Aenderungen nur als neue Version mit Begruendung",
+ "experimentRunsAtFreeze": 26,
+ "sha256": {
+  "docs/genesis/STUDY3_PROTOKOLL.md": "e54ed7022f7df6a1533cadcc0a1cce6dc6bc555378e76dce2bbab91034c2cca2",
+  "research/genesis-engine/study3.py": "d1adc5fcfafa73a5f969c52f60f1b6957649fd2d62989286bbcfd7aadcb63072",
+  "research/genesis-engine/test_study3.py": "ac99a6e4137ee3f99a16c03fda16e2083caff82ff6c996374ea55caba137b22b"
+ }
+}
