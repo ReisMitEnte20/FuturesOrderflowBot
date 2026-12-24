@@ -10,7 +10,14 @@
 - **ES (S&P) für MNQ-Kontext:** Download-Konfiguration `A:/FOB-Data/_state/genesis-es/dm-es.json` (außerhalb Repo, Plan 1.968 Tage).
   **Blocker:** In ATAS muss ein Chart des ES-Endloskontrakts mit FobApiProbe offen sein (Nutzer-Schritt, nicht freigegeben).
   Lesebaustein `research/genesis-engine/xmarket.py` (+5 Tests): gemeinsame Tage, Raster ohne Vorgriff, Divergenz, SMT.
-- **Nächster Schritt:** ES laden → Studie 21 (NQ-ES-Divergenz-Reversion nach Mesfin 2026, SMT an Session-Extremen) vorregistrieren.
+- **Studie 21 (Entwurf, `dc65d629`):** NQ/ES-Divergenz-Rückkehr (Mesfin 2026) + SMT, 28 Grundeinstellungen × 4 Ausstiege,
+  1.008 Varianten je Fold; 6 Unit-Tests + synthetischer End-to-End-Test grün. Noch NICHT eingefroren (erst nach ES-Probelauf).
+- **Ablauf ES (25.12., Nutzer-Schritt zuerst):**
+  1. Nutzer: in ATAS Chart des ES-Endloskontrakts öffnen (wie `#MNQH7`), Indikator FobApiProbe darauflegen (bereits installiert).
+  2. Ein-Tag-Test: `python -I research/data-engine/dlm.py run --config A:/FOB-Data/_state/genesis-es/dm-es.json --max-days 1`
+     → Instrumentname in `api_probe_*.json` prüfen (muss `ES` sein, sonst `apiInstrument` anpassen), Manifest-Status COMPLETE*.
+  3. Voller Lauf (~1.968 Tage, ~16 h), danach `xmarket.common_days('MNQ','ES',...)` prüfen.
+  4. Studie 21: Probelauf (nur Anzahlen) → Protokoll ergänzen → einfrieren → Lauf → Bericht.
 - Beispiel-Charts (chart17.py/draw17.py) nur im Scratchpad, nie committen (Marktdaten-Ableitungen).
 
 ## Studie 19 POI-Durchbruch: durchgefallen (OOS −649 USD, PF 0,51; alle Kombis ohne Filter PF 0,58–0,86; `docs/genesis/STUDY19_ERGEBNIS_DEV.md`, Register 102) (2026-12-24, ~18:45 MEZ)
