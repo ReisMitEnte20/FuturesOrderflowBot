@@ -1,0 +1,12 @@
+{
+ "version": "STUDY9-v1",
+ "frozenUtc": "2026-12-24T04:02:48Z",
+ "rule": "Vorregistrierung Studie 9 vor jedem DEV-Ergebnis; Profil-Cache (reine Aggregation) vor dem Einfrieren gebaut; Aenderung nur als neue Version",
+ "experimentRunsAtFreeze": 65,
+ "sha256": {
+  "docs/genesis/STUDY9_PROTOKOLL.md": "f09ee66cdcdebe4ee1b1934e60e444d5c6c594eeabb27a7b05f2b75cafd7f41f",
+  "research/genesis-engine/profile1d.py": "ccb6d9e7adbafa3e39fd8a626f1a50c74c74f75554b46f0ed232e532758c2c33",
+  "research/genesis-engine/study9.py": "33421047d3234338fcc60fbe7a41557a8d1d0822bb87860a91247523e5d61fcf",
+  "research/genesis-engine/test_study9.py": "b8987556cf73a3510e0b3760921bf3937fce3537276b0799263517c19540c00f"
+ }
+}

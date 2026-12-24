@@ -39,6 +39,7 @@ export const STUDY_META: Record<string, { title: string; what: string }> = {
   STUDY6: { title: "Studie 6", what: "Sammeltest auf 1-Minuten-Cache, vorregistrierte Mechanismen" },
   STUDY7: { title: "Studie 7", what: "Trend-/Fortsetzungsfamilie RTH mit Beta-, Symmetrie- und Timing-Kontrolle" },
   STUDY8: { title: "Studie 8", what: "Nicht-RTH-Sitzungen (Tokio, London, Schlussfluss) mit Beta-Kontrolle" },
+  STUDY9: { title: "Studie 9", what: "Markt-/Volumenprofil (80-%-Regel, Naked POC, Poor High/Low, VA-Beziehung, Balance)" },
 };
 export function studyTitle(id: string): string { return STUDY_META[id]?.title ?? id; }
 export function studyWhat(id: string): string { return STUDY_META[id]?.what ?? ""; }

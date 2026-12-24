@@ -91,6 +91,8 @@ N03/HI wie in `STUDY5_PROTOKOLL.md` §1 (eingefroren, SHA256 fdceff4b…), ohne 
 - **Mechanismus in DEV nicht belegt:** N03/LO verdiente ebenfalls (Welch p 0,18), und das Ergebnis war long-lastig.
   - K3 und K4 sind deshalb Pflicht. Ohne sie würde der Test wahrscheinlich nur den Aufwärtsdrift messen.
 
+**Nachtrag (Simulation, `research/genesis-engine/power_x.py`):** Block-Resampling der DEV-Tage ergibt ≈ 85 Trades. Die Wahrscheinlichkeit, **alle** Kriterien K1–K6 zu bestehen, liegt bei ≈ 22 % (Effekt voll wahr), ≈ 9 % (Abschlag 50 %) und ≈ 4 % (kein Effekt). Vergleich mit K02X: `STUDY_X_VERGLEICH.md`.
+
 **Wahl für den Nutzer:**
 - **(a)** wie oben laufen lassen;
 - **(b)** nicht laufen lassen und die Blöcke 2019/2020 für einen stärkeren Kandidaten mit ≥ 200 erwartbaren Trades aufheben.
