@@ -1,6 +1,32 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-24, ~07:00 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-24, ~10:30 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## Vormittag 24.12.: C02X durchgefallen, Studien 12/13, Kostenmodell G26, Dashboard verknüpft (2026-12-24, ~10:30 MEZ) – `feature/project-genesis`
+
+- **C02X** (`282dc1ca`): C02 unverändert mit Flat 15:59 auf 2019/2020, vorher eingefroren (`24dbe435`, Freigabe des Nutzers). **Nicht bestanden:**
+  - K2 Bootstrap p 0,136; K4 2019 PF 0,74; K6 Zufallsrichtung p 0,15.
+  - Insgesamt 347 Trades, +1.837 USD, PF 1,16.
+  - Die Noise-Band-Familie ist geschlossen, die Reserve 2019/2020 verbraucht.
+- **Studie 12, Scalping** (`02a352ad`): 8 Hypothesen über 60 s–5 min, tickgenau, keine bestanden.
+  - X03 (Sprung ohne Nachricht → Umkehr) trägt echte Information, aber nur etwa 2 Ticks brutto.
+- **Studie 13** (`aa95739d`): Literatur-Scout, kein Batch; nur 2 teilweise neue Mechanismen, beide aus der Momentum-Familie.
+- **G26 Kostenmodell** (`G26_KOSTENMODELL.md`): fastexec S1 ist gemessen etwa 0,4–0,5 Ticks je Seite zu teuer.
+  - Realistisch sind C_RT ≈ 2,53 Ticks in RTH bzw. 2,80 in der Nacht, statt 3,56.
+  - Empfehlung für künftige Protokolle: vorab S1 + 0,4 Ticks Gutschrift je Seite festlegen; S1 bleibt Stresstest.
+  - Bid/Ask aus der Live-Bridge taugt nicht als Fill-Wahrheit (ausgedünnt).
+  - Nachträgliche Sensitivität nur beschreibend; das Ergebnis von Studie 12 ändert sich nicht.
+- **Dashboard** (`25761ebb`):
+  - Research-Ledger liegen in `A:/FOB-Data/_state/research/ledger/` (44 Varianten).
+  - GENESIS-Berichte in Ergebnisse: Monte Carlo, Kostenstress, Gate-Tabelle, Journal, Vergleich.
+  - Detail je Variante in Forschung, Ledger-Trades im Replay, Kandidatenkarte im Cockpit.
+- **Wichtig zum Backend:** Aus dem Worktree mit Env `Artifacts__Root=A:\Projects\FuturesOrderflowBot\artifacts` starten. Sonst fehlen die alten Backtest-Berichte (23) und der Monte-Carlo-Cache.
+- **Register:** 87 Einträge. **Tests:** dotnet 1469/1469, npm 346/346, Python 191/191 (venv unittest).
+- **Stand der Forschung:**
+  - Auf DEV sind alle testbaren Mechanismen aus Inventar und Literatur geprüft, kein Überlebender.
+  - Scalping mit Marktorders ist auch mit realistischen Kosten zu dünn.
+  - Für Limit-Scalping fehlen L2/Queue-Daten.
+  - Nächste Hebel (Entscheidung des Nutzers): bessere Daten (MBO/L2-Historie oder Options-Gamma, kostenpflichtig), Forward-Aufnahmen mit DOM sammeln, andere Instrumente.
 
 ## Forschungsnacht: Studien 5 bis 11, Kandidat C02 „Noise-Band“ wartet auf Freigabe (2026-12-24, ~07:00 MEZ) – `feature/project-genesis` @ b8f5a79d
 
