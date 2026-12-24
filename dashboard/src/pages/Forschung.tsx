@@ -2,7 +2,7 @@
 // Urteil + Kennzahlen → Phasen (DEV → VAL → FINAL → Forward) → Studien mit jeder Variante → Kostenhülle → Datenbasis.
 // Nur lesen. Alle Zahlen stammen aus dem Experiment-Register und den Berichten – nichts wird hier hochgerechnet.
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import type * as echarts from "echarts";
 import { CheckCircle2, ChevronDown, ChevronRight, CircleDashed, FileText, Lock, XCircle } from "lucide-react";
 import { EChart } from "@/components/cc/perf";
@@ -13,6 +13,9 @@ import {
   blockLine, fetchGenesis, headline, horizonSeries, minHold, SEGMENT_LABEL, sortExperiments, studyTitle, studyWhat, variantName, verdictOf, yearShare,
   type GenCost, type GenStudy, type GenView,
 } from "@/lib/genesisApi";
+import { GEN_SLUG_RE, replayHref, reportHref, slugOfStrategy } from "@/lib/genesisLedger";
+import { GenesisReport, useLedgerIndex } from "@/components/results/GenesisReport";
+import { CandidateCard } from "@/components/results/GenesisCandidates";
 
 const SERIES_COLOR: Record<string, string> = { RTH: "#338ced", NIGHT: "#e76624" }; // --cc-s1 / --cc-s2 (feste Reihenfolge, validiert)
 const AXIS = { axisLine: { lineStyle: { color: "#22354f" } }, axisLabel: { color: "#7f95ad", fontFamily: "JetBrains Mono", fontSize: 10 }, splitLine: { lineStyle: { color: "rgba(34,53,79,0.45)" } } };
@@ -63,7 +66,7 @@ function VerdictPill({ e }: { e: Parameters<typeof verdictOf>[0] }) {
   return <Pill tone="muted">Messung</Pill>;
 }
 
-function StudyRow({ s, open, onToggle }: { s: GenStudy; open: boolean; onToggle: () => void }) {
+function StudyRow({ s, open, onToggle, ledger, selected, onPick }: { s: GenStudy; open: boolean; onToggle: () => void; ledger: Set<string>; selected: string | null; onPick: (slug: string) => void }) {
   const rows = useMemo(() => sortExperiments(s.experiments), [s.experiments]);
   const traded = s.experiments.filter((e) => e.trades != null).length;
   return (
@@ -90,9 +93,14 @@ function StudyRow({ s, open, onToggle }: { s: GenStudy; open: boolean; onToggle:
             <table className="cc-table min-w-[620px]">
               <thead><tr><th>Variante</th><th className="num">Trades</th><th className="num">Netto</th><th className="num">PF</th><th className="num">p (Holm)</th><th>Zeitraum</th><th>Ergebnis</th></tr></thead>
               <tbody>
-                {rows.map((e) => (
-                  <tr key={e.strategy + e.utc} className="cc-row">
-                    <td className="cc-num text-[12px]">{variantName(e.strategy)}</td>
+                {rows.map((e) => {
+                  const slug = slugOfStrategy(e.strategy);
+                  const has = ledger.has(slug);
+                  return (
+                  <tr key={e.strategy + e.utc} className={cn("cc-row", has && "cursor-pointer", selected === slug && "bg-[rgba(47,211,198,0.10)]")} data-testid={has ? `variant-row-${slug}` : undefined}
+                    tabIndex={has ? 0 : undefined} role={has ? "button" : undefined} title={has ? "Details öffnen: Kurve, Jahre, Gate, Trades, Replay" : "Keine Trade-Liste exportiert"}
+                    onClick={has ? () => onPick(slug) : undefined} onKeyDown={has ? (ev) => ev.key === "Enter" && onPick(slug) : undefined}>
+                    <td className="cc-num text-[12px]">{variantName(e.strategy)}{has && <ChevronRight className="ml-1 inline h-3 w-3 text-[var(--cc-accent)]" />}</td>
                     <td className="num cc-num">{fmtInt(e.trades)}</td>
                     <td className="num">{e.net != null ? <PnlText value={e.net} /> : "–"}</td>
                     <td className="num cc-num">{fmtNum(e.pf)}</td>
@@ -100,7 +108,8 @@ function StudyRow({ s, open, onToggle }: { s: GenStudy; open: boolean; onToggle:
                     <td className="cc-num text-[11px] text-[var(--fg-dim)]">{e.block ?? ""} {e.from && e.to ? `${e.from} – ${e.to}` : ""}</td>
                     <td><VerdictPill e={e} /></td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -230,6 +239,16 @@ export default function Forschung() {
   const [params, setParams] = useSearchParams();
   // Ohne Auswahl ist die neueste Studie geöffnet; „-“ = bewusst alles zugeklappt.
   const studyParam = params.get("study");
+  const navigate = useNavigate();
+  const ledger = useLedgerIndex();
+  const ledgerSlugs = useMemo(() => new Set((ledger.idx?.items ?? []).map((x) => x.slug)), [ledger.idx]);
+  const gvRaw = params.get("gv");
+  const gv = gvRaw && GEN_SLUG_RE.test(gvRaw) ? gvRaw : null;
+  const setQ = (kv: Record<string, string | null>) => {
+    const n = new URLSearchParams(params);
+    for (const [k, x] of Object.entries(kv)) if (x == null) n.delete(k); else n.set(k, x);
+    setParams(n);
+  };
 
   useEffect(() => {
     let alive = true; const ac = new AbortController();
@@ -270,11 +289,23 @@ export default function Forschung() {
         <Kpi label="Kostensperre" value={v.cost ? `${fmtNum(blockLine(v.cost), 1)} T` : "–"} sub={v.cost ? `Ø-Bewegung nötig · C_RT ${fmtNum(v.cost.costRoundTurnTicks)} T` : "noch nicht gemessen"} />
       </div>
 
+      <CandidateCard idx={ledger.idx} err={ledger.err} />
+
       <Phases v={v} />
 
+      {gv && (
+        <Panel title="Variante im Detail" actions={<span className="flex items-center gap-3 text-[11px]">
+          <Link to={reportHref(gv)} className="text-[var(--cc-accent)] hover:underline" data-testid="gv-open-results">In Ergebnisse öffnen →</Link>
+          <button className="cc-btn !h-6 !px-2" onClick={() => setQ({ gv: null, gcmp: null })} data-testid="gv-close">Schließen</button></span>}>
+          <div className="p-3" data-testid="forschung-detail">
+            <GenesisReport slug={gv} cmp={params.get("gcmp")} onSlug={(x) => setQ({ gv: x })} onCmp={(x) => setQ({ gcmp: x })} onReplay={(d, n) => navigate(replayHref(gv, d, n))} />
+          </div>
+        </Panel>
+      )}
+
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_440px]">
-        <Panel title="Studien & Varianten" actions={<span className="text-[10.5px] text-[var(--cc-muted)]">Zeile öffnen → jede Variante mit Ergebnis</span>}>
-          {studies.length === 0 ? <DataNotice kind="empty">Register leer.</DataNotice> : studies.map((s) => <StudyRow key={s.study} s={s} open={openStudy === s.study} onToggle={() => toggle(s.study)} />)}
+        <Panel title="Studien & Varianten" actions={<span className="text-[10.5px] text-[var(--cc-muted)]">Studie öffnen → Variante anklicken für Details</span>}>
+          {studies.length === 0 ? <DataNotice kind="empty">Register leer.</DataNotice> : studies.map((s) => <StudyRow key={s.study} s={s} open={openStudy === s.study} onToggle={() => toggle(s.study)} ledger={ledgerSlugs} selected={gv} onPick={(slug) => { setQ({ gv: slug, gcmp: null }); window.setTimeout(() => document.querySelector('[data-testid="forschung-detail"]')?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }} />)}
         </Panel>
         <div className="flex min-w-0 flex-col gap-3">
           <CostPanel c={v.cost} />

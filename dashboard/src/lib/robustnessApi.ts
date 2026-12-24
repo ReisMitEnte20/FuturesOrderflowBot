@@ -18,7 +18,7 @@ export interface SearchCellView {
 export interface SearchRunView { summary: SearchRunSummary; freeze: string; dataNote: string; selectionLog: string[]; notes: string[]; cells: SearchCellView[]; }
 export interface SearchTrade { index: number; day: string; side: string; entryUtc: string; entry: number; exitUtc: string; exit: number; stop: number; target: number; net: number; exit_: string; ambiguous: boolean; }
 
-export interface McScope { kind: "mtf" | "session" | "search" | "ofv"; runId: string; config?: string | null; session?: string | null; period?: string | null; }
+export interface McScope { kind: "mtf" | "session" | "search" | "ofv" | "genesis"; runId: string; config?: string | null; session?: string | null; period?: string | null; }
 export interface StoredMonteCarlo {
   key: string; kind: string; runId: string; scope: string; createdUtc: string; trades: number; originalNet: number; originalMaxDrawdown: number;
   initialCapital: number; methods: SimulationResult[]; notes: string[];

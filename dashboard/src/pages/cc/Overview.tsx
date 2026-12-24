@@ -9,6 +9,7 @@ import { PnlStrip, PositionCard } from "@/components/cc/PositionRisk";
 import { StrategySwitcher, sessionText } from "@/components/cc/StrategySwitcher";
 import { StrategyTable } from "@/components/cc/StrategyTable";
 import { TimeAndSales } from "@/components/cc/TimeAndSales";
+import { CandidateCardLoader } from "@/components/results/GenesisCandidates";
 import { DataNotice, Panel, RemoteState, useNow } from "@/components/cc/ui";
 import { useMarketStream } from "@/lib/cc/marketStream";
 import { useOverview, useSelectedStrategy, useStrategyDetail } from "@/lib/cc/store";
@@ -61,6 +62,9 @@ function Cockpit() {
         <DecisionFeed strategies={strategies} selected={selected} className="h-[340px]" />
         <TimeAndSales className="h-[340px] xl:col-span-2 2xl:col-span-1" />
       </div>
+
+      {/* Forschung (historisch) – bewusst unter den Live-Bereichen, klar beschriftet. */}
+      <CandidateCardLoader compact />
     </div>
   );
 }

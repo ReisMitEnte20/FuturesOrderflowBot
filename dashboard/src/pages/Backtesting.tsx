@@ -33,6 +33,9 @@ import { mtfApi, type MtfRunIndexEntry } from "@/lib/mtfApi";
 import { ClassicOverview } from "@/components/results/ClassicOverview";
 import { SessionOverview } from "@/components/results/TickRunOverview";
 import { SearchReportPage } from "@/components/results/SearchReport";
+import { GenesisReport } from "@/components/results/GenesisReport";
+import { GenesisReplay } from "@/components/chartreplay/GenesisReplay";
+import { GEN_SLUG_RE, ledgerApi, sourceTag, VERDICT_LABEL, type LedgerItem } from "@/lib/genesisLedger";
 import { robustnessApi, type SearchRunSummary } from "@/lib/robustnessApi";
 import { OrderflowVariantReport, type OfReportState } from "@/components/results/OrderflowVariantReport";
 import { OFV_STRATEGY, OrderflowVariantStart } from "@/components/results/OrderflowVariantStart";
@@ -124,7 +127,7 @@ export function Backtesting({ defaultView = "backtest" }: { defaultView?: View }
   // Freies Replay merken: der Tab „Replay“ führt zum zuletzt gespielten Tag zurück.
   const qs = q.toString();
   useEffect(() => {
-    if (view === "replay" && !q.get("run") && !q.get("srun")) writeLs(LAST_REPLAY_KEY, JSON.stringify({ day: q.get("day"), sess: q.get("sess"), chart: q.get("chart") }));
+    if (view === "replay" && !q.get("run") && !q.get("srun") && !q.get("gen")) writeLs(LAST_REPLAY_KEY, JSON.stringify({ day: q.get("day"), sess: q.get("sess"), chart: q.get("chart") }));
   }, [view, qs]); // eslint-disable-line react-hooks/exhaustive-deps
   const openTab = (v: MainView) => {
     if (v === "replay") {
@@ -203,6 +206,13 @@ function BackBar({ onBack, label, title, children }: { onBack: () => void; label
 
 function ReplayView({ q, patch }: { q: URLSearchParams; patch: Patch }) {
   const navigate = useNavigate();
+  const gen = q.get("gen");
+  if (gen && GEN_SLUG_RE.test(gen)) {
+    const gday = q.get("gday"), gt = q.get("gt");
+    const backTo = () => { const p = new URLSearchParams(q); p.set("view", "results"); p.delete("gday"); p.delete("gt"); navigate(`/backtesting?${p}`); };
+    return <GenesisReplay slug={gen} day={gday && /^\d{4}-\d{2}-\d{2}$/.test(gday) ? gday : null} n={gt && /^\d+$/.test(gt) ? Number(gt) : null}
+      onBack={backTo} onPick={(d, n) => patch({ gday: d, gt: n == null ? null : String(n) })} />;
+  }
   const run = q.get("run"), srun = q.get("srun"), mrun = q.get("mrun");
   const tradeRaw = q.get("trade");
   const trade = tradeRaw != null && /^\d+$/.test(tradeRaw) ? Number(tradeRaw) : null;
@@ -314,6 +324,14 @@ function ResultsView({ q, go, patch }: { q: URLSearchParams; go: (v: View, kv?: 
   const back = () => go("results");
   const search = q.get("search");
   if (search) return <SearchReportPage key={search} runId={search} onBack={back} />;
+  const gen = q.get("gen");
+  if (gen && GEN_SLUG_RE.test(gen)) {
+    // GENESIS-Forschungsvariante (Ledger) als vollständiger Bericht; Replay springt auf denselben Tag/Trade.
+    const gcmp = q.get("gcmp");
+    return <GenesisReport slug={gen} cmp={gcmp && GEN_SLUG_RE.test(gcmp) ? gcmp : null} onBack={back}
+      onSlug={(x) => patch({ gen: x, gcmp: q.get("gcmp") === x ? null : q.get("gcmp") })} onCmp={(x) => patch({ gcmp: x })}
+      onReplay={(d, n) => go("replay", { gen, gday: d, gt: String(n), gcmp: null })} />;
+  }
   const lt = q.get("lt");
   if (lt && /^ltr-[0-9-]+$/.test(lt)) {
     const st = ltParams(q);
@@ -487,13 +505,13 @@ function ResultsView({ q, go, patch }: { q: URLSearchParams; go: (v: View, kv?: 
       onReplay={(t) => { patch({ trade: String(t) }); navigate(replayLink("mrun", mrun, { trade: t })); }} />
   );
   return (
-    <ResultsList onOpen={(r) => (r.kind === "cs1" ? go("results", { cs1: r.id }) : r.kind === "pp1" ? go("results", { pp1: r.id }) : r.kind === "lv3" ? go("results", { lv3: r.id }) : r.kind === "e30" ? go("results", { e30: r.id }) : r.kind === "h14" ? go("results", { h14: r.id }) : r.kind === "x30" ? go("results", { x30: r.id }) : r.kind === "lim" ? go("results", { lim: r.id }) : r.kind === "e60" ? go("results", { e60: r.id }) : r.kind === "l21" ? go("results", { l21: r.id }) : r.kind === "ltr" ? go("results", { lt: r.id }) : r.kind === "lucid" ? go("results", { lf: r.id }) : r.kind === "dtm" ? go("results", { dtm: r.id }) : r.kind === "ofv2" ? go("results", { v2: r.id }) : r.kind === "spoi" ? go("results", { spoi: r.id }) : r.kind === "scalp" ? go("results", { scalp: r.id }) : r.kind === "nypoc" ? go("results", { nypoc: r.id }) : r.kind === "poi" ? go("results", { poi: r.id }) : r.kind === "ofv" ? go("results", { ofv: r.id }) : r.kind === "session" ? go("results", { srun: r.id }) : r.kind === "mtf" ? go("results", { mrun: r.id }) : r.kind === "search" ? go("results", { search: r.id }) : r.classic ? go("research", { run: r.id }) : go("results", { run: r.id }))}
+    <ResultsList onOpen={(r) => (r.kind === "gen" ? go("results", { gen: r.id }) : r.kind === "cs1" ? go("results", { cs1: r.id }) : r.kind === "pp1" ? go("results", { pp1: r.id }) : r.kind === "lv3" ? go("results", { lv3: r.id }) : r.kind === "e30" ? go("results", { e30: r.id }) : r.kind === "h14" ? go("results", { h14: r.id }) : r.kind === "x30" ? go("results", { x30: r.id }) : r.kind === "lim" ? go("results", { lim: r.id }) : r.kind === "e60" ? go("results", { e60: r.id }) : r.kind === "l21" ? go("results", { l21: r.id }) : r.kind === "ltr" ? go("results", { lt: r.id }) : r.kind === "lucid" ? go("results", { lf: r.id }) : r.kind === "dtm" ? go("results", { dtm: r.id }) : r.kind === "ofv2" ? go("results", { v2: r.id }) : r.kind === "spoi" ? go("results", { spoi: r.id }) : r.kind === "scalp" ? go("results", { scalp: r.id }) : r.kind === "nypoc" ? go("results", { nypoc: r.id }) : r.kind === "poi" ? go("results", { poi: r.id }) : r.kind === "ofv" ? go("results", { ofv: r.id }) : r.kind === "session" ? go("results", { srun: r.id }) : r.kind === "mtf" ? go("results", { mrun: r.id }) : r.kind === "search" ? go("results", { search: r.id }) : r.classic ? go("research", { run: r.id }) : go("results", { run: r.id }))}
       onCompare={(ids) => go("results", { compare: ids.join(",") })} />
   );
 }
 
 interface ResultRow {
-  kind: "report" | "session" | "mtf" | "search" | "ofv" | "poi" | "nypoc" | "scalp" | "spoi" | "ofv2" | "dtm" | "lucid" | "ltr" | "l21" | "e30" | "h14" | "x30" | "lim" | "e60" | "lv3" | "cs1" | "pp1"; id: string; created: string; period: string; strategy: string; instrument: string; instrumentNote?: string | null;
+  kind: "gen" | "report" | "session" | "mtf" | "search" | "ofv" | "poi" | "nypoc" | "scalp" | "spoi" | "ofv2" | "dtm" | "lucid" | "ltr" | "l21" | "e30" | "h14" | "x30" | "lim" | "e60" | "lv3" | "cs1" | "pp1"; id: string; created: string; period: string; strategy: string; instrument: string; instrumentNote?: string | null;
   sessions: string; data: string; trades: number | null; net: number | null; netNote?: string; kindNote?: string; status: string; classic: boolean; comparable: boolean; jobId?: string | null; steps?: string;
 }
 
@@ -541,6 +559,8 @@ function ResultsList({ onOpen, onCompare }: { onOpen: (r: ResultRow) => void; on
   useEffect(() => { cs1Api.runs().then(setCss).catch(() => setCss([])); }, []);
   const [pps, setPps] = useState<PpmRunSummary[]>([]);
   useEffect(() => { pp1Api.runs().then(setPps).catch(() => setPps([])); }, []);
+  const [gens, setGens] = useState<{ items: LedgerItem[]; at: string }>({ items: [], at: "" });
+  useEffect(() => { ledgerApi.index().then((x) => setGens({ items: x.items ?? [], at: x.generatedUtc ?? "" })).catch(() => setGens({ items: [], at: "" })); }, []);
   const [sel, setSel] = useState<string[]>([]);
   const [progress, setProgress] = useState<Record<string, number | null>>({});
   const loadSessions = useCallback(() => sessionsApi.runs().then((l) => { setSruns(l); setSErr(null); }).catch((e) => setSErr(String(e?.message ?? e))), []);
@@ -678,8 +698,15 @@ function ResultsList({ onOpen, onCompare }: { onOpen: (r: ResultRow) => void; on
       instrument: "MNQ", sessions: "London + New York", data: "1m-Kerzen + ATAS-Replay-Footprint", trades: x.fullSignals, net: x.netFull,
       kindNote: "Forschung", netNote: `Hauptmodell unabhängig, 1 MNQ nach Kosten · Baseline ${x.breaks} Brüche, netto ${x.netBaseline.toLocaleString("de-DE", { maximumFractionDigits: 2 })} USD`, status: "Completed", classic: false, comparable: false,
     });
-    return out.sort((a, b) => b.created.localeCompare(a.created));
-  }, [reports.list, sruns, mruns, searches, ofvs, pois, nypocs, scalps, spois, v2s, dtms, lucids, traders, e30s, h14s, x30s, lims, e60s, l21s, lv3s, css, pps]);
+    out.sort((a, b) => b.created.localeCompare(a.created));
+    // GENESIS-Forschung (Priorität + unabhängiger Test) oben, klar als Forschung gekennzeichnet – keine Live-/Paper-Ergebnisse.
+    const gRows: ResultRow[] = gens.items.filter((g) => g.priority != null || g.block !== "DEV").sort((a, b) => (a.priority ?? 99) - (b.priority ?? 99)).map((g) => ({
+      kind: "gen", id: g.slug, created: gens.at, period: `${g.from ?? "–"} – ${g.to ?? "–"}`, strategy: `${g.study} · ${g.variant} — ${g.title}`, instrument: "MNQ",
+      sessions: "RTH (New York)", data: "1m-Balken (Forschung)", trades: g.trades, net: g.net,
+      kindNote: `${sourceTag(g)} · Gate ${VERDICT_LABEL[g.verdict]}`, status: "Completed", classic: false, comparable: false,
+    }));
+    return [...gRows, ...out];
+  }, [reports.list, sruns, mruns, searches, ofvs, pois, nypocs, scalps, spois, v2s, dtms, lucids, traders, e30s, h14s, x30s, lims, e60s, l21s, lv3s, css, pps, gens]);
 
   const offline = (!!reports.err && isOffline(reports.err)) && (!sErr || isOffline(sErr));
   if (offline) return <ServiceDown detail={reports.err ?? ""} onRetry={() => { reports.load(); loadSessions(); }} />;

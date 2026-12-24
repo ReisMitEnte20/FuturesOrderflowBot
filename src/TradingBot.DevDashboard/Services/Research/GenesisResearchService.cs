@@ -39,6 +39,9 @@ public sealed class GenesisResearchService
     public sealed record View(int RegisterEntries, int Survivors, IReadOnlyList<StudyGroup> Studies, Coverage Coverage, CostEnvelope? Cost,
         Blocks Blocks, string? Note);
 
+    /// <summary>Forschungsordner (FOB_GENESIS_RESEARCH bzw. „_state\research“ neben der Tickdatenbank), ohne Scan.</summary>
+    public string? ResearchDirectory() => ResearchDir(_dc.GenesisRoot());
+
     private string? ResearchDir(string? tickRoot)
     {
         if (_fixedResearchDir is not null) return _fixedResearchDir;

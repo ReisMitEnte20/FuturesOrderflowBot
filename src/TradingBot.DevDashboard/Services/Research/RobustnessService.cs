@@ -45,6 +45,9 @@ public sealed class RobustnessService
     /// <summary>Optional: Orderflow-Variantenläufe (Lauftyp „ofv“).</summary>
     public OrderflowVariantService? Ofv { get; set; }
 
+    /// <summary>Optional: GENESIS-Forschungs-Ledger (Lauftyp „genesis“, runId = STUDIE__VARIANTE). Nur lesen.</summary>
+    public ResearchLedgerService? Ledger { get; set; }
+
     public RobustnessService(MtfRunService? mtf, SessionRunService? sessions, string searchDir, string outDir)
     { _mtf = mtf; _sessions = sessions; _searchDir = searchDir; _outDir = outDir; }
 
@@ -133,6 +136,8 @@ public sealed class RobustnessService
                 if (cell is null) return (null, s.RunId, "Variantenlauf oder Zelle nicht gefunden.");
                 return (cell.Trades.OrderBy(t => t.ExitUtc, StringComparer.Ordinal).Select(t => (double)t.Net).ToList(), $"{s.Config} · {s.Session}", null);
             }
+            case "genesis":
+                return Ledger is null ? (null, s.RunId, "Forschungs-Ledger nicht verfügbar.") : Ledger.Nets(s.RunId);
             default: return (null, s.RunId, $"Unbekannter Lauftyp „{s.Kind}“.");
         }
     }

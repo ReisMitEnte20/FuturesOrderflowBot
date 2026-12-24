@@ -17,7 +17,7 @@ export const NAV_MODEL: { title: string; items: NavItemModel[] }[] = [
     items: [
       { key: "cockpit", to: "/", label: "Cockpit", hint: "Live-Chart, Inspector, Position und Entscheidungen der gewählten Strategie", paths: ["/", "/live"] },
       { key: "strategies", to: "/strategies", label: "Strategien", hint: "Alle Strategien mit Status und Detailseite", paths: ["/strategies", "/strategies/*"] },
-      { key: "results", to: "/performance", label: "Ergebnisse", hint: "Performance, Journal, Positionen & Risiko", paths: ["/performance", "/journal", "/risk", "/positions"] },
+      { key: "results", to: "/performance", label: "Ergebnisse", hint: "Performance, Journal, Positionen & Risiko, Forschungskandidaten", paths: ["/performance", "/journal", "/risk", "/positions"] },
     ],
   },
   {
@@ -53,7 +53,7 @@ export function activeNav(path: string, q: URLSearchParams): NavItemModel | null
 // ---------------------------------------------------------------- Hubs
 export const HUB_PARAM = "sec";
 export const HUB_TABS = {
-  "/performance": ["performance", "journal", "risk"],
+  "/performance": ["performance", "journal", "risk", "research"],
   "/datacenter": ["tickdb", "recorder", "rithmic"],
   "/system": ["health", "atas", "settings"],
   "/alpha": ["alpha", "pulse24"],

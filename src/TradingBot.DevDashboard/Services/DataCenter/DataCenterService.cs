@@ -43,6 +43,9 @@ public sealed partial class DataCenterService
     /// <summary>Ab hier gehören Tage dem Live-Recorder (Forward), nie der historischen Datenbank (wie dlm.py „forwardFrom“).</summary>
     public const string ForwardFromDefault = "2026-12-14";
 
+    /// <summary>Wurzel der GENESIS-Tickdatenbank (nur Pfadauflösung, kein Scan).</summary>
+    public string? GenesisRoot() => ResolveRoot(SourceGenesis).root;
+
     private (string? root, string source) ResolveRoot(string source = SourceReplay)
     {
         if (_fixedRoot is not null) return (_fixedRoot, "fest (Test)");

@@ -56,6 +56,9 @@ builder.Services.AddSingleton(new TradingBot.DevDashboard.Services.DataCenter.Da
 // GENESIS-Forschungsstand (nur lesen): Experiment-Register, Datenabdeckung, Kostenhülle. Startet keine Läufe.
 builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Research.GenesisResearchService(
     repoRoot, sp.GetRequiredService<TradingBot.DevDashboard.Services.DataCenter.DataCenterService>()));
+// Forschungs-Trade-Ledger (nur lesen; erzeugt von research/genesis-engine/export_ledger.py außerhalb des Repos).
+builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Research.ResearchLedgerService(
+    sp.GetRequiredService<TradingBot.DevDashboard.Services.Research.GenesisResearchService>()));
 builder.Services.AddSingleton<TradingBot.DevDashboard.Services.Demo.DemoControlService>();
 // Prop-Readiness Gate T (nur lesen, vorregistrierte Schwellen aus docs/PROP_READINESS_GATES.md). Schaltet nichts frei.
 builder.Services.AddSingleton<TradingBot.DevDashboard.Services.Demo.PropGateService>();
@@ -249,7 +252,8 @@ if (ccEnabled)
 builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Research.RobustnessService(
     sp.GetService<TradingBot.DevDashboard.Services.Mtf.MtfRunService>(), sp.GetService<SessionRunService>(),
     Path.Combine(artifactsRoot, "strategy-research", "runs"),
-    Path.Combine(artifactsRoot, "robustness")) { Ofv = sp.GetService<TradingBot.DevDashboard.Services.Research.OrderflowVariantService>() });
+    Path.Combine(artifactsRoot, "robustness")) { Ofv = sp.GetService<TradingBot.DevDashboard.Services.Research.OrderflowVariantService>(),
+    Ledger = sp.GetService<TradingBot.DevDashboard.Services.Research.ResearchLedgerService>() });
 // LOKALE KI (Qwen 3.5 o. Ä. über Ollama/LM Studio/llama.cpp/vLLM, OpenAI-kompatibel): reiner Text-Assistent unter /api/llm.
 // Keine Tools/Function-Calls, keine Execution-/Order-/Broker-Referenz. Standardmäßig nur Loopback-Adressen (fail-closed).
 var localLlmOptions = builder.Configuration.GetSection(TradingBot.DevDashboard.Services.Llm.LocalLlmOptions.Section)
@@ -603,6 +607,31 @@ dc.MapGet("/day", (string day, string contract, string? source, TradingBot.DevDa
 // GENESIS-Forschung: Register + Datenabdeckung + Kostenhülle (nur lesen).
 app.MapGet("/api/research/genesis", (TradingBot.DevDashboard.Services.Research.GenesisResearchService g) => Results.Ok(g.Get(DateTimeOffset.UtcNow)))
    .RequireCors(ReactCors);
+
+// Forschungs-Ledger: Übersicht, Variante (ohne Trades), Trades paginiert, Handelstage, 1m-Balken eines Ledger-Tages. Nur lesen.
+var lg = app.MapGroup("/api/research/genesis").RequireCors(ReactCors);
+lg.MapGet("/ledger", (TradingBot.DevDashboard.Services.Research.ResearchLedgerService l) => Results.Content(l.Index().ToJsonString(), "application/json"));
+lg.MapGet("/variants/{study}/{variant}", (string study, string variant, TradingBot.DevDashboard.Services.Research.ResearchLedgerService l) =>
+{
+    try { var v = l.Variant(study, variant); return v is null ? Results.NotFound(new { error = "Für diese Variante gibt es noch kein Ledger (export_ledger.py)." }) : Results.Content(v.ToJsonString(), "application/json"); }
+    catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
+});
+lg.MapGet("/variants/{study}/{variant}/trades", (string study, string variant, int? skip, int? take, string? side, string? year, string? result,
+    TradingBot.DevDashboard.Services.Research.ResearchLedgerService l) =>
+{
+    try { var v = l.Trades(study, variant, skip ?? 0, take ?? 200, side, year, result); return v is null ? Results.NotFound(new { error = "Kein Ledger." }) : Results.Content(v.ToJsonString(), "application/json"); }
+    catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
+});
+lg.MapGet("/variants/{study}/{variant}/days", (string study, string variant, TradingBot.DevDashboard.Services.Research.ResearchLedgerService l) =>
+{
+    try { return Results.Ok(l.TradeDays(study, variant)); }
+    catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
+});
+lg.MapGet("/bars/{day}", (string day, TradingBot.DevDashboard.Services.Research.ResearchLedgerService l) =>
+{
+    try { var b = l.Bars(day); return b is null ? Results.NotFound(new { error = "Für diesen Tag gibt es keine Ledger-Balken." }) : Results.Content(b, "application/json"); }
+    catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
+});
 
 var ss = app.MapGroup("/api/backtest/sessions").RequireCors(ReactCors);
 ss.MapGet("/plan", (string from, string to, int? closeOutMinutes, SessionPlanService s) =>
