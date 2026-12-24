@@ -41,6 +41,7 @@ export const STUDY_META: Record<string, { title: string; what: string }> = {
   STUDY8: { title: "Studie 8", what: "Nicht-RTH-Sitzungen (Tokio, London, Schlussfluss) mit Beta-Kontrolle" },
   STUDY9: { title: "Studie 9", what: "Markt-/Volumenprofil (80-%-Regel, Naked POC, Poor High/Low, VA-Beziehung, Balance)" },
   STUDY10: { title: "Studie 10", what: "Lernmodell (L2-Logit, 23 Merkmale) streng walk-forward, out-of-sample" },
+  STUDY_C02X: { title: "C02X · 2019/2020", what: "Noise-Band unverändert auf reservierten Blöcken (einmalig) – nicht bestanden" },
   STUDY11: { title: "Studie 11", what: "Abdeckungs-Sweep: FOMC-Zyklus, Noise-Band (Tagesmomentum), Fehlausbruch in Trendrichtung" },
 };
 export function studyTitle(id: string): string { return STUDY_META[id]?.title ?? id; }
