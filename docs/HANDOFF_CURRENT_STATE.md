@@ -1,6 +1,15 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-24, ~10:30 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-24, ~15:00 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## Studie 14 Orderflow-Scalping-Suche: kein Überlebender (2026-12-24, ~15:00 MEZ) – `feature/project-genesis`
+
+- 996 Einstellungen über 6 Familien getestet: Heavy Absorption fade, Delta-Bubbles (Momentum und Pullback), Breakout auf Zeit-/Range-Bars, Volume-Profile-Level (Vortag/Vorwoche VA/POC, überlappende LVN), HVN-Nachbau.
+- Auswahl auf DEV-A 2021–22, Bestätigung auf DEV-B 2023–24H1. Vorher eingefroren (`a0b38880`).
+- Nur `LVL|PDVA|BREAK|12|T15` kam durch die Auswahl (A: +1.127 USD, PF 1,47). Auf B durchgefallen: PF 0,95, −85 USD; S2 −300 USD.
+- Absorption-Fade ist in allen 432 Einstellungen auf A und B negativ.
+- Details: `docs/genesis/STUDY14_ERGEBNIS_DEV.md`. Register: 91 Einträge.
+- Indikator-DLLs (FuturesFlow Heavy Absorption, HVN) und IL-Dumps liegen nur im lokalen Scratchpad, nie committen.
 
 ## Vormittag 24.12.: C02X durchgefallen, Studien 12/13, Kostenmodell G26, Dashboard verknüpft (2026-12-24, ~10:30 MEZ) – `feature/project-genesis`
 
