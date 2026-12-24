@@ -1,0 +1,11 @@
+{
+ "version": "STUDY20-v1",
+ "frozenUtc": "2026-12-24T19:48:54Z",
+ "rule": "vor dem ersten Lauf eingefroren; Idee nach Sichtung von DEV-Beispielen (kontaminiert); Aenderung nur als neue Version",
+ "experimentRunsAtFreeze": 102,
+ "sha256": {
+  "docs/genesis/STUDY20_PROTOKOLL.md": "a98070c11c9ed87896b8e55e5887505046444c05afd25aeab38dc4e749b35784",
+  "research/genesis-engine/study20.py": "11e40236694daab79485c96aeb6480f1a9185e68fe55167827e4ef290bac555d",
+  "research/genesis-engine/test_study20.py": "473bdff1f0918c7e928b52041cf6333176b8a882e85b63c1a2c8f470225384e0"
+ }
+}
