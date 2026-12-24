@@ -1,0 +1,19 @@
+{
+ "version": "c02x-v1",
+ "frozenUtc": "2026-12-24T08:14:22Z",
+ "rule": "C02X vor jedem Zugriff auf Y2019/Y2020 eingefroren; Freigabe Nutzer 2026-12-24; genau ein Lauf.",
+ "experimentRunsAtFreeze": 75,
+ "sha256": {
+  "docs/genesis/STUDY_C02X_PROTOKOLL.md": "a6c690be673f7d81e7b12330047850e03be77a8c6d1941cefadf1018864a662a",
+  "research/genesis-engine/study_c02x.py": "ef25a4491617b7acb0d89ed0f85f800b8f393ce6e5bcd0bdd39a9b547bd96275",
+  "research/genesis-engine/build_bars_x.py": "68c20ce0d59b781a672167031658dedb9fd471f8e078dfcfd0705917540d9e56",
+  "research/genesis-engine/test_study_c02x.py": "09a84e4ad8e727917dfcfab4389706c5886e8d21ec7d92ad3c9e817bc6de14d2",
+  "research/genesis-engine/study11.py": "1500908e651ce63c6692f385ce11d59d5bf02db04c4cb42e43eaef08f9de17c2",
+  "research/genesis-engine/audit_c02.py": "b74a925fc00ca837e016e71546a25e02ee454e21e1e54e4a0adf2758b8b53b18",
+  "research/genesis-engine/batch1m.py": "63af81dd94956563628900fa8db5dea31f499945b4317519647987523adfbd2b",
+  "research/genesis-engine/bars1m.py": "ebb7d46d8fd5ba7bba0ddae4151fdaa2703e54cd68979cc72e16aca7e1e498fe",
+  "research/genesis-engine/fastexec.py": "45e78478eccf5ad4d44ec7051e7d4e1d6afef85aff2a8dc2155a859296cdd920",
+  "research/genesis-engine/tickengine.py": "d49fc13ec227feb12e4f67087316f22f886d32da3cda7c37a14512463f975560",
+  "research/genesis-engine/risk.py": "03fb06b218580b30b885ae68fbbb8766d3ca36880194e0c1107865ac37c5a88a"
+ }
+}
