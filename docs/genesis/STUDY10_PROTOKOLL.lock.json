@@ -1,0 +1,11 @@
+{
+ "version": "STUDY10-v1",
+ "frozenUtc": "2026-12-24T04:15:15Z",
+ "rule": "Vorregistrierung Studie 10 vor jedem Lauf; Hyperparameter ex ante; Aenderung nur als neue Version",
+ "experimentRunsAtFreeze": 70,
+ "sha256": {
+  "docs/genesis/STUDY10_PROTOKOLL.md": "cf42049196401bfbf50db7063ec86102fe962be4ac9fd56ba90b40b137341315",
+  "research/genesis-engine/study10.py": "b71b1dedb933b1db38ddc3179e178559d072688400387997aa57a7f4d608fbd2",
+  "research/genesis-engine/test_study10.py": "736de7b4403dfeb92a3e98491ebc932856621c28b808295ac31e4d33e8847fd0"
+ }
+}
