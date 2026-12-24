@@ -1,0 +1,11 @@
+{
+ "version": "STUDY19-v1",
+ "frozenUtc": "2026-12-24T17:12:54Z",
+ "rule": "vor dem ersten Lauf eingefroren; Richtung aus DEV abgeleitet (kontaminiert); Aenderung nur als neue Version",
+ "experimentRunsAtFreeze": 101,
+ "sha256": {
+  "docs/genesis/STUDY19_PROTOKOLL.md": "1963a50a3c8663029df4db08a348abec88397ccb3ec197891d7fda64f5123f4b",
+  "research/genesis-engine/study19.py": "2f5311554f099275ec9f616d4db56d53dead12ff542f1daba03659d6d43fc76a",
+  "research/genesis-engine/test_study19.py": "24654f500d36a40ffa8659fed1e31360077cd3333e7371d3272bcbafe837f727"
+ }
+}
