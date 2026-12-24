@@ -1,6 +1,33 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-23** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-24** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## Dashboard neu gegliedert, Studien 2 bis 4 auf DEV ohne Überlebende (2026-12-24) – `feature/project-genesis`
+
+- **Dashboard** (`181d971f`):
+  - Die Navigation hat jetzt 9 Punkte in 3 Gruppen (`dashboard/src/lib/navModel.ts`):
+    - Trading: Cockpit, Strategien, Ergebnisse;
+    - Forschung: Forschung, Backtesting, Replay, Archiv;
+    - System: Daten, System.
+  - Doppelte Seiten sind zusammengelegt. Hubs mit Reitern über `?sec=` gibt es für Ergebnisse, Daten, System und Archiv. Alte URLs leiten weiter.
+  - LiveTrading, Signals, Pipeline und TradingDesk sind entfernt; das Cockpit hat LiveTrading übernommen.
+  - Neue Seite `/forschung` (`pages/Forschung.tsx`, API `/api/research/genesis`, `GenesisResearchService.cs`). Sie zeigt:
+    - Urteil und Phasen (Daten, DEV, VAL, FINAL, Forward);
+    - Studien mit ihren Varianten aus `EXPERIMENT_LOG.jsonl`;
+    - die Kostenhülle mit der Kostensperre;
+    - die Abdeckung je Jahr.
+  - Das Datencenter liest standardmäßig die GENESIS-Tick-DB; `?src=replay` zeigt den alten ATAS-Replay-Stand.
+- **Research:** Alle Studien wurden vorab registriert und vor dem Lauf eingefroren. VAL und FINAL wurden nicht geöffnet.
+  - Studie 2 (G01/G05/G08): kein Überlebender. Mindesthaltedauer RTH 30 s, NIGHT 1 min.
+  - Studie 3 (G11/G20): kein Überlebender; alle Primärvarianten sind netto negativ.
+  - Studie 4 (G06 S/R-Gedächtnis, Limit-Einstieg mit konservativem Trade-through-Fill) ist ebenfalls durchgefallen:
+    - 129.635 Trades, PF 0,45, netto −254 k USD bei 1 Tick Slippage.
+    - Kein Gedächtniseffekt: Abprallrate etwa 26 %, egal wie oft das Level vorher gehalten hat; echte Level schneiden schlechter ab als Placebo-Level.
+    - Ergebnis in `docs/genesis/STUDY4_ERGEBNIS_DEV.md`.
+  - Insgesamt 32 getestete Konfigurationen, Register 33 Einträge. Der dominierende Faktor sind die Round-Turn-Kosten von etwa 3,56 Ticks.
+- **Tests:** npm 337/337, Build OK, dotnet 1459/1459 (Stand `181d971f`), pytest Studien 2 bis 4: 25/25.
+- **Nächster Schritt:** Eine neue Hypothese nur mit eigener Vorregistrierung. Wegen der Kostenhülle sind nur Horizonte ab etwa 1 min und Signale mit größerer Bewegung pro Trade realistisch. Keine Nachoptimierung der gescheiterten Varianten. VAL/FINAL bleiben gesperrt, bis eine Variante den DEV-Gate besteht.
+
 
 ## GENESIS – Download komplett, gelbe Tage geprüft (2026-12-23, ~22:30Z) – `feature/project-genesis` @ 01191144
 

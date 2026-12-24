@@ -33,7 +33,8 @@ export const STUDY_META: Record<string, { title: string; what: string }> = {
   PULSE: { title: "PULSE v1 · P1", what: "Fünf Orderflow-Module (RETEST, ABSORB, IMPULSE, SWEEP, FLOW) auf Einzeltrades" },
   ORACLE: { title: "ORACLE", what: "Unabhängige Gegenprüfung: Nutzen der Flip-Signale gegenüber Kontrolle" },
   STUDY2: { title: "Studie 2", what: "G01 Kostenhülle · G05 Extrem-Minuten-Umkehr nach Orderfluss · G08 Tages-Imbalance" },
-  STUDY3: { title: "Studie 3", what: "Nächste vorregistrierte, bisher ungetestete Mechanismen" },
+  STUDY3: { title: "Studie 3", what: "G11 Volatilitäts-Regime und G20 Residual-Orderflow (vorregistriert)" },
+  STUDY4: { title: "Studie 4", what: "G06 S/R-Gedächtnis mit Limit-Einstieg (konservativer Trade-through-Fill)" },
 };
 export function studyTitle(id: string): string { return STUDY_META[id]?.title ?? id; }
 export function studyWhat(id: string): string { return STUDY_META[id]?.what ?? ""; }
