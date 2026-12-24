@@ -2,6 +2,8 @@
 
 > Stand: **2026-12-24, ~16:00 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
 
+## Studie 19 POI-Durchbruch: durchgefallen (OOS −649 USD, PF 0,51; alle Kombis ohne Filter PF 0,58–0,86; `docs/genesis/STUDY19_ERGEBNIS_DEV.md`, Register 102) (2026-12-24, ~18:45 MEZ)
+
 ## Studie 18 Limit am POI: keine zulässige Variante, alle Kombis PF 0,31–0,56; Limit-Fill bei Durchhandeln stark adversely selected, an echten POIs stärker als an Schatten-Levels (`docs/genesis/STUDY18_ERGEBNIS_DEV.md`, Register 101) (2026-12-24, ~18:00 MEZ)
 
 ## Studie 17 POI→Absorption→Aggression (Nutzer-Strategie): durchgefallen, OOS −880 USD, PF 0,73; Standard R20 jedes Jahr negativ (`docs/genesis/STUDY17_ERGEBNIS_DEV.md`, Register 100) (2026-12-24, ~17:00 MEZ)
