@@ -16,7 +16,7 @@
   - Am besten war ABUB (HVN1440 + Absorption + Bubble): DEV-B +496 USD, PF 1,35. Durchgefallen an 2024H1 negativ, pDir 0,35 und Holm.
 - **Studie 16** (`f46d25c9`): Walk-Forward-Regelsuche über 17 Kontext-Merkmale an 81.820 Zonenereignissen.
   - OOS 289 Trades, +204 USD, PF 1,08, p 0,30; durchgefallen.
-- Details: `docs/genesis/STUDY15_16_ERGEBNIS_DEV.md`. Register: 99 Einträge.
+- Details: `docs/genesis/STUDY15_ERGEBNIS_DEV.md`, `docs/genesis/STUDY16_ERGEBNIS_DEV.md`. Register: 99 Einträge.
 
 ## Studie 14 Orderflow-Scalping-Suche: kein Überlebender (2026-12-24, ~15:00 MEZ) – `feature/project-genesis`
 

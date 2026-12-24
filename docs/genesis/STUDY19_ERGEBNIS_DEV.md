@@ -25,3 +25,7 @@ Protokoll: `STUDY19_PROTOKOLL.md` (STUDY19-v1, Commit `427a24be`). 886 DEV-Tage.
 
 - An den POIs verlieren **beide** Richtungen nach Kosten: Fade per Limit (Studie 18) und Durchbruch per Markt (Studie 19).
 - Die Bewegung nach einer POI-Berührung ist im Mittel zu klein bzw. zu zweiseitig, um 2,5–3,5 Ticks Rundreise-Kosten zu tragen.
+
+## Korrektur zum Protokoll
+
+Im eingefrorenen Protokoll steht „407 Filter, 6.512 Varianten je Fold“. Das ist ein Rechenfehler im Text. Bei 14 Merkmalen sind es 1 + 28 + 364 = **393 Filter** und 393 × 16 = **6.288 Varianten**. Genau so hat der eingefrorene Code gerechnet; der Lauf ist also unverändert gültig. Das Protokoll bleibt wegen des Locks unverändert.
