@@ -1,6 +1,26 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-25, ~05:30 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-25, ~05:50 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## Studie 24 Intraday-Momentum: durchgefallen (2026-12-25, ~05:50 MEZ) – `feature/project-genesis`
+
+- **Studie 24** ist ein ausdrücklicher Retest von L4-M01 / ALPHA-004 M23 / ALPHA IV H4-I01 auf MNQ-Ticks (Gao et al. 2018: erste
+  halbe Stunde sagt die letzte voraus).
+  - Vorab eingefroren und committet (`06b1380f`, STUDY24-v1). Register 112–114, jetzt **114 Einträge**.
+  - Ergebnis: **durchgefallen.** OOS 184 Trades, +933 USD, PF 1,17; 2023 −458 und 2024 H1 −177; Bootstrap p 0,22,
+    Zufallsrichtung p 0,19.
+  - Die Auswahl war in allen Folds R12/SL400/!hv&day_f. In 2019/2020 +740, aber 2019 negativ; der Gewinn stammt nur aus 2020.
+  - Dokument: `docs/genesis/STUDY24_ERGEBNIS.md`.
+- **Beschreibend:**
+  - Das Literatursignal R1 ist auf MNQ 2021–24 in jedem Jahr negativ (−7.126 USD, PF 0,75), 2020 dagegen positiv.
+  - Das Vorzeichen kippt mit dem Regime. Das passt zum Gamma-Kanal (Baltussen et al.), ohne Gamma-Daten aber nicht nutzbar.
+  - Die Gegenrichtung ist nachträglich gefunden, schrumpft 2023/24 und verliert 2019/2020: kein Kandidat.
+- **Familie Intraday-Momentum bleibt verworfen.** Empfehlung: Die Studie-13-Kandidaten A1/A2 nicht starten.
+- **Nutzerfrage „OMM“:** Am ehesten sind Options Market Maker gemeint (Dealer-Gamma/GEX als Regime-Schalter).
+  - Eine kostenlose, rechtlich saubere Tageshistorie gibt es nicht: Die SqueezeMetrics-AGB verbieten den systematischen Abruf
+    zum Aufbau einer Datenbank; der Gratis-Zugang von FlashAlpha hat keine Historie.
+  - Möglich nur mit gekauften Daten, und dafür braucht es die Freigabe des Nutzers.
+  - Quelle des Begriffs beim Nutzer erfragt (vermutlich das zweite Reel, das wegen der Login-Sperre ungelesen ist).
 
 ## Studie 21 eingefroren, Trailing-Check 17/20, Dashboard-Fix (2026-12-25, ~05:30 MEZ) – `feature/project-genesis`
 
