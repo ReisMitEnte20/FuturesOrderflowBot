@@ -1,6 +1,30 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-25, ~04:30 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-25, ~05:00 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## Studie 23 + ES-Download läuft (2026-12-25, ~05:00 MEZ) – `feature/project-genesis`
+
+- **ATAS wieder aktiv (Nutzer hat das Abo erneuert):** Der ES-Endloskontrakt ist im Chart, FobApiProbe meldet Instrument `ES`.
+  - Ein-Tag-Test 2026-12-11: COMPLETE_SINGLE_SOURCE.
+  - DEV-Fenster 2020-11-20..2024-06-30 lädt (neueste zuerst, ~15 s/Tag; Log `A:/FOB-Data/_state/genesis-es/run-dev.log`).
+  - Danach lädt `chain_full.sh` automatisch den vollen Bereich 2019-05-06..2026-12-11: Original-Konfiguration aus
+    `dm-es.full.json.bak`, Log `run-full.log`.
+  - Fortschritt: Download-Monitor auf http://127.0.0.1:5911.
+- **Studie 23** (ORB mit korrigiertem Retest, harten Filtern und Trailing-Stop; Anlass: Nutzer-Kritik an den Studie-22-GIFs):
+  - Ergebnis: **durchgefallen.** OOS 150 Trades, +863 USD, PF 1,13; 2022 und 2024 H1 negativ; p 0,27–0,44.
+  - 2019/2020: Auswahl −1.418 USD, Standardvariante −430 USD.
+  - Dokument `docs/genesis/STUDY23_ERGEBNIS.md`, Register 107–109 (jetzt 109 Einträge).
+  - Beschreibend: Halten bis 15:59 schlägt jedes Trailing in DEV. Trailing schneidet die wenigen großen Trendtage ab.
+  - Die ORB-Familie bleibt geschlossen.
+- **Trade-GIFs v2** (Tick-Modus, gefilterte Bubbles und Delta, HVN, Stop-Verlauf): 3 Trades der Standardvariante, unabhängig
+  nachgerechnet und identisch. Werkzeuge `gif23_extract.py` (venv) und `gif23_render.py` (System-Python) nur im Scratchpad, nie
+  committen.
+- **Dashboards laufen** (in dieser Sitzung neu gestartet): Backend :5034 (`Artifacts__Root` = Hauptrepo-artifacts), Vite :5899,
+  Download-Monitor :5911.
+- **Nächste Schritte:**
+  1. Sobald das ES-DEV-Fenster fertig ist (geschätzt ~08:30 MEZ): `xmarket.common_days('MNQ','ES',...)` prüfen, dann Studie 21:
+     Probelauf (nur Anzahlen) → Protokoll ergänzen → einfrieren → Lauf → Bericht.
+  2. Zugesagt: beschreibender Trailing-Check auf den Einstiegen der Studien 17/20. Nur beschreibend, kein Gate.
 
 ## Studien 22/22B NY-ORB + Trade-GIF (2026-12-25, ~04:30 MEZ) – `feature/project-genesis`
 

@@ -1,0 +1,11 @@
+{
+ "version": "STUDY23-v1",
+ "frozenUtc": "2026-12-25T03:37:55Z",
+ "rule": "vor dem ersten Lauf eingefroren; Korrektur nach Nutzerkritik an Studie 22 (Retest, Filter, Trailing); dritter ORB-Versuch; Aenderung nur als neue Version",
+ "experimentRunsAtFreeze": 106,
+ "sha256": {
+  "docs/genesis/STUDY23_PROTOKOLL.md": "71338527db1b1405372d086826fabe13748c8b6ebc3e5c8792241ecda2e18063",
+  "research/genesis-engine/study23.py": "937c89606b35396ba2d7bc4905fde83d8ce0ab184d0f82215e44692ade848cb7",
+  "research/genesis-engine/test_study23.py": "6ee5793363f1ab6e2e1e062c698ec4c5378f8fcffc50582330f0a9f167680112"
+ }
+}
