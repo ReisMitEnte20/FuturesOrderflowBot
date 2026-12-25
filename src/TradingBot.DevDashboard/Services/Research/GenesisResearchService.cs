@@ -89,10 +89,11 @@ public sealed class GenesisResearchService
         if (_repoRoot is null) return (null, null);
         var dir = Path.Combine(_repoRoot, "docs", "genesis");
         string? Find(string pattern) => Directory.Exists(dir) ? Directory.GetFiles(dir, pattern).Select(Path.GetFileName).OrderBy(x => x).LastOrDefault() : null;
-        if (study.StartsWith("STUDY", StringComparison.Ordinal) && int.TryParse(study[5..], out var k))
-            return (Find($"STUDY{k}_PROTOKOLL.md"), Find($"STUDY{k}_ERGEBNIS*.md"));
         if (study == "PULSE") return (Find("PULSE_GLOBAL_SPEC.md"), Find("PULSE_P1_ERGEBNIS*.md"));
-        return (null, null);
+        // „STUDY7“, „STUDY22B“, „TRAIL1720“: nur ASCII-Buchstaben/-Ziffern, damit der Name weder Suchmuster noch Pfad werden kann.
+        if (study.Length == 0 || !study.All(char.IsAsciiLetterOrDigit)) return (null, null);
+        var key = study.StartsWith("STUDY", StringComparison.Ordinal) && int.TryParse(study[5..], out var k) ? $"STUDY{k}" : study;
+        return (Find($"{key}_PROTOKOLL.md"), Find($"{key}_ERGEBNIS*.md"));
     }
 
     public View Get(DateTimeOffset now)

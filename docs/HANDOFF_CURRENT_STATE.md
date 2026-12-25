@@ -1,6 +1,27 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-25, ~05:00 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-25, ~05:30 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## Studie 21 eingefroren, Trailing-Check 17/20, Dashboard-Fix (2026-12-25, ~05:30 MEZ) – `feature/project-genesis`
+
+- **Studie 21 (NQ/ES-Divergenz + SMT)** eingefroren als STUDY21-v1 (`123019da`, Register-Stand 109 beim Einfrieren).
+  - Vorher behoben: Der Fill konnte Millisekunden nach der letzten ES-Information liegen. Jetzt gilt Fill ≥ Minutenschluss +
+    100 ms; dazu ein neuer Test, an dem der alte Code nachweislich scheitert.
+  - ES-Datenprüfung OK: Aggressor 100 %, Minutenrenditen NQ/ES gleichzeitig 0,87–0,96, versetzt ≈ 0.
+  - Probelauf (nur Anzahlen): 36–217 Ereignisse je Tag, ungefähr 2 s je Tag.
+  - **Lauf startet automatisch** über `A:/FOB-Data/_state/research/study21/chain21.sh`:
+    - Auslöser: Ende des ES-DEV-Downloads, erkennbar daran, dass `run-full.log` angelegt wird;
+    - Abdeckungsprüfung: mindestens 95 % der Tage und 20 Aufwärmtage;
+    - danach 3 Teile und `report` ohne `--log`;
+    - noch offen: Ergebnis prüfen, `report --log`, `STUDY21_ERGEBNIS_DEV.md` schreiben.
+- **Trailing-Check 17/20** (beschreibend, Register 110/111, `docs/genesis/TRAIL1720_ERGEBNIS.md`):
+  - kein Ausstieg macht die Einstiege profitabel;
+  - Standard-Einstellung Studie 17: Original −3.133, Break-even −1.412, Break-even + Rücksetzer −3.954 USD;
+  - Studie 20 bei allen Ausstiegen negativ.
+- **Dashboard:** Studien mit Buchstaben-Suffix (z. B. 22B) und benannte Checks (TRAIL1720) zeigen jetzt Protokoll und Ergebnis
+  an (`GenesisResearchService.Docs`, neuer Test).
+  - `dotnet build` hatte 0 Fehler, `dotnet test` 1.470/1.470 bestanden.
+  - Backend :5034 neu gestartet.
 
 ## Studie 23 + ES-Download läuft (2026-12-25, ~05:00 MEZ) – `feature/project-genesis`
 

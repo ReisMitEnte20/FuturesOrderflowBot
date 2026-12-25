@@ -57,6 +57,32 @@ public sealed class GenesisResearchServiceTests : IDisposable
         v.Cost.Horizons.Single(h => h.Horizon == "10s").Blocked.Should().BeTrue();
     }
 
+    [Fact]
+    public void Resolves_docs_for_suffixed_and_named_studies_but_never_patterns()
+    {
+        var repo = Path.Combine(_base, "repo2");
+        var gen = Path.Combine(repo, "docs", "genesis");
+        Directory.CreateDirectory(Path.Combine(gen, "register"));
+        foreach (var f in new[] { "STUDY22_PROTOKOLL.md", "STUDY22_ERGEBNIS_DEV.md", "STUDY22B_PROTOKOLL.md", "STUDY22B_ERGEBNIS.md", "TRAIL1720_ERGEBNIS.md" })
+            File.WriteAllText(Path.Combine(gen, f), "x");
+        File.WriteAllLines(Path.Combine(gen, "register", "EXPERIMENT_LOG.jsonl"), new[]
+        {
+            """{"utc":"2026-12-25T03:05:35Z","strategy":"STUDY22/ORB","result":{"trades":1,"net":1,"pass":false}}""",
+            """{"utc":"2026-12-25T03:10:09Z","strategy":"STUDY22B/ORB-BASIS","result":{"trades":1,"net":1,"pass":false}}""",
+            """{"utc":"2026-12-25T04:30:00Z","strategy":"TRAIL1720/S17","result":{"trades":1,"net":1,"pass":false}}""",
+            """{"utc":"2026-12-25T04:31:00Z","strategy":"STUDY2*/X","result":{"trades":1,"net":1,"pass":false}}""",
+        });
+        var tick = Path.Combine(_base, "TickDB2");
+        Directory.CreateDirectory(tick);
+        var v = new GenesisResearchService(repo, new DataCenterService(tick, Path.Combine(tick, "_state")), _base).Get(DateTimeOffset.UtcNow);
+
+        var by = v.Studies.ToDictionary(s => s.Study);
+        (by["STUDY22"].Protocol, by["STUDY22"].ResultDoc).Should().Be(("STUDY22_PROTOKOLL.md", "STUDY22_ERGEBNIS_DEV.md"));
+        (by["STUDY22B"].Protocol, by["STUDY22B"].ResultDoc).Should().Be(("STUDY22B_PROTOKOLL.md", "STUDY22B_ERGEBNIS.md"));
+        (by["TRAIL1720"].Protocol, by["TRAIL1720"].ResultDoc).Should().Be(((string?)null, "TRAIL1720_ERGEBNIS.md"));
+        (by["STUDY2*"].Protocol, by["STUDY2*"].ResultDoc).Should().Be(((string?)null, (string?)null));   // kein Suchmuster
+    }
+
     [Theory]
     [InlineData("10s", 10)] [InlineData("15m", 900)] [InlineData("1h", 3600)] [InlineData("x", 0)]
     public void Horizon_seconds(string h, int s) => GenesisResearchService.Seconds(h).Should().Be(s);
