@@ -1,6 +1,38 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-25, ~09:45 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-25, ~10:40 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## PARTIAL-Tage mit Lückenmaske, Literatur, Studie 25 im Dashboard-Replay (2026-12-25, ~10:40 MEZ) – `feature/project-genesis`
+
+- **Nutzerentscheidung:** PARTIAL-Tage bleiben wie sie sind und werden bei MNQ und ES trotzdem genutzt; nur die Ausfallzeiten werden
+  umgangen.
+  - Umgesetzt in `research/genesis-engine/gapmask.py` (Commit `9bc414b3`, 12 Tests).
+  - Nutzbar sind COMPLETE* und PARTIAL nur mit Lückengründen, sonst fail closed.
+  - Gesperrt wird jede gelistete Lücke plus 5 min danach.
+  - Offene Position bei Lückenbeginn: schlechtester Ausstieg.
+  - Bei MNQ und ES werden die Lücken vereinigt. Lesegrenze ist das Ende von DEV.
+  - Gilt nur für neue Protokolle; eingefrorene Studien bleiben unverändert.
+  - DEV: MNQ 886 → 902, ES 882 → 902, gemeinsam 878 → 902 Tage.
+- **Analyse** (`docs/genesis/PARTIAL_TAGE_ANALYSE_2026-12-25.md`, Werkzeug `research/data-engine/partial_review.py`):
+  - An 12 DEV-Tagen ist die Lücke in MNQ und ES sekundengleich; eine CME-Meldung gibt es nicht. Ursache ist also die ATAS-Quelle,
+    keine Handelspause.
+  - Lücken häufen sich leicht in hektischen Phasen, einen festen Zusammenhang gibt es nicht.
+  - Nebenbefund: Auch COMPLETE-Tage haben außerhalb der Kernzeit Lücken von 2–30 min; die Maske sperrt sie mit.
+- **ES-PARTIAL-Tage:** Der laufende Voll-Download lädt sie automatisch ein zweites Mal (dlm: PARTIAL → redo, alte Datei gesichert,
+  identisch → `apiStable`). Ergebnis nach dem Lauf prüfen.
+- **Literatur-Recherche** (`docs/genesis/LITERATUR_HYPOTHESEN_2026-12-25.md`):
+  - Kaum neue testbare Kandidaten. Der beste, Drift-Burst-Fade nach Abwärts-Bursts, hat nur 10–25 Ereignisse pro Jahr und ist der
+    dritte Anlauf auf denselben Mechanismus.
+  - Mikrostruktur-Effekte unter 1 s sind für uns nicht erreichbar.
+  - Teststärke: Die Testart für Literatur-Kandidaten muss der Nutzer entscheiden.
+  - Realistische Gebühren von 0,75–1,10 USD je Seite ergeben Kosten von etwa 5–6,4 Ticks je Rundreise.
+- **Tests:** genesis-engine 327/327, data-engine 97/97.
+- **Dashboard:** Studie 25 im Trade-Replay mit 4RxV-Panel (`RangeBarsPanel`, `rangeBarsReplay.ts`, 16 Tests).
+  - Export `export_trades.py s25`: 665 Trades, **665/665 unabhängig nachgerechnet**; etwa 815 MB unter
+    `A:/FOB-Data/_state/research/trades/STUDY25`.
+  - Feste Kostenwerte im Exporter entfernt; alles kommt aus `config/`.
+  - Prüfung: tsc 0, npm test 376/376, Build OK; Sichtprüfung per Headless-Edge.
+  - Kontroll-GIF 34 und Standbilder 35/36 liegen im Download-Ordner.
 
 ## Studien 25 und 21 durchgefallen, Kontroll-GIFs, Trade-Replay, DOM-Rekorder gebaut (2026-12-25, ~09:45 MEZ) – `feature/project-genesis`
 

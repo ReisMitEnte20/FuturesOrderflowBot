@@ -35,6 +35,8 @@ import { SessionOverview } from "@/components/results/TickRunOverview";
 import { SearchReportPage } from "@/components/results/SearchReport";
 import { GenesisReport } from "@/components/results/GenesisReport";
 import { GenesisReplay } from "@/components/chartreplay/GenesisReplay";
+import { GenesisTradeReplay } from "@/components/chartreplay/GenesisTradeReplay";
+import { GT_ID_RE, GT_STUDY_RE } from "@/lib/genesisTrades";
 import { GEN_SLUG_RE, ledgerApi, sourceTag, VERDICT_LABEL, type LedgerItem } from "@/lib/genesisLedger";
 import { robustnessApi, type SearchRunSummary } from "@/lib/robustnessApi";
 import { OrderflowVariantReport, type OfReportState } from "@/components/results/OrderflowVariantReport";
@@ -127,7 +129,7 @@ export function Backtesting({ defaultView = "backtest" }: { defaultView?: View }
   // Freies Replay merken: der Tab „Replay“ führt zum zuletzt gespielten Tag zurück.
   const qs = q.toString();
   useEffect(() => {
-    if (view === "replay" && !q.get("run") && !q.get("srun") && !q.get("gen")) writeLs(LAST_REPLAY_KEY, JSON.stringify({ day: q.get("day"), sess: q.get("sess"), chart: q.get("chart") }));
+    if (view === "replay" && !q.get("run") && !q.get("srun") && !q.get("gen") && !q.get("gtr")) writeLs(LAST_REPLAY_KEY, JSON.stringify({ day: q.get("day"), sess: q.get("sess"), chart: q.get("chart") }));
   }, [view, qs]); // eslint-disable-line react-hooks/exhaustive-deps
   const openTab = (v: MainView) => {
     if (v === "replay") {
@@ -206,6 +208,13 @@ function BackBar({ onBack, label, title, children }: { onBack: () => void; label
 
 function ReplayView({ q, patch }: { q: URLSearchParams; patch: Patch }) {
   const navigate = useNavigate();
+  const gtr = q.get("gtr");
+  if (gtr && GT_STUDY_RE.test(gtr)) {
+    // GENESIS-Trade-Replay (exportierte Forschungs-Trades, Tick für Tick). „Zurück“ führt zur Forschungsseite derselben Studie.
+    const gtid = q.get("gtid");
+    return <GenesisTradeReplay study={gtr} id={gtid && GT_ID_RE.test(gtid) ? gtid : null}
+      onBack={() => navigate(`/forschung?study=${encodeURIComponent(gtr)}`)} onPick={(id) => patch({ gtid: id })} />;
+  }
   const gen = q.get("gen");
   if (gen && GEN_SLUG_RE.test(gen)) {
     const gday = q.get("gday"), gt = q.get("gt");

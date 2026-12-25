@@ -16,6 +16,7 @@ import {
 import { GEN_SLUG_RE, replayHref, reportHref, slugOfStrategy } from "@/lib/genesisLedger";
 import { GenesisReport, useLedgerIndex } from "@/components/results/GenesisReport";
 import { CandidateCard } from "@/components/results/GenesisCandidates";
+import { replayTradeHref, tradesApi } from "@/lib/genesisTrades";
 
 const SERIES_COLOR: Record<string, string> = { RTH: "#338ced", NIGHT: "#e76624" }; // --cc-s1 / --cc-s2 (feste Reihenfolge, validiert)
 const AXIS = { axisLine: { lineStyle: { color: "#22354f" } }, axisLabel: { color: "#7f95ad", fontFamily: "JetBrains Mono", fontSize: 10 }, splitLine: { lineStyle: { color: "rgba(34,53,79,0.45)" } } };
@@ -66,11 +67,17 @@ function VerdictPill({ e }: { e: Parameters<typeof verdictOf>[0] }) {
   return <Pill tone="muted">Messung</Pill>;
 }
 
-function StudyRow({ s, open, onToggle, ledger, selected, onPick }: { s: GenStudy; open: boolean; onToggle: () => void; ledger: Set<string>; selected: string | null; onPick: (slug: string) => void }) {
+function StudyRow({ s, open, onToggle, ledger, selected, onPick, replay }: { s: GenStudy; open: boolean; onToggle: () => void; ledger: Set<string>; selected: string | null; onPick: (slug: string) => void; replay?: { count: number | null; checkedOk: number | null } }) {
   const rows = useMemo(() => sortExperiments(s.experiments), [s.experiments]);
   const traded = s.experiments.filter((e) => e.trades != null).length;
   return (
     <div className="border-b border-[var(--cc-line)] last:border-b-0" data-testid={`study-${s.study}`}>
+      {replay && (
+        <div className="flex flex-wrap items-center gap-2 px-3 pt-2 text-[11.5px]">
+          <Link to={replayTradeHref(s.study)} className="rounded-md border border-[var(--cc-accent)] px-2 py-0.5 font-medium text-[var(--cc-accent)] hover:bg-[rgba(47,211,198,0.10)]" data-testid={`trade-replay-${s.study}`}>▶ Trades ansehen (Tick-Replay)</Link>
+          <span className="text-[var(--cc-muted)]">{replay.count ?? "–"} Trades · {replay.checkedOk ?? "–"} unabhängig nachgerechnet</span>
+        </div>
+      )}
       <button onClick={onToggle} aria-expanded={open} className="flex w-full items-start gap-2 px-3 py-2.5 text-left hover:bg-[rgba(34,53,79,0.3)]">
         {open ? <ChevronDown className="mt-0.5 h-4 w-4 flex-shrink-0 text-[var(--cc-muted)]" /> : <ChevronRight className="mt-0.5 h-4 w-4 flex-shrink-0 text-[var(--cc-muted)]" />}
         <div className="min-w-0 flex-1">
@@ -93,11 +100,11 @@ function StudyRow({ s, open, onToggle, ledger, selected, onPick }: { s: GenStudy
             <table className="cc-table min-w-[620px]">
               <thead><tr><th>Variante</th><th className="num">Trades</th><th className="num">Netto</th><th className="num">PF</th><th className="num">p (Holm)</th><th>Zeitraum</th><th>Ergebnis</th></tr></thead>
               <tbody>
-                {rows.map((e) => {
+                {rows.map((e, i) => {
                   const slug = slugOfStrategy(e.strategy);
                   const has = ledger.has(slug);
                   return (
-                  <tr key={e.strategy + e.utc} className={cn("cc-row", has && "cursor-pointer", selected === slug && "bg-[rgba(47,211,198,0.10)]")} data-testid={has ? `variant-row-${slug}` : undefined}
+                  <tr key={`${e.strategy}|${e.utc}|${i}`} className={cn("cc-row", has && "cursor-pointer", selected === slug && "bg-[rgba(47,211,198,0.10)]")} data-testid={has ? `variant-row-${slug}` : undefined}
                     tabIndex={has ? 0 : undefined} role={has ? "button" : undefined} title={has ? "Details öffnen: Kurve, Jahre, Gate, Trades, Replay" : "Keine Trade-Liste exportiert"}
                     onClick={has ? () => onPick(slug) : undefined} onKeyDown={has ? (ev) => ev.key === "Enter" && onPick(slug) : undefined}>
                     <td className="cc-num text-[12px]">{variantName(e.strategy)}{has && <ChevronRight className="ml-1 inline h-3 w-3 text-[var(--cc-accent)]" />}</td>
@@ -241,6 +248,12 @@ export default function Forschung() {
   const studyParam = params.get("study");
   const navigate = useNavigate();
   const ledger = useLedgerIndex();
+  const [replayable, setReplayable] = useState<Record<string, { count: number | null; checkedOk: number | null }>>({});
+  useEffect(() => {
+    const ac = new AbortController();
+    tradesApi.studies(ac.signal).then((x) => setReplayable(Object.fromEntries(x.items.map((i) => [i.study, { count: i.count, checkedOk: i.checkedOk }])))).catch(() => { /* ohne Export kein Replay-Link */ });
+    return () => ac.abort();
+  }, []);
   const ledgerSlugs = useMemo(() => new Set((ledger.idx?.items ?? []).map((x) => x.slug)), [ledger.idx]);
   const gvRaw = params.get("gv");
   const gv = gvRaw && GEN_SLUG_RE.test(gvRaw) ? gvRaw : null;
@@ -305,7 +318,7 @@ export default function Forschung() {
 
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_440px]">
         <Panel title="Studien & Varianten" actions={<span className="text-[10.5px] text-[var(--cc-muted)]">Studie öffnen → Variante anklicken für Details</span>}>
-          {studies.length === 0 ? <DataNotice kind="empty">Register leer.</DataNotice> : studies.map((s) => <StudyRow key={s.study} s={s} open={openStudy === s.study} onToggle={() => toggle(s.study)} ledger={ledgerSlugs} selected={gv} onPick={(slug) => { setQ({ gv: slug, gcmp: null }); window.setTimeout(() => document.querySelector('[data-testid="forschung-detail"]')?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }} />)}
+          {studies.length === 0 ? <DataNotice kind="empty">Register leer.</DataNotice> : studies.map((s) => <StudyRow key={s.study} s={s} replay={replayable[s.study]} open={openStudy === s.study} onToggle={() => toggle(s.study)} ledger={ledgerSlugs} selected={gv} onPick={(slug) => { setQ({ gv: slug, gcmp: null }); window.setTimeout(() => document.querySelector('[data-testid="forschung-detail"]')?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }} />)}
         </Panel>
         <div className="flex min-w-0 flex-col gap-3">
           <CostPanel c={v.cost} />

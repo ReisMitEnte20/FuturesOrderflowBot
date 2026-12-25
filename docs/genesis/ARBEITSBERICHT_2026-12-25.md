@@ -18,6 +18,11 @@ ist behoben (Abschnitt 7, Punkt 5).
 - **Studie 21 (NQ/ES, Divergenz und SMT)** lief um 09:17 automatisch nach dem ES-Download: OOS 406 Trades, −3.442 USD, PF 0,72,
   **durchgefallen.** SMT, die Technik aus dem Instagram-Video, verliert in allen 16 Varianten (Abschnitt 4).
 - ES-Daten: Das DEV-Fenster ist fertig, der volle Bereich 2019–2026 lädt automatisch weiter.
+- **PARTIAL-Tage:** Die Lücken sind Ausfälle der ATAS-Quelle; an 12 Tagen sind sie in MNQ und ES sekundengleich. Wie von dir
+  entschieden, werden die Tage jetzt mit Lückenmaske genutzt (DEV gemeinsam 878 → 902 Tage). Die Ausfallzeiten sind gesperrt, nichts
+  ist erfunden (Abschnitt 3a).
+- **Literatur-Recherche:** kaum neue Kandidaten. Der beste (Drift-Burst-Fade) ist selten und schon zweimal angefasst. Wie neue
+  Kandidaten fair getestet werden, braucht deine Entscheidung (Abschnitt 6).
 - Recherche: Reel 1 ist ausgewertet. Reel 2 ist ungelesen (Login-Sperre). „OMM“ ist geklärt, soweit ohne Quelle möglich.
 - Ein Regelverstoß von mir: Bei Reel 1 habe ich die Instagram-Sperre umgangen (Details unter „Fehler“).
 
@@ -130,6 +135,11 @@ Details: `STUDY25_ERGEBNIS.md`. Eingefroren vor dem Lauf (STUDY25-v1), Register 
 
 - **Auswahl:** bewusst gemischte Fälle (Verlust, Gewinner, Break-even, Zeitende; Long und Short; NY und ASIA). Sie ist nicht
   repräsentativ: Zwei große Gewinner unter sechs Trades sind mehr als im Durchschnitt.
+- **Dasselbe jetzt im Dashboard (Dateien 34–36):**
+  - Datei 34 zeigt den Trade aus GIF 42 im neuen 4RxV-Panel des Trade-Replays; 35 und 36 sind Standbilder bei Entscheidung und
+    Ausstieg.
+  - Es ist derselbe Ausgang (+329,22 USD).
+  - Die Werte erscheinen erst nach Kerzenschluss.
 
 ## 3. Daten (ES / S&P 500)
 
@@ -145,6 +155,30 @@ Details: `STUDY25_ERGEBNIS.md`. Eingefroren vor dem Lauf (STUDY25-v1), Register 
   - NQ/ES-Minutenrenditen gleichzeitig zu 0,87–0,96 korreliert, um eine Minute versetzt ≈ 0;
   - Für Studie 21 zählen nur Tage, die in beiden Märkten vollständig sind: 878 von 886 DEV-Tagen.
 - **Download-Monitor:** http://127.0.0.1:5911
+
+## 3a. PARTIAL-Tage: Ursache und Lückenmaske (deine Entscheidung)
+
+Details: `PARTIAL_TAGE_ANALYSE_2026-12-25.md`.
+
+- **Deine Frage:** Sind die Lücken durch schnelle Märkte (News) entstanden, und kann man die Daten retten?
+- **Ursache:** Es fehlen Trades in der ATAS-Historie; die Börse hat gehandelt.
+  - An 12 DEV-Tagen beginnt die Lücke in MNQ und ES in derselben Sekunde, zum Beispiel am 02.11.2022 um 14:49:15 ET während
+    der FOMC-Pressekonferenz.
+  - Eine CME-Störung ist dafür nicht bekannt.
+  - Der Preis springt über die Lücke weiter als üblich.
+- **News:** teilweise. Lücken liegen etwas häufiger in hektischen Phasen (MNQ Median-Perzentil 64 statt 50), viele aber auch in
+  ruhigen. Das passt zu einer überlasteten Aufzeichnung beim Anbieter, nicht zu einer Handelspause.
+- **Retten aus ATAS:** nein. Erneutes Laden ergibt dieselben Lücken. Die 21 ES-Tage lädt der Voll-Download automatisch ein zweites
+  Mal; die alte Datei wird dabei gesichert.
+- **Deine Entscheidung:** Die Tage bleiben, sie werden bei MNQ und ES trotzdem genutzt, die Ausfallzeiten umgangen.
+  - Umgesetzt in `gapmask.py`.
+  - Gesperrt wird jede gelistete Lücke und 5 min danach.
+  - Ist bei Lückenbeginn eine Position offen, gilt der schlechteste Ausstieg.
+  - Nichts wird erfunden.
+  - Die Maske gilt für neue Studien; eingefrorene Studien bleiben unverändert.
+- **DEV mit Maske:** MNQ 886 → 902 Tage, ES 882 → 902, gemeinsam 878 → 902. An den neuen Tagen sind nur 72 bzw. 78 min gesperrt.
+- **Nebenbefund:** Auch COMPLETE-Tage haben außerhalb der Kernzeit Lücken von 2–30 min, zum Beispiel am 11.06.2024 ab 08:52 ET
+  rund 19 min in beiden Märkten. Die Maske sperrt sie jetzt mit.
 
 ## 4. Studie 21 (NQ/ES): durchgefallen
 
@@ -176,6 +210,17 @@ Details: `STUDY21_ERGEBNIS_DEV.md`. Register 118.
   - Exportierte Studien-Trades laufen Tick für Tick ab, mit Fill, Stop-Verlauf und Ausstieg.
   - Backend `/api/research/genesis/trade-replay`; Pfad-Tricks werden abgewiesen (HTTP 400).
   - Die Exporte der Studien 23 (265 Trades) und 24 (318 Trades) sind beim Export nachgerechnet, alle identisch.
+- **Neu: Studie 25 im Trade-Replay mit 4RxV-Panel** (Agent, von mir geprüft):
+  - **Panel:** 4RxV-Kerzen nach Index, streng kausal; die laufende Kerze wird aus den Tape-Trades bis zum Cursor gebaut.
+  - **Im Chart:** Zone ab Gültigkeit, R/A/G-Marken, Heavy-Absorption-Zelle erst nach Kerzenschluss, Stop-Treppe,
+    Trail-Anforderungen und eine Delta-Zeile mit Min/Max und ±Q80.
+  - **Kerzenstatistik:** R−3 bis G+4.
+  - **Trade-Liste:** Filter für Session und Kategorie (Walk-Forward oder Grundeinstellung).
+  - **Export:** 665 Trades (Walk-Forward 126, Grundeinstellung 539), **665/665 unabhängig nachgerechnet und identisch**. Die
+    Summen je Block stimmen mit dem Studienergebnis (OOS 74 Trades −211,72 USD; Grundeinstellung 2021–2024 H1 444 Trades +1.959,18 USD).
+  - **Speicher:** etwa 815 MB, liegt unter `A:/FOB-Data/_state` und nicht im Repo.
+  - **Bei der Prüfung behoben:** feste Gebühr, Tickwert und Tickgröße im Exporter. Jetzt kommen alle aus `config/`.
+  - **Sichtprüfung:** Headless-Edge-Screenshots ohne Konsolenfehler.
 - **Audit-Fix:** „Bestes Netto“ je Studie zählt nur noch DEV-Einträge. Vorher konnte ein Robustheitsjahr als bestes Ergebnis
   erscheinen. Dazu ein neuer Test.
 - **Läuft:**
@@ -209,6 +254,25 @@ Details: `STUDY21_ERGEBNIS_DEV.md`. Register 118.
     - Kauf nur mit deiner Freigabe.
   - **Ersatzgrößen** wie VIX oder Volatilität passen nicht: 2022 war volatil, und trotzdem war das Signal stark negativ.
   - **Ehrlich:** Die Idee ist von Studie 24 mit angeregt. Ein Bestehen auf DEV wäre deshalb nur ein schwacher Kandidat.
+- **Literatur-Recherche** (Agent, 52 Quellen geprüft): `LITERATUR_HYPOTHESEN_2026-12-25.md`.
+  - **Kernaussage:** Fast jede belegte Intraday-Idee, die mit Trades und Aggressor testbar ist, haben wir schon geprüft.
+  - **Stärkster neuer Kandidat: Drift-Burst-Fade nach Abwärts-Bursts** (Christensen/Oomen/Renò 2022). Einschränkungen:
+    - nur etwa 10–25 Ereignisse pro Jahr;
+    - der dritte Anlauf auf denselben Mechanismus (Studien 6 und 12).
+  - **Weitere Kandidaten:**
+    - Drift vor Makrodaten (etwa 70 pro Jahr, kein Beleg nach 2014);
+    - Schlussfluss an Tagen mit ±2 %;
+    - Monatsend-Rebalancing.
+  - **Neu negativ:** Das FOMC-Momentum in die Pressekonferenz hat sich nach COVID umgedreht.
+  - **Nicht erreichbar mit 100 ms Latenz und Marktorders:** Orderflow-Imbalance, Trade-Vorzeichen und Lead-Lag ES→NQ. Sie wirken
+    unter 1 s bzw. unter 1 Tick. Auch deshalb lohnt QQQ nicht.
+  - **Teststärke:** Kein Kandidat lässt sich allein auf VAL+FINAL sicher bestätigen. Dafür bräuchte es deine Entscheidung:
+    - eine gepoolte Einmal-Auswertung der unveränderten Literaturregel,
+    - einen Forward-Test,
+    - oder einen klassischen Test mit wenig Teststärke.
+  - **Kostenhinweis:** Mit realistischen Gebühren von 0,75–1,10 USD je Seite steigen die Kosten von 3,56 auf etwa 5–6,4 Ticks je
+    Rundreise. Die bisherigen Urteile ändert das nicht (alle schon mit 3,56 durchgefallen). Neue Kandidaten müssen aber die höheren
+    Kosten tragen.
 
 ## 7. Fehler, die ich gemacht habe
 
@@ -294,8 +358,9 @@ nicht, ich schlage sie deshalb nicht vor.
 | `070c7296` | Trailing-Check 17/20 und Dashboard-Fix |
 | `06b1380f` | Studie 24 vorregistriert und eingefroren (vor dem Lauf) |
 | `4f8680a0` | Studie 24 Ergebnis und Übergabe |
-| dieser Commit | Studie 25 (Protokoll, Lock, Runner, Tests, Ergebnis), Studie 21 Ergebnis, Review-Befunde, `rollguard.py` mit Lesegrenze, DOM-Rekorder (gebaut, nicht installiert), Trade-Replay-Backend, Übergabe |
-| folgt | Dashboard: Trade-Replay-Oberfläche und 4RxV-Ansicht, Trade-Export |
+| `f002c1f0` | Studie 25 (Protokoll, Lock, Runner, Tests, Ergebnis), Studie 21 Ergebnis, Review-Befunde, `rollguard.py` mit Lesegrenze, DOM-Rekorder (gebaut, nicht installiert), Trade-Replay-Backend, Übergabe |
+| `9bc414b3` | Lückenmaske `gapmask.py`, Auswertung `partial_review.py`, PARTIAL-Analyse |
+| dieser Commit | Dashboard: 4RxV-Panel im Trade-Replay, Trade-Export (Studien 23–25), Literaturbericht, dieser Bericht, Übergabe |
 
 - Register: 118 Einträge.
 - **Ehrlich zur Studie 25:** Sie wurde vor dem Lauf eingefroren (Lock mit Hashes, 07:43 UTC; Lauf danach, Register 115–117), aber erst
@@ -312,6 +377,9 @@ nicht, ich schlage sie deshalb nicht vor.
   - ganze Suiten: genesis-engine 315/315, data-engine 92/92;
   - .NET `dotnet test` 1.499/1.499 (neu: DOM-Rekorder, Trade-Replay, bestNet);
   - Freeze-Prüfung der Studien 21, 23, 24 und 25: alle unverändert.
+- **Lückenmaske:** `test_gapmask` 12/12, `test_partial_review` 5/5; ganze Suiten genesis-engine 327/327, data-engine 97/97.
+- **Dashboard (4RxV-Panel):** `npx tsc -b` 0 Fehler, `npm test` 376/376, `npm run build` OK. Seit dem letzten .NET-Lauf
+  (1.499/1.499) gibt es keine C#-Änderung.
 
 ## 10. Regeln eingehalten
 
@@ -327,8 +395,11 @@ nicht, ich schlage sie deshalb nicht vor.
    Orderbuch-Daten für Absorption.
 2. **Reel 2 und die Quelle von „OMM“:** Screenshots oder Text von dir.
 3. **GEX/OMM-Studie:** nur mit gekauften Daten, das entscheidest du.
-4. **ES-Gesamtdownload** (2019, 2025, 2026) läuft automatisch weiter.
+4. **ES-Gesamtdownload** (2019, 2025, 2026) läuft automatisch weiter. Danach prüfe ich das zweite Laden der ES-PARTIAL-Tage und die
+   Kreuzprüfung 2019–2020.
 5. **Forward ab 14.12.2026:** frische Daten für jede Idee, die auf DEV nur nachträglich gefunden wurde (z. B. Studie 25 nur ASIA/LONDON).
+6. **Nächste Studie** mit Lückenmaske (`gapmask`) und den höheren Kosten vorregistrieren. Welche Teststrategie für
+   Literatur-Kandidaten gilt, entscheidest du (siehe Abschnitt 6).
 
 ## 12. Ehrliche Lage
 

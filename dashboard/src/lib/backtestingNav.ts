@@ -22,6 +22,7 @@
 //   ?view=results&cs1=<id>[&cs1tab=…][&cs1v=H2|H3][&cs1x=E1..E5][&cs1q=<MNQ>][&cs1h=<Tag>][&cs1d=Start][&cs1t=Tag][&cs1r=Tag|Session][&cs1s=Minute][&cs1g=r|s|e<Id>][&cs1k=Filter][&cs1m=<Minute>][&cs1n=Session][&cs1c=Kombination]   (Confluence Scalper V1)
 //   ?view=results&gen=<STUDIE__VARIANTE>[&gcmp=<STUDIE__VARIANTE>]   (GENESIS-Forschungsvariante aus dem Ledger)
 //   ?view=replay&gen=<STUDIE__VARIANTE>[&gday=YYYY-MM-DD][&gt=<Trade-Nr.>]
+//   ?view=replay&gtr=<STUDIE>[&gtid=<YYYY-MM-DD_Regel>]   (GENESIS-Trade-Replay: exportierte Einzeltrades, Tick für Tick)
 //   ?view=research[&run=<id>]
 
 export type MainView = "backtest" | "results" | "replay";
@@ -53,7 +54,7 @@ const KEEP: Record<View, string[]> = {
     "v2", "v2tab", "v2c", "v2acc", "v2k", "v2s", "dtm", "dtab", "dc", "dr", "dday", "lf", "lftab", "lfv", "lfz", "lfp", "lfm", "lfd",
     "lt", "lttab", "lts", "ltm", "ltd", "ltp", "lte", "ltx", "l21", "l21tab", "l21h", "l21q", "l21p", "l21m", "l21d", "l21t", "l21r", "l21s", "l21x",
     "lv3", "lv3tab", "lv3c", "lv3v", "lv3q", "lv3p", "lv3w", "lv3d", "lv3t", "lv3r", "lv3s", "lv3x",
-    "cs1", "cs1tab", "cs1v", "cs1x", "cs1q", "cs1h", "cs1d", "cs1t", "cs1r", "cs1s", "cs1g", "cs1k", "cs1m", "cs1n", "cs1c", "pp1", "pp1tab", "pp1f", "pp1c", "pp1d", "pp1rv", "pp1pr", "gen", "gday", "gt"],
+    "cs1", "cs1tab", "cs1v", "cs1x", "cs1q", "cs1h", "cs1d", "cs1t", "cs1r", "cs1s", "cs1g", "cs1k", "cs1m", "cs1n", "cs1c", "pp1", "pp1tab", "pp1f", "pp1c", "pp1d", "pp1rv", "pp1pr", "gen", "gday", "gt", "gtr", "gtid"],
   research: ["run"],
 };
 
