@@ -15,6 +15,8 @@ import { replayStart } from "@/lib/rangeBarsReplay";
 import { aggregateCandles, drawReplay, fitRange, lastPrice, layoutOf, partialCandle, type ChartMode, type DrawModel, type StripData } from "./tradeReplayDraw";
 import { btn, Seg, Toggle } from "./genesisReplayControls";
 import { RangeBarsPanel } from "./RangeBarsPanel";
+import { EngineView } from "./EngineView";
+import { ruleSummary, type EvTrade } from "@/lib/engineView";
 
 type Props = { study: string; id: string | null; onBack: () => void; onPick: (id: string) => void };
 type ModeSel = "auto" | ChartMode;
@@ -40,6 +42,12 @@ export function GenesisTradeReplay({ study, id, onBack, onPick }: Props) {
 
   const [trade, setTrade] = useState<GtTrade | null>(null);
   const [tErr, setTErr] = useState<string | null>(null);
+  // Engine-Ansicht (wie die Engine-GIFs) für Exporte mit Kontextdaten (Studie 26 ff.), sonst die klassische Ansicht.
+  const kiosk = useMemo(() => new URLSearchParams(window.location.search).get("kiosk") === "1", []);
+  const [engine, setEngine] = useState(true);
+  const hasEngine = trade != null && (trade as EvTrade).ctx != null && trade.setup != null && (trade.rangeBars?.length ?? 0) > 0;
+  const evTitle = trade ? `${idx?.title?.split(" - ")[0] ?? trade.study} · ${trade.day} · ${trade.side > 0 ? "LONG" : "SHORT"} · ${trade.rule.replace(/^S\d+\|/, "").split("|").join(" ")}` : "";
+  const evSummary = useMemo(() => (trade && idx ? ruleSummary(idx.trades, trade.rule, trade.id) : []), [trade, idx]);
   useEffect(() => {
     if (!curId) return;
     const ac = new AbortController(); setTrade(null); setTErr(null);
@@ -47,6 +55,7 @@ export function GenesisTradeReplay({ study, id, onBack, onPick }: Props) {
     return () => ac.abort();
   }, [study, curId]);
 
+  if (kiosk && trade && hasEngine) return <EngineView key={trade.id} trade={trade as EvTrade} title={evTitle} summary={evSummary} kiosk />;
   return (
     <section className="space-y-3" data-testid="genesis-trade-replay">
       <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--line-2)] bg-[var(--panel)] px-3 py-2" data-testid="context-bar">
@@ -54,6 +63,8 @@ export function GenesisTradeReplay({ study, id, onBack, onPick }: Props) {
         <span className="text-[14px] font-semibold text-[var(--fg)]">{idx?.title ?? study} · Trade-Replay</span>
         <span className="rounded border border-[var(--cyan)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--cyan)]">Forschung · nur lesen</span>
         <span className="ml-auto flex items-center gap-2">
+          {hasEngine && <Seg label="Ansicht" value={engine ? "engine" : "classic"} onChange={(v) => setEngine(v === "engine")}
+            options={[{ v: "engine", t: "Engine" }, { v: "classic", t: "Klassisch" }]} />}
           <button className={btn} disabled={!nb.prev} onClick={() => nb.prev && onPick(nb.prev)} data-testid="gtr-prev">‹ Trade</button>
           <button className={btn} disabled={!nb.next} onClick={() => nb.next && onPick(nb.next)} data-testid="gtr-next">Trade ›</button>
         </span>
@@ -65,7 +76,9 @@ export function GenesisTradeReplay({ study, id, onBack, onPick }: Props) {
         <div className="min-w-0 space-y-3">
           {tErr && <p className="text-[13px] text-[var(--gold)]">Trade nicht verfügbar: {tErr}</p>}
           {!trade && !tErr && <p className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-4 text-[13px] text-[var(--fg-dim)]">{curId ? "Lade Trade …" : "Kein Trade ausgewählt."}</p>}
-          {trade && <ReplayStage key={trade.id} trade={trade} />}
+          {trade && (hasEngine && engine
+            ? <EngineView key={trade.id} trade={trade as EvTrade} title={evTitle} summary={evSummary} />
+            : <ReplayStage key={trade.id} trade={trade} />)}
         </div>
       </div>
     </section>
