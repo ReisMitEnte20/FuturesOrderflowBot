@@ -1,6 +1,36 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-25, ~10:40 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-25, ~19:20 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## Engine-Ansicht im Dashboard, Studien 26 und 27 durchgefallen, ES-Download fertig (2026-12-25, ~19:20 MEZ) – `feature/project-genesis`
+
+- **Bericht:** `docs/genesis/ARBEITSBERICHT_2026-12-25_ABEND.md`; Berichtsmappe lokal auf F: (nicht im Repo).
+- **Dashboard – Engine-Ansicht** (`EngineView.tsx`, `engineViewDraw.ts`, `lib/engineView.ts`, Commit `1a9188c7`):
+  - gleiches Bild wie die Engine-GIFs: VWAP, Vortag/Overnight/Vorwoche, HVN 1 Tag/4 h/60/30/15 min, LVN, RTH-Profil, Ticks und
+    4RxV mit Δ/Min-Δ/Max-Δ live;
+  - Maus (Zoom/Pan/Klick), Tasten, Abspielen „wie GIF“/Auto;
+  - Umschalter „Ansicht: Engine | Klassisch“; nur für Trades mit `ctx`-Export (Studie 26).
+  - Neu: Auswahlfeld „Regel“ in der Trade-Liste. Gleiche Einstiege unter mehreren Regeln werden erkannt (`hasSharedEntries`,
+    `mixedNote`), statt sie doppelt zu summieren.
+  - Prüfung: tsc 0, npm test 387/387, Build OK.
+- **Trade-Export Studie 26** (`research/genesis-engine/export_s26.py`): 385 Trades unter `A:/FOB-Data/_state/research/trades/S26`,
+  385/385 nachgerechnet.
+  - 41 Pilot-Trades plus `ANY|TREND|0.4|POS|R2` (173) und `…|T60` (171) über DEV.
+- **Studie 26** (Commit `8f783809`, Ergebnis `ed60f2e2`): in der DEV-A-Auswahl durchgefallen; A/B laufen gegeneinander
+  (Rang −0,74/−0,94/−1,00).
+- **Studie 27** (Commit `539b0063`, Ergebnis `add0e247`): Auswahl `ANY|T50|0.4|POS|R3`. DEV-B: 89 Trades, PF 0,91, −119,32 USD,
+  9/10 Kriterien verfehlt.
+  - Gleichheit mit den S26-Trades an allen 886 Tagen belegt.
+- **Mehrfachtests:** N bekannt 140, konservativ 170.
+- **Falle:** `ANY|TREND|0.4|POS|T60` sieht auf DEV-B gut aus (57 Trades, PF 1,81), war auf DEV-A aber flach (PF 1,03).
+  - Nachträglich wählen wäre Rosinenpicken.
+  - Prüfbar nur als neue, eingefrorene Studie auf VAL, und dafür braucht es die Freigabe des Nutzers.
+- **ES-Download fertig:** 1.914 vollständig, 52 PARTIAL, 17 geschlossen, 2 SOURCE_INVALID.
+  - Fix `05f49515`: Trades außerhalb der Session sind ein Tagesfehler, kein Pausengrund.
+  - Monitore: ES :5912, NQ :5911.
+- **RAM:** resource_guard hat S27 einmal abgebrochen (4,9 GB frei). Ursachen: aces ~4 GB und doppelte MCP-Server alter Chats ~3 GB.
+- **Offen:** ABUB-GIFs rendern (Extraktion 10/10 geprüft); Engine-Kontext für ältere Studien; ES-Parameter skalieren; VAL nur mit
+  Freigabe.
 
 ## PARTIAL-Tage mit Lückenmaske, Literatur, Studie 25 im Dashboard-Replay (2026-12-25, ~10:40 MEZ) – `feature/project-genesis`
 

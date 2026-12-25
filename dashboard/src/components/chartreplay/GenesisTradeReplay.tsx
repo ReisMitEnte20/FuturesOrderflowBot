@@ -7,8 +7,8 @@ import { CheckCircle2, Pause, Play, SkipBack, SkipForward, XCircle } from "lucid
 import { cn } from "@/lib/utils";
 import { money } from "@/lib/backtestingApi";
 import {
-  CAT_LABEL, CHECK_LABEL, HVN_TFS, HVN_THRS, MIN_MS, REASON_LABEL, etClock, filterTrades, hvnState, hvnZones, indexBlocks, indexCats, indexSessions,
-  minuteCandles, neighbours, periodKey, periodStart, profileAt, pxText, stopAt, touchPartial, tradesApi, valueArea,
+  CAT_LABEL, CHECK_LABEL, HVN_TFS, HVN_THRS, MIN_MS, REASON_LABEL, etClock, filterTrades, hvnState, hvnZones, hasSharedEntries, indexBlocks, indexCats, indexRules, indexSessions,
+  isWfGe, minuteCandles, mixedNote, neighbours, periodKey, periodStart, profileAt, pxText, ruleLabel, stopAt, touchPartial, tradesApi, valueArea,
   type Candle, type GtIndex, type GtTrade, type IndexFilter, type Period,
 } from "@/lib/genesisTrades";
 import { replayStart } from "@/lib/rangeBarsReplay";
@@ -91,7 +91,8 @@ function TradeList({ idx, rows, filter, setFilter, selected, onPick }: {
   const blocks = idx ? indexBlocks(idx.trades) : [];
   const sessions = idx ? indexSessions(idx.trades) : [];
   const cats = idx ? indexCats(idx.trades) : [];
-  const mixed = cats.length > 1 && filter.block === "all";
+  const rules = idx && !isWfGe(idx.trades) && hasSharedEntries(idx.trades) ? indexRules(idx.trades) : [];
+  const mixed = idx ? mixedNote(idx.trades, rows, filter) : null;
   const sum = rows.reduce((a, r) => a + r.netS1, 0);
   const blockOpts = blocks.map((b) => <option key={b} value={b}>{b}</option>);
   const sel = "h-7 w-full rounded-md border border-[var(--line-2)] bg-[var(--bg-2)] px-1.5 text-[11.5px] text-[var(--fg)]";
@@ -109,6 +110,11 @@ function TradeList({ idx, rows, filter, setFilter, selected, onPick }: {
         <select className={sel} value={filter.result} onChange={(e) => setFilter({ ...filter, result: e.target.value as IndexFilter["result"] })} aria-label="Ergebnis">
           <option value="all">Alle</option><option value="win">Gewinner</option><option value="loss">Verlierer</option>
         </select>
+        {rules.length > 1 && (
+          <select className={cn(sel, "col-span-2")} value={filter.rule ?? "all"} onChange={(e) => setFilter({ ...filter, rule: e.target.value })} aria-label="Regel" data-testid="gtr-rule">
+            <option value="all">Alle Regeln</option>{rules.map((r) => <option key={r} value={r}>{ruleLabel(r)}</option>)}
+          </select>
+        )}
         {sessions.length > 0 && (
           <select className={cn(sel, "col-span-2")} value={filter.sess ?? "all"} onChange={(e) => setFilter({ ...filter, sess: e.target.value })} aria-label="Session">
             <option value="all">Alle Sessions</option>{sessions.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -118,7 +124,7 @@ function TradeList({ idx, rows, filter, setFilter, selected, onPick }: {
       <div className="mb-1 flex justify-between text-[11px] text-[var(--fg-dim)]"><span>{rows.length} Trades</span><span className={cn("mono", sum >= 0 ? "text-[var(--key)]" : "text-[var(--red)]")}>Σ {money(sum)} $ (S1)</span></div>
       {mixed && (
         <div className="mb-1 text-[10.5px] leading-snug text-[var(--gold)]" data-testid="gtr-mixed">
-          Walk-Forward und Grundeinstellung gemischt: Trades aus beiden Kategorien stehen doppelt in der Liste und zählen doppelt in der Σ.
+          {mixed}
         </div>
       )}
       <div className="max-h-[680px] overflow-y-auto pr-1">

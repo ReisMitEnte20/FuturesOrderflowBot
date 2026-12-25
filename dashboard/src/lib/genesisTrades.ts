@@ -395,13 +395,58 @@ export function timeStep(spanMs: number, n: number): number {
 }
 
 /** sess (optional, Studie 25): Session-Block ASIA/LONDON/NY bzw. "all".
- *  block: "all", ein Block-Label oder "cat:<Kategorie>" (Studie 25: ganze Kategorie WF bzw. GE). */
-export type IndexFilter = { block: string; result: "all" | "win" | "loss"; sess?: string };
+ *  block: "all", ein Block-Label oder "cat:<Kategorie>" (Studie 25: ganze Kategorie WF bzw. GE).
+ *  rule (optional, z. B. Studie 26): genau eine exportierte Regel bzw. "all". */
+export type IndexFilter = { block: string; result: "all" | "win" | "loss"; sess?: string; rule?: string };
 
 export function filterTrades(rows: GtIndexRow[], f: IndexFilter): GtIndexRow[] {
   const blockOk = (r: GtIndexRow) => f.block === "all" || (f.block.startsWith("cat:") ? r.cat === f.block.slice(4) : r.block === f.block);
   return rows.filter((r) => blockOk(r) && (f.result === "all" || (f.result === "win" ? r.netS1G > 0 : r.netS1G <= 0))
-    && (f.sess == null || f.sess === "all" || r.sess === f.sess));
+    && (f.sess == null || f.sess === "all" || r.sess === f.sess)
+    && (f.rule == null || f.rule === "all" || r.rule === f.rule));
+}
+
+/** Regeln des Index in Export-Reihenfolge. */
+export function indexRules(rows: GtIndexRow[]): string[] {
+  return [...new Set(rows.map((r) => r.rule))];
+}
+
+/** Kurzname einer Regel fürs Auswahlfeld: Studienpräfix weg, Teile mit „·“ ("S26|ANY|TREND|0.4|POS|R2" → "ANY · TREND · 0.4 · POS · R2"). */
+export function ruleLabel(rule: string): string {
+  return rule.replace(/^S\d+[A-Z]?\|/, "").split("|").join(" · ");
+}
+
+/** Studie 25: Index mit Kategorien WF/GE (dort zeigt die Kategorie das Doppel an, nicht die Regel). */
+export function isWfGe(rows: GtIndexRow[]): boolean {
+  const cats = indexCats(rows);
+  return cats.length > 0 && cats.every((c) => c === "WF" || c === "GE");
+}
+
+/** Gibt es Einstiege, die unter mehreren Regeln exportiert sind (gleicher Tag und Entscheidungszeitpunkt)? */
+export function hasSharedEntries(rows: GtIndexRow[]): boolean {
+  const seen = new Map<string, string>();
+  for (const r of rows) {
+    if (r.decisionMs == null) continue;
+    const k = `${r.day}|${r.decisionMs}`, prev = seen.get(k);
+    if (prev != null && prev !== r.rule) return true;
+    seen.set(k, r.rule);
+  }
+  return false;
+}
+
+/** Hinweis, wenn die Liste Trades mehrerer Varianten mischt (sonst null).
+ *  Studie 25 (Kategorien WF/GE): beide Kategorien sichtbar → dasselbe Ereignis steht doppelt.
+ *  Andere Exporte (z. B. Studie 26): derselbe Einstieg unter mehreren Regeln sichtbar (anderer Ausstieg) → mehrfach in Liste und Σ.
+ *  Im Walk-Forward wechselt die Regel je Fenster ohne gemeinsame Einstiege; das löst keinen Hinweis aus. */
+export function mixedNote(all: GtIndexRow[], visible: GtIndexRow[], f: IndexFilter): string | null {
+  if (isWfGe(all)) {
+    return indexCats(all).length > 1 && f.block === "all"
+      ? "Walk-Forward und Grundeinstellung gemischt: Trades aus beiden Kategorien stehen doppelt in der Liste und zählen doppelt in der Σ."
+      : null;
+  }
+  if (!hasSharedEntries(visible)) return null;
+  const n = new Set(visible.map((r) => r.rule)).size;
+  return `${n} Regeln gemischt: gleiche Einstiege mit anderem Ausstieg stehen mehrfach in der Liste und zählen mehrfach in der Σ. Oben eine Regel wählen.`;
 }
 
 export function indexBlocks(rows: GtIndexRow[]): string[] {

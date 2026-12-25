@@ -4,7 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  GT_ID_RE, GT_STUDY_RE, HVN, MIN_MS, bucketStepMs, completeRows, etClock, filterTrades, hvnState, hvnZones, indexBlocks, minuteCandles,
+  GT_ID_RE, GT_STUDY_RE, HVN, MIN_MS, bucketStepMs, completeRows, etClock, filterTrades, hasSharedEntries, hvnState, hvnZones, indexBlocks,
+  indexRules, isWfGe, minuteCandles, mixedNote, ruleLabel,
   neighbours, periodKey, profileAt, profileVolume, pxText, replayTradeHref, stopAt, tapeCovers, ticksUpTo, timeStep, touchPartial, valueArea,
 } from "../src/lib/genesisTrades.ts";
 import { normalizeBacktestingParams } from "../src/lib/backtestingNav.ts";
@@ -149,4 +150,32 @@ test("Replay-Links überstehen die URL-Normalisierung der Backtesting-Seite (gtr
     assert.equal(r.params.get("gtr"), q.get("gtr"));
     assert.equal(r.params.get("gtid"), q.get("gtid"));
   }
+});
+
+test("Regel-Filter: gleiche Einstiege unter mehreren Regeln (Studie 26) werden erkannt und lassen sich trennen", () => {
+  const row = (id, day, rule, decisionMs, cat, netS1G = 1) => ({ id, day, block: "DEV-A", rule, side: 1, netS1G, netS1: netS1G, reason: "x", checkOk: true, cat, decisionMs });
+  const s26 = [
+    row("a", "2021-01-04", "S26|ANY|TREND|0.4|POS|R2", 5, "ANY-TREND"),
+    row("b", "2021-01-04", "S26|ANY|TREND|0.4|POS|T60", 5, "ANY-TREND", -2),
+    row("c", "2021-01-05", "S26|ANY|TREND|0.4|POS|T60", 9, "ANY-TREND"),
+  ];
+  assert.deepEqual(indexRules(s26), ["S26|ANY|TREND|0.4|POS|R2", "S26|ANY|TREND|0.4|POS|T60"]);
+  assert.equal(ruleLabel("S26|ANY|TREND|0.4|POS|R2"), "ANY · TREND · 0.4 · POS · R2");
+  assert.equal(hasSharedEntries(s26), true);
+  assert.equal(isWfGe(s26), false);
+  const all = { block: "all", result: "all" };
+  assert.match(mixedNote(s26, s26, all), /^2 Regeln gemischt/);
+  const t60 = { ...all, rule: "S26|ANY|TREND|0.4|POS|T60" };
+  assert.deepEqual(filterTrades(s26, t60).map((r) => r.id), ["b", "c"]);
+  assert.equal(mixedNote(s26, filterTrades(s26, t60), t60), null);
+  assert.deepEqual(filterTrades(s26, { ...all, rule: "all" }).map((r) => r.id), ["a", "b", "c"]);
+  // Walk-Forward: Regel wechselt je Fenster, keine gemeinsamen Einstiege → kein Hinweis
+  const wf = [row("w1", "2022-01-03", "R1", 1), row("w2", "2022-07-01", "R7", 2)];
+  assert.equal(hasSharedEntries(wf), false);
+  assert.equal(mixedNote(wf, wf, all), null);
+  // Studie 25: Kategorien WF/GE bestimmen den Hinweis, nicht die Regel
+  const s25 = [row("g", "2022-01-03", "R1", 1, "GE"), row("h", "2022-01-03", "R2", 1, "WF")];
+  assert.equal(isWfGe(s25), true);
+  assert.match(mixedNote(s25, s25, all), /^Walk-Forward und Grundeinstellung gemischt/);
+  assert.equal(mixedNote(s25, s25.slice(0, 1), { ...all, block: "cat:GE" }), null);
 });
