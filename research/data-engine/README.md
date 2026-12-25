@@ -13,6 +13,7 @@ Research-only. Keine Orders, keine Broker-Anbindung. Lädt ganze CME-Globex-Hand
 | `api_import.py` | Tagesantwort der ATAS-API (`FobApiProbe`, CumulativeTradesRequest, ≤ 7 Tage je Abfrage) → Tick-Datenbank, Quelle `atas_api_cumulative` |
 | `compare_ticks.py` | Tick-für-Tick-Vergleich zweier Quellen (API-ndjson, TickStore `jsonl.gz`, Parquet): Treffer, Preisversatz, Minuten-Volumen/Delta |
 | `fake_probe.py`, `test_data_engine.py` | Test-Double und Tests (`python -I test_data_engine.py`) |
+| `depth_reader.py`, `test_depth_reader.py` | Leser für die L2-Dateien des FOB Depth-Recorders (`fob-depth-1`, siehe `research/atas-depth-recorder/README.md`). Streamt, prüft CRC und baut das Orderbuch zu jedem Zeitpunkt nach (`book_at`, fail closed bei Lücken). Tests: `python -I test_depth_reader.py` |
 
 Parquet-Felder: `timestamp_utc` (ns, Auflösung 100 ns), `trading_day`, `instrument`, `contract`, `price`, `price_ticks`,
 `volume`, `aggressor_side`, `aggressor_source`, `bid`, `ask`, `trade_id`, `source_sequence`, `recorder_sequence`,

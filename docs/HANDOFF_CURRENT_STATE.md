@@ -1,6 +1,37 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-25, ~05:50 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-25, ~09:45 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## Studien 25 und 21 durchgefallen, Kontroll-GIFs, Trade-Replay, DOM-Rekorder gebaut (2026-12-25, ~09:45 MEZ) – `feature/project-genesis`
+
+- **Studie 25** (Nutzer-Kritik am S23-GIF vom 12.01.2021): strenge Abfolge Retest → Heavy Absorption in der POI-Zone (± 4 Ticks) →
+  Aggression auf 4RxV, dazu 1 min (Bubbles) und 5 min (SuperTrend), HVN 15/30/60, Min-/Max-Delta je Kerze, Trailing an Struktur (X1) bzw.
+  Orderflow-Zone (X2), Ziel 2R (X3), ALL/NY/LN.
+  - Eingefroren STUDY25-v1 vor dem Lauf; Register 115–117.
+  - **Durchgefallen:** OOS 74 Trades, −212 USD, PF 0,88, p 0,66; 2019/2020 −72 USD.
+  - Beschreibend: Grundeinstellung ohne Filter +1.959 USD in DEV (p 0,076), aber in NY schlagen Placebo-Zonen die echten. Details:
+    `docs/genesis/STUDY25_ERGEBNIS.md`.
+- **6 Kontroll-GIFs** Studie 25 (Download-Ordner `GENESIS_GIFs_2026-12-25`, Dateien 40–45). Jeder Trade ist unabhängig nachgerechnet,
+  zusätzlich ist das Signal aus dem rekonstruierten Tageszustand neu erzeugt. Werkzeuge `gif25_*` liegen nur im Scratchpad.
+- **Dashboard:** GENESIS-Trade-Replay (Backend `/api/research/genesis/trade-replay`, React `GenesisTradeReplay`) und `bestNet` nur aus
+  DEV-Einträgen (Audit).
+- **DOM-Rekorder** (`research/atas-depth-recorder`, Leser `research/data-engine/depth_reader.py`): gebaut und getestet, **nicht
+  installiert.** Die Installation braucht die Freigabe des Nutzers und einen ATAS-Neustart.
+- **ES-Daten:** DEV-Fenster fertig (911 Tage komplett, 21 PARTIAL, davon 5 Feiertage; 1 SOURCE_INVALID am 2021-04-16). Der volle Bereich
+  2019-05-06..2026-12-11 lädt automatisch (`run-full.log`).
+- **Studie 21 (NQ/ES, Divergenz + SMT): durchgefallen.** Automatisch gestartet um 09:17 (878/886 gemeinsame DEV-Tage), Register 118
+  (**118 Einträge**).
+  - OOS 406 Trades, −3.442 USD, PF 0,72, p 0,97.
+  - SMT in allen 16 Varianten negativ; DIV nur 4 von 96 positiv.
+  - Familie „zweiter Markt im Minutentakt“ geschlossen. `docs/genesis/STUDY21_ERGEBNIS_DEV.md`.
+- **Review Studie 25** (unabhängiger Agent): kein Blick in die Zukunft, kleine Protokollabweichungen ohne Einfluss auf das Urteil (siehe
+  `ARBEITSBERICHT_2026-12-25.md`, Abschnitt 7a).
+  - `rollguard.py` öffnete Manifeste reservierter Zeiträume. Jetzt liest es nur bis zum DEV-Ende; bis dahin rechnet es nachweislich
+    identisch, mit neuem Test.
+- **Nächste Schritte:**
+  1. DOM-Rekorder nur mit Freigabe installieren (ATAS-Neustart ohne laufende Aufnahme).
+  2. Forward-Daten ab 14.12.2026 für Ideen, die nur nachträglich auf DEV gefunden wurden.
+  3. GEX/OMM nur mit gekauften Daten (Freigabe).
 
 ## Studie 24 Intraday-Momentum: durchgefallen (2026-12-25, ~05:50 MEZ) – `feature/project-genesis`
 

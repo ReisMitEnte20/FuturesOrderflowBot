@@ -102,7 +102,9 @@ public sealed class GenesisResearchService
         var studies = reg.GroupBy(e => e.Study).Select(g =>
         {
             var exps = g.ToList();
-            var best = exps.Where(e => e.Net is not null).OrderByDescending(e => e.Net).FirstOrDefault();
+            // Die Oberfläche zeigt „bestes Netto (DEV)“: nur Einträge des Entwicklungsblocks zählen. Robustheits-/Stressjahre
+            // (Y2019/Y2020) sind Prüfblöcke und dürfen nicht als bestes Ergebnis erscheinen (Audit 2026-12-25).
+            var best = exps.Where(e => e.Net is not null && e.Block == "DEV").OrderByDescending(e => e.Net).FirstOrDefault();
             var (proto, resDoc) = Docs(g.Key);
             return new StudyGroup(g.Key, exps.Count, exps.Count(e => e.Passed == true), exps.Sum(e => e.Trades ?? 0), best?.Net, best?.Strategy,
                 exps.Max(e => e.Utc), exps, proto, resDoc);

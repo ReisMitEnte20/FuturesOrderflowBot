@@ -1,0 +1,11 @@
+{
+ "version": "STUDY25-v1",
+ "frozenUtc": "2026-12-25T07:43:56Z",
+ "rule": "Studie 25 (strenge Abfolge Retest -> Absorption in der Zone -> Aggression; 4RxV + 1 min + 5 min + HVN, MNQ-Ticks): Protokoll, Runner und Tests vor dem ersten Lauf eingefroren; Aenderung nur als neue Version.",
+ "experimentRunsAtFreeze": 114,
+ "sha256": {
+  "docs/genesis/STUDY25_PROTOKOLL.md": "2e9f7b522761ed732f09a45b0284cd82d9a08c899e3e10f6ee5de978e9fdfd04",
+  "research/genesis-engine/study25.py": "560a0c6b11b5176c9bcd865a4df83ec15c9f1c251caef14f3026858f7ac69c39",
+  "research/genesis-engine/test_study25.py": "0af8d45cb810b33ba3cc9cbcc68450eefd827071c81d24d888cc09c81ed25300"
+ }
+}

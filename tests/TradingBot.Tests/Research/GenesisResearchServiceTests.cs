@@ -88,6 +88,30 @@ public sealed class GenesisResearchServiceTests : IDisposable
     public void Horizon_seconds(string h, int s) => GenesisResearchService.Seconds(h).Should().Be(s);
 
     [Fact]
+    public void Best_net_counts_only_the_development_block_never_robustness_or_stress_years()
+    {
+        var repo = Path.Combine(_base, "repo_blocks");
+        var reg = Path.Combine(repo, "docs", "genesis", "register");
+        Directory.CreateDirectory(reg);
+        File.WriteAllLines(Path.Combine(reg, "EXPERIMENT_LOG.jsonl"), new[]
+        {
+            """{"utc":"2026-12-25T04:44:08Z","strategy":"STUDY24/INTRADAY-MOMENTUM","configId":"WF","block":"DEV","result":{"trades":184,"net":932.58,"pf":1.168,"pass":false}}""",
+            """{"utc":"2026-12-25T04:44:08Z","strategy":"STUDY24/INTRADAY-MOMENTUM","configId":"R12","block":"Y2019","result":{"net":-316.76,"pass":false}}""",
+            """{"utc":"2026-12-25T04:44:08Z","strategy":"STUDY24/INTRADAY-MOMENTUM","configId":"R12","block":"Y2020","result":{"net":1056.34,"pass":false}}""",
+            """{"utc":"2026-12-25T03:10:09Z","strategy":"STUDY22B/ORB-BASIS","configId":"B","block":"Y2019","result":{"trades":73,"net":485.76,"pass":false}}""",
+        });
+        var tick = Path.Combine(_base, "TickDB_blocks");
+        Directory.CreateDirectory(tick);
+        var v = new GenesisResearchService(repo, new DataCenterService(tick, Path.Combine(tick, "_state")), _base).Get(DateTimeOffset.UtcNow);
+
+        v.Studies.Single(s => s.Study == "STUDY24").BestNet.Should().Be(932.58);   // nicht das Stressjahr 2020 (1.056,34)
+        var b = v.Studies.Single(s => s.Study == "STUDY22B");
+        b.BestNet.Should().BeNull();                                                // nur Prüfjahre -> kein „bestes Netto (DEV)“
+        b.BestStrategy.Should().BeNull();
+        b.Variants.Should().Be(1);
+    }
+
+    [Fact]
     public void Without_repo_root_register_is_empty_and_noted()
     {
         var v = new GenesisResearchService(null, new DataCenterService(Path.Combine(_base, "none"), Path.Combine(_base, "none_state")), _base).Get(DateTimeOffset.UtcNow);

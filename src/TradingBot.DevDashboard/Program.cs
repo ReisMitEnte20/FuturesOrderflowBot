@@ -59,6 +59,9 @@ builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Researc
 // Forschungs-Trade-Ledger (nur lesen; erzeugt von research/genesis-engine/export_ledger.py außerhalb des Repos).
 builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Research.ResearchLedgerService(
     sp.GetRequiredService<TradingBot.DevDashboard.Services.Research.GenesisResearchService>()));
+// Trade-Replay einzelner Forschungs-Trades (nur lesen; erzeugt von research/genesis-engine/export_trades.py außerhalb des Repos).
+builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Research.ResearchTradeReplayService(
+    sp.GetRequiredService<TradingBot.DevDashboard.Services.Research.GenesisResearchService>()));
 builder.Services.AddSingleton<TradingBot.DevDashboard.Services.Demo.DemoControlService>();
 // Prop-Readiness Gate T (nur lesen, vorregistrierte Schwellen aus docs/PROP_READINESS_GATES.md). Schaltet nichts frei.
 builder.Services.AddSingleton<TradingBot.DevDashboard.Services.Demo.PropGateService>();
@@ -630,6 +633,18 @@ lg.MapGet("/variants/{study}/{variant}/days", (string study, string variant, Tra
 lg.MapGet("/bars/{day}", (string day, TradingBot.DevDashboard.Services.Research.ResearchLedgerService l) =>
 {
     try { var b = l.Bars(day); return b is null ? Results.NotFound(new { error = "Für diesen Tag gibt es keine Ledger-Balken." }) : Results.Content(b, "application/json"); }
+    catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
+});
+// Trade-Replay (Tick für Tick, mit unabhängiger Nachrechnung): Studienliste, Trade-Liste einer Studie, ein Trade. Nur lesen.
+lg.MapGet("/trade-replay", (TradingBot.DevDashboard.Services.Research.ResearchTradeReplayService r) => Results.Content(r.Studies().ToJsonString(), "application/json"));
+lg.MapGet("/trade-replay/{study}", (string study, TradingBot.DevDashboard.Services.Research.ResearchTradeReplayService r) =>
+{
+    try { var x = r.Index(study); return x is null ? Results.NotFound(new { error = "Für diese Studie wurden keine Trades exportiert (export_trades.py)." }) : Results.Content(x, "application/json"); }
+    catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
+});
+lg.MapGet("/trade-replay/{study}/{id}", (string study, string id, TradingBot.DevDashboard.Services.Research.ResearchTradeReplayService r) =>
+{
+    try { var x = r.Trade(study, id); return x is null ? Results.NotFound(new { error = "Trade nicht gefunden." }) : Results.Content(x, "application/json"); }
     catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
 });
 

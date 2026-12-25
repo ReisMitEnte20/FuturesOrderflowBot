@@ -39,4 +39,11 @@
     <ProjectReference Include="..\..\src\TradingBot.Pulse24\TradingBot.Pulse24.csproj" />
   </ItemGroup>
 
+  <!-- FOB Depth-Recorder: Format/Schreiber/Aufnahme-Logik ohne ATAS-Typen direkt mitkompiliert. Der Indikator selbst
+       (FobDepthRecorder.cs) braucht die ATAS-DLLs und bleibt draußen. -->
+  <ItemGroup>
+    <Compile Include="..\..\research\atas-depth-recorder\DepthFormat.cs" Link="DepthRecorder\Source\DepthFormat.cs" />
+    <Compile Include="..\..\research\atas-depth-recorder\DepthRecorderCore.cs" Link="DepthRecorder\Source\DepthRecorderCore.cs" />
+  </ItemGroup>
+
 </Project>
