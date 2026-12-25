@@ -23,6 +23,11 @@ main. Reservierte Zeiträume (ab 2. Halbjahr 2024) wurden nicht gelesen.
   - Eine Variante (Trend, 60 min halten) sah auf 2023/24 gut aus (PF 1,81), auf 2021/22 aber flach. **Studie 28** hat sie
     unverändert auf 2019/2020 geprüft, mit Daten, die diese Logik nie gesehen hat: 72 Trades, PF 0,98, −15,86 USD,
     **durchgefallen** (Abschnitt 3d). Die Auffälligkeit war Zufall.
+  - **Studie 29** hat den bisher besten Kandidaten, Studie 7 K02 (Entwicklungsdaten +6.510 USD, PF 1,18), zum ersten Mal auf
+    neuen Daten geprüft: 2019/2020 mit 255 Trades, PF 0,73, **−3.976 USD**, jedes Quartal negativ. **Durchgefallen**
+    (Abschnitt 3e).
+  - **Damit gibt es keinen Kandidaten mehr**, der außerhalb seiner Entwicklungsdaten besteht. Das ist ernüchternd, aber besser
+    jetzt auf historischen Daten als später mit echtem Geld.
 - **ES-Download ist fertig:** 1.914 Tage vollständig, 52 mit Lücken (nutzbar mit Lückenmaske), 17 Markt geschlossen, 2 Quelle
   ungültig. Beide Download-Monitore laufen (Abschnitt 4).
 - Der Rechner war knapp an Arbeitsspeicher; der Schutz hat einen Lauf einmal gestoppt (Abschnitt 5).
@@ -131,7 +136,7 @@ drei Gewinner und drei Verlierer gewählt.
 - Auf 2021/22 sieht vieles gut aus (Studie 27: alle 24 positiv), auf 2023/24 bricht es weg. Das gleiche Muster hatten die Studien
   21–25.
 - Gezählte Tests bisher: 140, konservativ 170. Je mehr Varianten, desto höher die Hürde für einen echten Treffer.
-- Bisher bester Kandidat bleibt Studie 7 K02 (552 Trades, +6.510 USD, PF 1,18; siehe Gesamtbericht).
+- Der bisher beste Kandidat, Studie 7 K02, ist inzwischen auf neuen Daten durchgefallen (Abschnitt 3e).
 
 ### 3c. Trade-Export fürs Dashboard
 
@@ -167,6 +172,25 @@ drei Gewinner und drei Verlierer gewählt.
 - **Folge:** Die Familie „Kontext + Heavy Absorption + Live-Delta-Flip“ ist mit 57 Varianten in drei Studien geschlossen. Es gibt
   keinen Antrag auf die Validierungsdaten.
 
+### 3e. Studie 29 — der beste Kandidat K02 auf neuen Daten
+
+- **K02:** „Trendtag-Pullback an den RTH-VWAP → halten bis 15:59“ aus Studie 7.
+  - Entwicklungsdaten 2021 bis Juni 2024: 552 Trades, PF 1,18, +6.510 USD.
+  - Das Gate hatte K02 damals knapp verfehlt; außerhalb dieser Daten war es nie geprüft.
+- **Aufbau wie Studie 28:**
+  - eine Hypothese, Regel unverändert;
+  - eingefroren und gepusht vor jedem Lauf (Commit `5f47564c`);
+  - 1-min-Cache für 2019/2020 neu gebaut (418 Tage, Balkensummen = Tick-Summen geprüft);
+  - Gleichheitsprüfung vorab: 13 Trades, identisch mit Studie 7.
+- **Ergebnis: 255 Trades, PF 0,73, −3.975,90 USD; mit 2 Ticks Slippage −4.180,40 USD. 9 von 11 Kriterien verfehlt:
+  durchgefallen.**
+  - 2019: −625,56 USD; 2020: −3.350,34 USD. Jedes der sechs Quartale ist negativ.
+  - Die Zufallsrichtung schneidet in allen 20 Ziehungen besser ab. Die Richtung von K02 war 2019/2020 also aktiv falsch.
+  - Größter Rückgang 4.205 USD.
+- **Folge:** K02 ist verworfen. Sein Gewinn 2021–2023 war ein Regime-Effekt.
+  - Studie 24 zeigte einen ähnlichen Vorzeichenwechsel beim Intraday-Momentum.
+  - Ohne einen vorab bekannten Regime-Schalter ist so etwas nicht handelbar.
+
 ## 4. Daten und Download
 
 - **ES ist komplett:** 1.985 geplante Tage.
@@ -198,7 +222,13 @@ drei Gewinner und drei Verlierer gewählt.
 - **Engine-Ansicht für ältere Studien:** Dafür muss der Kontext (VWAP, Level, Zonen) für diese Trades nachexportiert werden.
 - **ES als eigener Markt:** Die Tick-Parameter (Absorption, Delta-Schwellen, Stop-Abstände) müssen auf die Volatilität von ES
   skaliert werden. Erst dann ist ein ES-Test fair.
-- **Validierung (2. Halbjahr 2024)** bleibt zu. Es gibt keinen Kandidaten; die T60-Variante ist in Studie 28 durchgefallen.
+- **Validierung (2. Halbjahr 2024)** bleibt zu. Es gibt keinen Kandidaten: Die T60-Variante ist in Studie 28 durchgefallen, K02 in
+  Studie 29.
+- **Wie weiter?** Die Muster der letzten Studien sind eindeutig: Was in einem Zeitblock verdient, verliert im nächsten.
+  - Sinnvoll wäre als Nächstes, Regime ausdrücklich zu messen (Volatilität, Trend- gegen Rücklauf-Tage) und erst dann Regeln
+    je Regime vorab festzulegen.
+  - Prüfen müsste man sie auf ES und auf neuen Daten.
+  - Das ist eine neue Forschungsrichtung und braucht deine Entscheidung.
 
 ## 7. Commits (Branch `feature/project-genesis`)
 
@@ -212,7 +242,9 @@ drei Gewinner und drei Verlierer gewählt.
 | `add0e247` | Studie 27 Ergebnis, Register |
 | `6da4ee28` | Dashboard: Regel-Filter in der Trade-Liste; Abendbericht |
 | `9f076e91` | Studie 28 eingefroren vor jedem Lauf |
-| (dieser Commit) | Studie 28 Ergebnis, Register, Bericht ergänzt |
+| `822bd032` | Studie 28 Ergebnis, Register, Bericht ergänzt |
+| `5f47564c` | Studie 29 eingefroren vor jedem Lauf |
+| (dieser Commit) | Studie 29 Ergebnis, Register, Bericht ergänzt |
 
 ## Sicherheit
 

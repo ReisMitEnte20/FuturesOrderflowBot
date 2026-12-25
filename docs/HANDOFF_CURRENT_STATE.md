@@ -1,8 +1,8 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-25, ~19:40 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-25, ~20:00 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
 
-## Engine-Ansicht im Dashboard, Studien 26/27/28 durchgefallen, ES-Download fertig (2026-12-25, ~19:40 MEZ) – `feature/project-genesis`
+## Engine-Ansicht im Dashboard, Studien 26–29 durchgefallen (auch K02), ES-Download fertig (2026-12-25, ~20:00 MEZ) – `feature/project-genesis`
 
 - **Bericht:** `docs/genesis/ARBEITSBERICHT_2026-12-25_ABEND.md`; Berichtsmappe lokal auf F: (nicht im Repo).
 - **Dashboard – Engine-Ansicht** (`EngineView.tsx`, `engineViewDraw.ts`, `lib/engineView.ts`, Commit `1a9188c7`):
@@ -27,6 +27,15 @@
   - Vorab bestand die Gleichheitsprüfung gegen S26: 8 DEV-Tage, 6 Trades identisch.
   - Ergebnis: 72 Trades, PF 0,98, −15,86 USD S1G, 8/10 Kriterien verfehlt, **durchgefallen**.
   - Register 126 → 128. Die Familie S26/27/28 ist geschlossen; kein VAL-Antrag.
+- **Studie 29** (frozen `5f47564c`, `study29.py`): erste Prüfung des besten Kandidaten Studie 7 K02 außerhalb von DEV, auf
+  Y2019/Y2020.
+  - Eigener 1-min-Cache unter `A:/FOB-Data/_state/research/bars1m_y2019_2020`: 418 Tage, 12 PARTIAL ausgelassen.
+  - Gleichheitsprüfung gegen S7 bestanden: 13 Trades identisch.
+  - Ergebnis: 255 Trades, PF 0,73, −3.975,90 USD (S1), jedes Quartal negativ, pDir 1,00, 9/11 Kriterien verfehlt,
+    **durchgefallen**.
+  - Register 128 → 130. **Kein Kandidat übrig.**
+  - Vorschlag (braucht Nutzerentscheidung): Regime explizit messen, dann Regeln je Regime vorab festlegen; Prüfung auf ES und
+    neuen Daten.
 - **ES-Download fertig:** 1.914 vollständig, 52 PARTIAL, 17 geschlossen, 2 SOURCE_INVALID.
   - Fix `05f49515`: Trades außerhalb der Session sind ein Tagesfehler, kein Pausengrund.
   - Monitore: ES :5912, NQ :5911.
