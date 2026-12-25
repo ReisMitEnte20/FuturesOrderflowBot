@@ -1,6 +1,31 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-24, ~21:45 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-25, ~04:30 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## Studien 22/22B NY-ORB + Trade-GIF (2026-12-25, ~04:30 MEZ) – `feature/project-genesis`
+
+- **ATAS-Abo abgelaufen (Nutzer, 25.12.):** kein ATAS mehr. ES-Download über FobApiProbe und Studie 21 sind damit blockiert.
+  Recorder, Bridge und Forward laufen ebenfalls nicht. Studie 21 bleibt Entwurf (`dc65d629`).
+- **Studie 22** (ORB 15/30 min + OR-Volumenprofil + gefilterter Orderflow + Tages-Trend; Nutzerwunsch nach Video und Screenshots):
+  - Ergebnis: Walk-Forward durchgefallen, OOS 157 Trades, +857 USD, PF 1,07, p 0,37–0,54
+    (`docs/genesis/STUDY22_ERGEBNIS_DEV.md`, Register 104).
+  - Beschreibend: Einfaches ORB ohne Filter mit VA-Stop und R2/EOD war in DEV in allen Jahren positiv. Filter, AGR und PT-Ziele
+    haben geschadet.
+- **Studie 22B** (dieselben Regeln ohne Filter, 24 feste Varianten, Test auf Y2019/Y2020, die ORB nie gesehen hat):
+  - Hauptvariante OR15/RET/S_VA/R2: −876 USD, PF 0,93; nur 12/24 Varianten positiv; Rangfolge gegenüber DEV vertauscht
+    (`docs/genesis/STUDY22B_ERGEBNIS.md`, Register 105/106).
+  - Die **ORB-Familie ist geschlossen**. VAL bleibt zu.
+- **Engine-Prüfung per GIF:** 3 Trades Tick für Tick unabhängig nachgerechnet. Fill-Index/-Preis, Stop, Exit-Index/-Preis,
+  Grund und Netto sind identisch mit fastexec.
+  - Werkzeuge: `gif22_extract.py` (venv) und `gif22_render.py` (System-Python mit PIL); dazu die GIFs.
+  - Alles nur im Scratchpad, nie committen (marktdatenabgeleitet).
+- **Nächster Schritt:** braucht eine Entscheidung des Nutzers. Ohne ATAS gibt es keine neuen Daten; DEV ist durch 22 Studien
+  verbraucht. Optionen:
+  - ES/NQ-Daten aus einer anderen, kostenlosen Quelle;
+  - Paper-Forward ohne ATAS (Datenquelle offen);
+  - VAL nur für einen echten Kandidaten (derzeit keiner).
+- Dashboard-Backend (:5034) und Vite (:5899) laufen nicht mehr: Das Backend endete in der Nacht mit Exit-Code 4.
+  Neustart nach Bedarf (Befehle siehe CLAUDE.md).
 
 ## Studie 20 + ES-Vorbereitung (2026-12-24, ~21:45 MEZ) – `feature/project-genesis`
 

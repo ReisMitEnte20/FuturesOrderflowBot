@@ -1,0 +1,11 @@
+{
+ "version": "STUDY22B-v1",
+ "frozenUtc": "2026-12-25T03:07:13Z",
+ "rule": "vor dem ersten Lauf eingefroren; Varianten nach Sichtung der DEV-Beschreibung von Studie 22 festgelegt; Test auf Y2019/Y2020 (fuer ORB unbenutzt); Aenderung nur als neue Version",
+ "experimentRunsAtFreeze": 104,
+ "sha256": {
+  "docs/genesis/STUDY22B_PROTOKOLL.md": "a3d3a5b58eab6dc3e9438b17b49d3dc208161503b7ddd169d5c44efc8e65b92b",
+  "research/genesis-engine/study22b.py": "ded0c4eecf7283c6b384c7ee4c82515a63d966d88bb859a0bd9d4fc6ee37c090",
+  "research/genesis-engine/test_study22b.py": "f47f530e70fb29e2bdcdbda39702fdcf29501704816c999f4e39e2bd47010129"
+ }
+}

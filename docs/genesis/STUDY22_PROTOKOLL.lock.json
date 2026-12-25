@@ -1,0 +1,11 @@
+{
+ "version": "STUDY22-v1",
+ "frozenUtc": "2026-12-25T02:58:28Z",
+ "rule": "vor dem ersten Lauf eingefroren; Idee aus Video-Zusammenfassung/Literatur (ORB), Nutzerwunsch Tages-Trend/Rauschfilter; Aenderung nur als neue Version",
+ "experimentRunsAtFreeze": 103,
+ "sha256": {
+  "docs/genesis/STUDY22_PROTOKOLL.md": "a90f0a7c1b7ba4134405153ef69fca0c90df2ac0d52d0f28f8d0535b8998bce1",
+  "research/genesis-engine/study22.py": "e76153056ae82af3544552720f0ad553978a662845f1f2dc111006b0e3eae5ab",
+  "research/genesis-engine/test_study22.py": "b919a86823e1c2431caab7c17f850e07d40626d48a2e16772ffb702b85dde8c0"
+ }
+}
