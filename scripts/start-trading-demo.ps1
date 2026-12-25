@@ -108,6 +108,22 @@ try {
 $old = Join-Path $env:USERPROFILE 'FOB-Ticks'
 if ((Test-Path $old) -and ($old.TrimEnd('\') -ne $root.TrimEnd('\'))) { Info "Ältere Aufnahmen in $old bleiben unverändert dort (nichts wird verschoben oder gelöscht)." }
 
+# ---------------------------------------------------------------- 2a. Vorwärtsregister: Bridge-Mitschnitte + zentrales Register (docs/FORWARD_OPERATIONS.md)
+$fwdFile = Join-Path $env:APPDATA 'FOB\forward-register.json'
+$capRoot = Join-Path $repo 'artifacts\atas-capture'
+$fwd = $null
+if (Test-Path $fwdFile) {
+    try { $fwd = Get-Content $fwdFile -Raw -Encoding UTF8 | ConvertFrom-Json; if ($fwd.captureRoot) { $capRoot = $fwd.captureRoot } } catch { Warn "forward-register.json unlesbar: $($_.Exception.Message)" }
+    if ($fwd -and $fwd.registerDir -and -not ($fwd.registerDir.TrimEnd('\') -like "$($repo.TrimEnd('\'))\*")) { Info "Zentrales Vorwärtsregister liegt in einem anderen Worktree ($($fwd.registerDir)) – ein hier neu gestartetes Backend nutzt dessen artifacts-Ordner (Artifacts:Root)." }
+    elseif ($fwd) { Ok 'Vorwärtsregister: zentral in diesem Ordner – automatischer Import nach jedem Sessionende.' }
+} else { Info 'Keine Festlegung des Vorwärtsregisters (%APPDATA%\FOB\forward-register.json) – Import nur per Knopf „Neue Sessions einlesen“.' }
+try {
+    $cfree = (New-Object IO.DriveInfo((Split-Path -Qualifier $capRoot))).AvailableFreeSpace / $GB
+    if ($cfree -lt 5) { Fail ("Bridge-Mitschnitte {0}: nur {1:N1} GB frei – Platz schaffen!" -f $capRoot, $cfree) }
+    elseif ($cfree -lt 20) { Warn ("Bridge-Mitschnitte {0}: nur {1:N1} GB frei (die Bridge schreibt je Handelstag etwa 1–3 GB)." -f $capRoot, $cfree) }
+    else { Ok ("Bridge-Mitschnitte: {0} ({1:N1} GB frei)" -f $capRoot, $cfree) }
+} catch { Warn "Laufwerk der Bridge-Mitschnitte ($capRoot) nicht lesbar." }
+
 # ---------------------------------------------------------------- 2b. Front-Kontrakt aus dem CME-Rollkalender (dieselbe Datei wie Adapter, Recorder, Dashboard)
 $front = $null
 try {
@@ -140,6 +156,17 @@ if (Test-Path $recDll) {
     $rv = (Get-Item $recDll).VersionInfo.ProductVersion
     if ($rv -like "$recWant*") { Ok "Tick-Recorder installiert: $rv" } else { Warn "Tick-Recorder installiert: $rv, Repo hat $recWant. Bei geschlossenem ATAS neu bauen (research\atas-tick-recorder\build.ps1) und kopieren." }
 } else { Warn 'Tick-Recorder ist nicht installiert (research\atas-tick-recorder\build.ps1, dann DLL nach %APPDATA%\ATAS\Indicators kopieren).' }
+if ((Test-Path $recDll) -and ((Get-Item $recDll).VersionInfo.ProductVersion -like '1.3.0*')) {
+    Warn 'Tick-Recorder 1.3.0 hat einen bekannten Fehler: Nach dem Nachladen beim ATAS-Start löscht das Zusammenführen die offene Live-Datei – danach gehen Live-Ticks verloren. 1.3.1 behebt das (Installation nur bei geschlossenem ATAS).'
+}
+# PULSE R5 Guard 125 (getrennt von B/R0; teilt sich die Order-Sperre je Sim-Konto mit B/R0 – nur eine von beiden kann Orders senden)
+$pulseDll = Join-Path $strat 'FobPulseGuard.dll'
+$pulseBuild = Join-Path $repo 'research\atas-pulse-guard\out\FobPulseGuard.dll'
+if (Test-Path $pulseDll) {
+    $ph = (Get-FileHash $pulseDll -Algorithm SHA256).Hash
+    if ((Test-Path $pulseBuild) -and ((Get-FileHash $pulseBuild -Algorithm SHA256).Hash -eq $ph)) { Ok "PULSE R5 Guard 125 installiert (entspricht dem Repo-Build, $($ph.Substring(0,12))…)" }
+    else { Info "PULSE R5 Guard 125 installiert ($($ph.Substring(0,12))…, Stand $((Get-Item $pulseDll).LastWriteTime.ToString('dd.MM. HH:mm'))) – nicht der aktuelle Repo-Build. Aktualisieren nur flach/nicht scharf: research\atas-pulse-guard\Install.ps1" }
+} else { Info 'PULSE R5 Guard 125 ist nicht installiert (optional; docs\PULSE_INSTALLATION.md).' }
 
 # ---------------------------------------------------------------- 4. Backend
 if (Test-Port 5034) {
@@ -149,7 +176,18 @@ if (Test-Port 5034) {
 } elseif ($DryRun) { Info 'würde Backend starten (:5034)' }
 else {
     Info 'Starte Backend (eigenes Fenster, erster Start baut ~1 Minute) …'
-    $cmd = "Set-Location '$repo'; `$host.UI.RawUI.WindowTitle = 'FOB Backend :5034 (nicht schließen)'; dotnet run --project src\TradingBot.DevDashboard\TradingBot.DevDashboard.csproj --launch-profile http"
+    # Zentrales Forward-Register (Marker %APPDATA%\FOB\forward-register.json): liegt es in einem anderen Worktree, liest das Backend
+    # dessen artifacts-Ordner (Artifacts:Root), damit Register, Auto-Import und P1-Referenz nicht doppelt entstehen. Nichts wird kopiert.
+    $artRoot = $null
+    $marker = Join-Path $env:APPDATA 'FOB\forward-register.json'
+    if (Test-Path $marker) {
+        try {
+            $rd = (Get-Content $marker -Raw -Encoding UTF8 | ConvertFrom-Json).registerDir
+            if ($rd) { $cand = (Resolve-Path (Join-Path $rd '..\..\..') -ErrorAction Stop).Path; if ((Split-Path $cand -Leaf) -eq 'artifacts' -and $cand -ne (Join-Path $repo 'artifacts')) { $artRoot = $cand } }
+        } catch { Warn "Register-Marker nicht lesbar – Backend nutzt den eigenen artifacts-Ordner." }
+    }
+    $envSet = if ($artRoot) { Info "Zentrales Register: $artRoot"; "`$env:Artifacts__Root = '$artRoot'; " } else { '' }
+    $cmd = "Set-Location '$repo'; `$host.UI.RawUI.WindowTitle = 'FOB Backend :5034 (nicht schließen)'; ${envSet}dotnet run --project src\TradingBot.DevDashboard\TradingBot.DevDashboard.csproj --launch-profile http"
     Start-Process powershell -ArgumentList '-NoExit', '-NoProfile', '-Command', $cmd -WorkingDirectory $repo | Out-Null
 }
 
@@ -183,7 +221,7 @@ if (-not $DryRun) {
     if (Wait-Url "$api/api/demo/control" 240) { Ok 'Backend antwortet.' } else { Fail 'Backend antwortet nicht – Fenster „FOB Backend“ prüfen.' }
     Info 'Warte auf Dashboard …'
     if (Wait-Url "$ui/" 120) { Ok 'Dashboard antwortet.' } else { Fail 'Dashboard antwortet nicht – Fenster „FOB Dashboard“ prüfen.' }
-    if (-not $NoBrowser) { Start-Process "$ui/demo" | Out-Null; Ok "Geöffnet: $ui/demo" }
+    if (-not $NoBrowser) { Start-Process "$ui/" | Out-Null; Ok "Geöffnet: $ui/ (Kommandozentrale)" }
 }
 
 $c = Get-Json "$api/api/demo/control"
@@ -193,9 +231,21 @@ if ($c) {
     Write-Host "  Kontrollzentrale: $($c.headline)" -ForegroundColor $color
     foreach ($x in ($c.checks | Where-Object { $_.state -eq 'bad' } | Select-Object -First 4)) { Write-Host "   ✕ $($x.label): $($x.hint)" -ForegroundColor Red }
 } else { Write-Host '  Kontrollzentrale noch nicht erreichbar.' -ForegroundColor Yellow }
+$o = Get-Json "$api/api/cc/overview"
+if ($o) {
+    Write-Host ''
+    Write-Host '  Kommandozentrale (read-only):' -ForegroundColor White
+    foreach ($i in ($o.infra | Where-Object { $_.state -in 'error', 'warn' })) { Write-Host "   ! $($i.label): $($i.value)$(if ($i.detail) { ' – ' + $i.detail })" -ForegroundColor Yellow }
+    foreach ($st in $o.strategies) {
+        $sc = if ($st.orderCapable) { 'Green' } elseif ($st.stale -or $st.status -eq 'ERROR') { 'Yellow' } else { 'Gray' }
+        Write-Host ("   {0,-22} {1,-18} {2}" -f $st.id, $st.status, $st.statusText) -ForegroundColor $sc
+    }
+    Write-Host "   Orderfähig: $($o.bots.orderCapable) · scharf: $($o.bots.armed) (scharf schalten nur bewusst in ATAS)" -ForegroundColor White
+}
 Write-Host ''
 $fc = if ($front) { $front } else { 'MNQ-Monatskontrakt' }
 Write-Host ('  In ATAS: ' + $fc + '-Chart 1 Minute, Scale 1 · Strategie „FOB · NY-POC + Eröffnungs-Pullback · DEMO“ (Simulator-Portfolio, Kennung eintragen)') -ForegroundColor White
 Write-Host '  · Indikator „FOB Tick-Recorder (nur lesend)“ (Speicherordner leer lassen). Scharf schalten nur bewusst in ATAS.' -ForegroundColor White
-Write-Host "  Status: $ui/demo   ·   Trades: $ui/demo?a=trades" -ForegroundColor White
+Write-Host '  · PULSE R5 Guard 125 als eigene Strategie, zunächst NICHT scharf. Je Simulator-Portfolio nur EINE Strategie scharf.' -ForegroundColor White
+Write-Host "  Kommandozentrale: $ui/   ·   Recorder-Watchdog: $ui/health   ·   Demo-Status: $ui/demo" -ForegroundColor White
 Write-Host ''

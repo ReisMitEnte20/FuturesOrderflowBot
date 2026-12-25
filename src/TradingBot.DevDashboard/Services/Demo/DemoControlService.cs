@@ -70,7 +70,10 @@ public sealed class DemoControlService
             var bl = Arr(S, "account", "blockers");
             string kind = Str(S, "account", "kind") ?? Str(S, "accountKind") ?? "unbekannt";
             bool approvedSet = Bool(S, "account", "approvedSet") == true;
-            c.Add(ok ? new("sim", "Simulator eindeutig erkannt", "ok", $"ATAS meldet Kontoart „{kind}“, kein Echtgeld, keine Wiedergabe; Portfolio freigegeben", null)
+            // Herkunft ehrlich nennen: ATAS Sim meldet keine Kontoart – der Adapter leitet sie aus dem Besitzer-Connector ab (account.kindSource).
+            string? src = Str(S, "account", "kindSource");
+            string basis = src is null ? $"ATAS meldet Kontoart „{kind}“" : $"Kontoart „{kind}“ – {src}";
+            c.Add(ok ? new("sim", "Simulator eindeutig erkannt", "ok", $"{basis}; kein Echtgeld, keine Wiedergabe; Portfolio freigegeben", null)
                 : new("sim", "Simulator eindeutig erkannt", "bad", bl.FirstOrDefault() ?? $"Kontoart „{kind}“ – nicht freigegeben",
                     !approvedSet ? "In den Strategie-Einstellungen ein ATAS-Simulator-Portfolio wählen und dessen exakte Kennung unter „Freigegebenes Sim-Portfolio“ eintragen. Keine Prop-/Echtgeldkonten."
                     : "Portfolio der Strategie auf das ATAS-Simulator-Portfolio stellen, das unter „Freigegebenes Sim-Portfolio“ steht. Prop- oder Echtgeldkonten werden immer gesperrt."));

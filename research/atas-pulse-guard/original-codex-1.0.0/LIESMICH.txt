@@ -1,0 +1,52 @@
+PULSE R5 GUARD 125 | ATAS SIM | Windows
+=======================================
+Eigenständiger Demo-Prototyp, keine Echt- oder Prop-Konten. Kein ATAS-Fill verifiziert.
+Nutzt R5 V aus PR 30 von ReisMitEnte20/FuturesOrderflowBot (Anchor/Levels),
+angepassten B/R0-Ordercontroller, Journal, Lock und eingebetteten Rollkalender.
+Kein neues Dashboard erforderlich. /demo des bisherigen Bots zeigt NICHT PULSE.
+
+1. ZIP ganz entpacken, z.B. D:\PulseGuard. .NET SDK 8 oder neuer und .NET Desktop Runtime 10 erforderlich.
+   Der Installer verwendet den C#-Compiler direkt. Kein SDK 10 erforderlich.
+   INSTALL.cmd ausführen. Für abweichenden ATAS-Ordner in PowerShell:
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -AtasDir "D:\ATAS"
+   Prüft Kern, baut gegen lokale DLLs und testet Byte-Load. Bei Fehler Ausgabe sichern.
+   Kein automatischer Neustart, keine Order. Ziel: %APPDATA%\ATAS\Strategies\FobPulseGuard.dll
+2. Erst wenn flach und ohne offene Orders: Strategien in ATAS neu laden.
+   Keine laufende B/R0-Instanz auf demselben Sim-Konto. Am besten separates Sim-Portfolio.
+   Die Sperrdatei ist kompatibel mit B/R0 bei dessen Standard-Journalpfad.
+3. MNQ Monatskontrakt laut Kalender, M1, Scale 1, mind. 5 Tage mit Volumenprofil.
+   Rechtsklick > Chart strategien > Other > FOB · PULSE R5 Guard 125 · SIM >
+   hinzufügen. Unten Namen anklicken, ATAS-Sim-Portfolio auswählen. Im Feld
+   Freigegebenes ATAS-Sim-Portfolio dieselbe ID exakt eintragen. Starten.
+4. STATUS.cmd öffnen. Erst prüfen: started=True, richtiger Kontrakt, frische
+   UTC-Ticks. Bei blocker die Ursache beheben. POC ist außerhalb der Fenster
+   ggf. 0. Mindestens 5 Sekunden nach Laden warten. Erst im betreuten Sim-Test:
+   Einstiege erlauben einmal anhaken und OK bestätigen. Häkchen springt danach
+   zurück. Nur frischer Status armed=True ohne blocker ist eine Freigabe.
+   Kein Signal = keine Order. Tageslimits und Pausen können zusätzlich sperren.
+5. Erste Order in ATAS beobachten. Bei Fill Stop und Ziel für die tatsächlich
+   gefüllte Menge, nach Ausstieg Restorders und Position direkt in ATAS prüfen.
+   Neue Einstiege stoppen lässt Schutz aktiv. Eigene Position schließen + sperren
+   zum Beenden; vor Stop/Neuladen Flachstellung und keine Restorders bestätigen.
+   Bei Störung direkt in ATAS Sim kontrollieren. Kein garantierter Schutz bei
+   Trennung, Prozessende oder abgelehnter Order. Ungeklärter vorheriger Lauf
+   sperrt statt Positionen automatisch zu übernehmen. Keine Sperrdateien löschen.
+   Status und Journal: %APPDATA%\FOB\pulse-guard\ (events.jsonl unter Konto/runs).
+   Keine Tick-Aufnahme im Adapter: bisherigen Recorder separat betreiben.
+
+Logik: London 08:00–10:55 Ortszeit; New York 09:30–11:55 Ortszeit.
+Ab dann Close-out; keine Asia-Orders. Kein eigener Feiertagskalender, keine
+verkürzten Handelstage verwenden. Rollkalender zeitlich begrenzt (rolls.json).
+150 vollständige NY-M1-Profile vom vorigen Werktag erforderlich. Erholung
+oder Bruch mit Retest am POC, Bestätigung per Schlusskurs. Kein Delta-Zwang,
+kein 4RxV, kein Trailing. Max. 5 Sekunden alte Signale. Positionsgröße aus
+schlechterem Budget von Minuten-Open und letztem Trade, 6 Ticks Reserve und
+1 USD Roundturn pro MNQ. Bis 125 USD Planrisiko, maximal 5 MNQ, kein Nachkauf.
+Strukturstop und Ziel 2R ab Durchschnittsfill. 10 Einstiege/Tag, davon 3 London.
+Ab +350 oder -250 USD realisiert keine neuen Trades. Nur eigene PULSE-Fills;
+Tagesrechnung mit modellierter Gebühr, nicht Kontosaldo. Slippage und Gaps
+können die Grenzen überschreiten. Sim-Ergebnisse können vom Bericht abweichen.
+
+Entfernen: flach, ohne Orders, Strategie aus Chart entfernen, ATAS schließen,
+nur FobPulseGuard.dll aus Strategies entfernen. Vorgänger ggf. in
+%APPDATA%\FOB\pulse-backup. Keine B/R0-DLL ersetzen.

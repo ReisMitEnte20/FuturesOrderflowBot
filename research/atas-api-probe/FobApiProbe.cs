@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics;
 using System.Globalization;
@@ -21,20 +21,32 @@ namespace FobApiProbe
     /// ob die Antwort vor dem angefragten Beginn abbricht. Referenzfenster werden zusätzlich als Einzelticks gespeichert (Vergleich mit
     /// Live-Mitschnitt und Replay). Ist eine Stufe abgeschnitten (Feed-Tiefe erreicht), werden größere Stufen NICHT mehr angefragt.
     /// Läuft nur im Live-Modus (nicht in der ATAS-Wiedergabe). Der ATAS-Cache wird nicht gelesen.
+    ///
+    /// 1.2.0 – Aufträge per Datei (unabhängig von den ATAS-Einstellungen, die beim Start nicht immer übernommen werden):
+    /// <c>&lt;Ausgabe&gt;\requests\*.json</c> = {"id","instrument","windows":[{"from","to"}],"emptyRetries"}. Nur ein Auftrag, dessen
+    /// "instrument" exakt dem Chart-Instrument entspricht, wird angenommen (Endlos 'MNQ' ≠ Monat 'MNQH7'). Annahme durch atomares
+    /// Umbenennen (eine Instanz je Auftrag). Leere Antworten werden wiederholt (ATAS liefert beim ersten Abruf alter Daten teils 0).
+    /// Ergebnis <c>&lt;Ausgabe&gt;\results\&lt;id&gt;.json</c> (gleiches Format wie der Probe-Bericht), Auftrag danach in <c>requests\done</c>.
     /// </summary>
     [DisplayName("FOB API-Probe (nur lesend)")]
     public class FobApiProbe : Indicator
     {
-        public const string ProbeVersion = "1.0.0";
+        public const string ProbeVersion = "1.2.0";
 
         [Display(Name = "Ausgabeordner (leer = ticksRoot aus %APPDATA%\\FOB\\fob-local.json + \\_api_probe)")]
         public string OutDir { get; set; } = "";
 
-        [Display(Name = "Stufen relativ zu jetzt (z. B. 5m,1h,1d,5d,30d)")]
-        public string Plan { get; set; } = "5m,1h,1d,5d,30d";
+        [Display(Name = "Stufen relativ zu jetzt (z. B. 5m,1h,8d)")]
+        public string Plan { get; set; } = "5m";
 
         [Display(Name = "Referenzfenster UTC (start/ende; mehrere mit ';')")]
         public string RefWindows { get; set; } = "";
+
+        [Display(Name = "Kurzfenster weit zurück: Tage (10 min um 15:00 UTC, Wochenende -> Freitag)")]
+        public string OldWindowDays { get; set; } = "";
+
+        [Display(Name = "Aufträge aus Datei abarbeiten (<Ausgabe>\\requests)")]
+        public bool WatchRequests { get; set; } = true;
 
         [Display(Name = "Zeitlimit je Anfrage (Sekunden)")]
         public int TimeoutSeconds { get; set; } = 300;
@@ -155,6 +167,16 @@ namespace FobApiProbe
                     Execute(new Step { Name = $"ref {a:yyyy-MM-ddTHH:mm}Z..{b:HH:mm}Z", Kind = "ref", From = a, To = b, SaveTicks = true });
                     if (_stop) return;
                 }
+                // 1.1.0: kurze Fenster weit zurück. Trennt „Abfrage höchstens 7 Tage lang“ von „Historie höchstens 7 Tage tief“.
+                foreach (var tok in (OldWindowDays ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (!int.TryParse(tok, NumberStyles.Integer, CultureInfo.InvariantCulture, out var back) || back < 1) { AddError("Tage nicht lesbar: " + tok); continue; }
+                    var day = now.Date.AddDays(-back);
+                    while (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) day = day.AddDays(-1);
+                    var a = day.AddHours(15);
+                    Execute(new Step { Name = $"alt -{back}d {a:yyyy-MM-ddTHH:mm}Z+10m", Kind = "old", From = a, To = a.AddMinutes(10), SaveTicks = true });
+                    if (_stop) return;
+                }
                 foreach (var tok in (Plan ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 {
                     if (ParseSpan(tok) is not { } span) { AddError("Stufe nicht lesbar: " + tok); continue; }
@@ -171,9 +193,104 @@ namespace FobApiProbe
             }
             catch (Exception ex) { lock (_gate) _report["result"] = "Fehler: " + ex.Message; }
             finally { lock (_gate) _report["finishedUtc"] = DateTime.UtcNow; Save(); }
+            if (WatchRequests) WatchLoop();
         }
 
-        private void Execute(Step st)
+        // ===================== 1.2.0: Aufträge per Datei =====================
+
+        private void WatchLoop()
+        {
+            var dir = Path.Combine(_out, "requests");
+            try { Directory.CreateDirectory(dir); Directory.CreateDirectory(Path.Combine(dir, "done")); Directory.CreateDirectory(Path.Combine(_out, "results")); }
+            catch { return; }
+            while (!_stop)
+            {
+                try
+                {
+                    foreach (var f in Directory.GetFiles(dir, "*.json").OrderBy(x => x, StringComparer.Ordinal))
+                    {
+                        if (_stop) return;
+                        TryTake(f);
+                    }
+                }
+                catch { }
+                for (int i = 0; i < 10 && !_stop; i++) Thread.Sleep(500);
+            }
+        }
+
+        private void TryTake(string file)
+        {
+            string text;
+            try { text = File.ReadAllText(file); } catch { return; }
+            string id, instr; var windows = new List<(DateTime A, DateTime B)>(); int retries = 2;
+            try
+            {
+                using var doc = JsonDocument.Parse(text);
+                var r = doc.RootElement;
+                instr = r.TryGetProperty("instrument", out var i) ? i.GetString() ?? "" : "";
+                if (!string.Equals(instr, _instrument, StringComparison.Ordinal)) return;   // anderes Instrument -> nicht anfassen
+                id = r.TryGetProperty("id", out var x) && x.GetString() is { Length: > 0 } s0 ? Safe(s0) : Path.GetFileNameWithoutExtension(file);
+                if (r.TryGetProperty("emptyRetries", out var er) && er.TryGetInt32(out var n)) retries = Math.Clamp(n, 0, 5);
+                foreach (var w in r.GetProperty("windows").EnumerateArray())
+                {
+                    if (!DateTime.TryParse(w.GetProperty("from").GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var a)
+                        || !DateTime.TryParse(w.GetProperty("to").GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var b)
+                        || b <= a || b - a > TimeSpan.FromDays(7))
+                        throw new FormatException("Fenster ungültig (Ende > Beginn, höchstens 7 Tage): " + w.GetRawText());
+                    windows.Add((a, b));
+                }
+            }
+            catch (Exception ex)
+            {
+                if (text.Contains(_instrument, StringComparison.Ordinal)) MoveDone(file, "ungueltig", ex.Message);
+                return;
+            }
+            var taken = file + ".taken-" + Safe(_instrument) + "-" + Environment.ProcessId;
+            try { File.Move(file, taken); } catch { return; }   // eine andere Instanz war schneller
+            var res = new Dictionary<string, object?>
+            {
+                ["probe"] = "FobApiProbe/" + ProbeVersion, ["mode"] = "request", ["requestId"] = id, ["instrument"] = _instrument,
+                ["tickSize"] = InstrumentInfo?.TickSize, ["isReplay"] = false, ["startedUtc"] = DateTime.UtcNow, ["emptyRetries"] = retries,
+            };
+            var steps = new List<Dictionary<string, object?>>();
+            res["steps"] = steps;
+            var resFile = Path.Combine(_out, "results", id + ".json");
+            void SaveRes() { try { string j; lock (_gate) j = JsonSerializer.Serialize(res, new JsonSerializerOptions { WriteIndented = true }); File.WriteAllText(resFile + ".tmp", j); File.Move(resFile + ".tmp", resFile, true); } catch { } }
+            SaveRes();
+            foreach (var (a, b) in windows)
+            {
+                for (int attempt = 0; attempt <= retries && !_stop; attempt++)
+                {
+                    var st = new Step { Name = $"auftrag {a:yyyy-MM-ddTHH:mm}Z..{b:yyyy-MM-ddTHH:mm}Z", Kind = "request", From = a, To = b, SaveTicks = true };
+                    var row = Execute(st, steps, SaveRes);
+                    row["attempt"] = attempt + 1;
+                    if (st.Ticks > 0 || !(bool)(row["answered"] ?? false) || st.Errors.Count > 0) break;
+                    if (attempt < retries) { row["superseded"] = true; Thread.Sleep(5000); }   // leere Antwort: wiederholen, diese Zeile zählt nicht
+                }
+                if (_stop) break;
+            }
+            lock (_gate) { res["result"] = _stop ? "abgebrochen" : "fertig"; res["finishedUtc"] = DateTime.UtcNow; }
+            SaveRes();
+            MoveDone(taken, _stop ? "abgebrochen" : "fertig", null);
+        }
+
+        private void MoveDone(string file, string state, string? why)
+        {
+            try
+            {
+                var dir = Path.Combine(Path.GetDirectoryName(file)!, "done");
+                var name = Path.GetFileName(file);
+                var cut = name.IndexOf(".json", StringComparison.Ordinal);
+                var baseName = cut > 0 ? name[..cut] : name;
+                File.Move(file, Path.Combine(dir, $"{baseName}.{state}.{DateTime.UtcNow:yyyyMMddTHHmmss}Z.json"), true);
+                if (why != null) File.WriteAllText(Path.Combine(dir, $"{baseName}.{state}.txt"), why);
+            }
+            catch { }
+        }
+
+        private void Execute(Step st) => Execute(st, _steps, Save);
+
+        private Dictionary<string, object?> Execute(Step st, List<Dictionary<string, object?>> target, Action save)
         {
             var req = new CumulativeTradesRequest(st.From, st.To, 0, 0);
             st.Mode = req.Mode.ToString();
@@ -201,8 +318,9 @@ namespace FobApiProbe
                 ["ticksInTimeOrder"] = !st.Unordered, ["tickFile"] = st.TickFile == null ? null : Path.GetFileName(st.TickFile),
                 ["errors"] = st.Errors,
             };
-            lock (_gate) _steps.Add(row);
-            Save();
+            lock (_gate) target.Add(row);
+            save();
+            return row;
         }
 
         protected override void OnCumulativeTradesResponse(CumulativeTradesRequest request, IEnumerable<CumulativeTrade> cumulativeTrades)

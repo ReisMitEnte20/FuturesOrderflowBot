@@ -1,6 +1,258 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-20** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-22** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## Historische Ticks über die ATAS-API geklärt (2026-12-23, ~04:30Z) – Branch `feature/pulse-command-center` @ 78ab6fa5+docs
+
+- **Ergebnis:** Endloskontrakt `#MNQH7` (API-Instrument `MNQ`) liefert echte Einzeltrades mit Aggressor bis mind. Juni 2022,
+  ohne Replay, in der Live-Instanz. Nicht rückwärts angepasst; Roll Z6→H7 am 14.12 (= CME-Rollkalender). Tick-für-Tick
+  identisch mit MNQZ6-Replay (03.12) und Recorder-Live (23.12), Zeitstempel ±ms. Details: `docs/PULSE_GLOBAL_DATA_READINESS.md` §7.
+- **Installiert:** Recorder 1.3.3 (Lücke vor erstem Live-Trade; Nacht 22./23.12 nachgeholt, belegt), API-Probe 1.2.0
+  (Aufträge per Datei). Sicherungen in `D:\FOB-AppData\backups\`.
+- **Download-Manager:** `"source": "api"` → eigene DB `F:\ATAS_Data\TickDB-Continuous`; Test 05.–07.01.2026: PARTIAL/COMPLETE/COMPLETE,
+  ≈ 30 s je Tag. Neue Regel: Lücke > 60 s in NY-Kernzeit = PARTIAL. Fix: PARTIAL-Tage wurden nie ersetzt.
+- **Tests:** Data Engine 35/35, C# 1415/1415 (Stand 49f647db).
+- **Offen:** Jahreslauf nur nach Freigabe; Rollkalender vor 03/2023; Data Center für Endlos-DB; Rohdateien-Aufbewahrung;
+  Recorder-Burst-Verlust 21.12 (4.193 Trades) prüfen; PULSE starten/scharf nur durch Nutzer.
+
+## Endloskontrakt als Research-Quelle, API-Reichweite, Verbindungsabbruch (2026-12-23, ~00:40Z) – Branch `feature/pulse-command-center` @ 39de90eb
+
+- **MNQH6 liefert keine Daten (abgelaufen)** → historische Beschaffung über den MNQ-Endloskontrakt (ATAS `#MNQH7@CME`).
+- **Gebaut (a3bb61ed, 39de90eb):** `FobApiProbe` 1.1.0 (alte Kurzfenster), Tick-Qualität im Manifest, Demo-Schutz im
+  Download-Manager, Jahreskalender im Data Center; `MNQ.CONT` als eigene Kennung (Ordner, `contractKind: continuous`,
+  Monatshinweis), keine Vermischung in beide Richtungen, Endlos-Lauf nur in eigener Datenbank (`dlm.check_root_separation`);
+  `api_import.py` (API-Tag → Tick-Datenbank), `compare_ticks.py` (Tick-für-Tick-Vergleich). Tests: Data Engine 31/31,
+  C# 1413/1413, npm 323/323 (Stand a3bb61ed).
+- **Gemessen auf MNQH7 (API):** 7 Tage = maximale Abfragelänge (8-Tage-Abfrage auf genau 7 Tage gekürzt, 13,2 Mio. Ticks
+  in 18,5 s). Kurzfenster 8–60 Tage zurück liefern echte Ticks mit Aggressor; ≥ 120 Tage 0 (MNQH7 damals noch nicht gehandelt).
+- **Recorder 1.3.2:** 16./17./18./21./22.12 MNQH7 vollständig, keine Lücken (22.12-Lücke geschlossen).
+- **Offen:** API-Probe auf dem MNQ-Endlos-Chart (Plan `5m`, Tage 90…1460, RefWindows Dez + Stichproben 2022–2026 +
+  ganzer Tag 05.01.2026) → Reichweite je Jahr, Rollmonat/Preisanpassung, Vergleich gegen MNQZ6 03.12 (Replay-Parquet,
+  unabhängig) und MNQH7 (16.–18.12 stammen selbst aus der API → kein unabhängiger Nachweis). Zweite ATAS-Instanz nicht
+  getestet (eine aktive Sitzung je Konto, eine Rithmic-Anmeldung).
+- **Störung:** Rithmic-Verbindung in ATAS seit 22:29:38Z getrennt (Timeout, kein Auto-Reconnect) → keine Live-Ticks ab
+  23:00Z, PULSE ohne Daten. Nutzer muss in ATAS neu verbinden; Recorder holt die Lücke laut Design nach (noch nicht belegt).
+- **PULSE:** 1.1.1 geladen auf MNQH7, gestartet = nein, scharf = nein; Ordersperre frei. Start/Scharfschalten nur durch Nutzer.
+- **Nächster Schritt:** nach Neuverbindung Endlos-Probe laufen lassen, `compare_ticks.py` + `api_import.py` auswerten,
+  Phase-5-Bericht (12 Fragen). Kein Jahresdownload, keine Orders.
+
+## Recorder 1.3.2, Datenlage PULSE GLOBAL, C:→D: (2026-12-22, ~21:45Z) – Branch `feature/pulse-command-center`
+
+- **Recorder 1.3.2 installiert**, während ATAS geschlossen war. Hash 3096559D…, Backup von 1.3.1 in
+  `D:\FOB-Forward\backup\install-20261222-221645-recorder`.
+  - Neu: `HistoryTradingDays` (Standard 5) und `LiveGapSeconds` (Standard 120).
+  - **Offen:** Prüfung nach dem ATAS-Neustart (Version im Status, Lückenschluss seit 21:16Z, Watchdog). PULSE muss danach von Hand
+    neu scharf geschaltet werden.
+- **Datenlage:** siehe `docs/PULSE_GLOBAL_DATA_READINESS.md`.
+  - Die 7 Tage sind eine API-Grenze (`CumulativeTradesRequest`, 168 h). Replay liefert echte Trades mindestens ab 02.01.2026
+    (Beleg: ATAS-Cache).
+  - Inventur 02.01.–22.12.: 252 Handelstage, davon **2 vollständig, 5 teilweise, 245 fehlen**. Skript
+    `research/tick-inventory/tick_inventory.py`, Tabelle in `D:\FOB-Forward\reports\tick-inventory-20261222`.
+  - Kein Jahresdownload gestartet.
+  - Vor dem Jahreslauf zu klären: (a) Monatskontrakt vs. Endloskontrakt im Replay → Probetag 05.01.2026 nach Freigabe;
+    (e) Recorder nicht auf den Replay-Chart legen, sonst wird `recorder-status.json` überschrieben.
+- **C:→D:** Junctions für `%APPDATA%\ATAS\Cache_v2`, `%APPDATA%\FOB`, `.nuget\packages` und `%LOCALAPPDATA%\NuGet`, Ziel `D:\FOB-AppData\…`.
+  - C: hatte 4,2 GB frei, jetzt 25,0 GB.
+  - Tests: C# 1412/1412 (auch der vorher am Platz gescheiterte DemoControl-Test), Data Engine 19/19.
+
+## Installation und Deployment (2026-12-22, ~20:30Z) – PR #31, Branch `feature/pulse-command-center` @ 7eab9287
+
+- **Gerettete Recorder-Ticks:**
+  - Die gelöschte, aber noch offene Live-Datei (`D:\$Extend\$Deleted\…`) wurde vor dem Schließen von ATAS über ein eigenes
+    Lese-Handle gesichert (`research/atas-tick-recorder/tools`).
+  - Ablage: `D:\FOB-Forward\backup\rescue-20261222-205752\` (rescued-latest.jsonl + Bridge-Kopie source-1).
+  - Vergleich mit der Bridge, 18:14:42–20:14:08Z: 266.186 Ticks **exakt gleich** (ms, Preis, Menge, Seite), 121 Minuten ohne
+    Abweichung.
+  - Die Bridge hat zusätzlich Ticks bis 20:14:21,6Z.
+  - Der Tick-Ordner ist unverändert: Die Tagesdatei 22.12. endet weiter bei 18:14:56,669Z. Die Übernahme der geretteten Ticks ist
+    noch offen.
+- **ATAS** wurde um 20:14:29Z regulär geschlossen (Arbeitsbereich gespeichert). Vorher geprüft: flach, keine Orders, B/R0 gestoppt
+  und nicht scharf, PULSE nicht gestartet.
+- **Installiert** (Hashes = Repo-Build):
+  - Recorder 1.3.1 (F275732E…)
+  - B/R0 1.3.6 (341E5253…, Ladeprüfung 21/21)
+  - PULSE 1.1.0 (A79B7D4F…, 28/28)
+- **Deployment:**
+  - Backend (:5034 / Bridge :5036) und Dashboard (:5899) laufen aus `A:\Projects\FOB-command-center` mit
+    `Artifacts__Root=A:\Projects\FOB-prop-ready\artifacts` (zentrales Register; P1 läuft).
+  - Start: `A:\Projects\FOB-command-center\START-TRADING-DEMO.cmd`.
+- **Tests:** C# 1409/1409 (5 Läufe grün; ein einmaliger, nicht reproduzierbarer Fehlschlag im ersten Lauf, Test unbekannt), npm 320/320, Build ok.
+- **Nach dem ATAS-Neustart geprüft** (Start 20:27:04Z, Recorder 1.3.1):
+  - **Nachladen aus der ATAS-Historie, verglichen mit der Bridge (18:14:42–20:14:21,6Z):**
+    - Anzahl: 266.661 gegen 266.660 Ticks.
+    - Je Minute gleich in Preis, Menge und Seite: 100 %. Auf die Sekunde gleich: 99,996 %.
+    - Die Historie hat ms-Zeitstempel mit Versatz um ca. 1 ms (Median 0, p99 0,8 ms).
+    - Damit ist der Inhalt vollständig wiederhergestellt; die Zeitstempel sind nicht bit-identisch.
+  - **20:14:29–20:27:04Z (ATAS geschlossen):** über die Historie nachgeladen, jede Minute mit Ticks. Meta: keine Lücken,
+    0 Konflikte. Ohne unabhängige Referenz.
+  - **Übergang Historie → live:**
+    - Die Live-Datei beginnt bei 20:27:29,6, die Historie endet bei 20:27:37.
+    - Die Überlappung ist dedupliziert (181 Duplikate, 0 Konflikte).
+    - Die Live-Datei bleibt nach dem Zusammenführen bestehen und wächst (Fix 1.3.1 bestätigt).
+  - **Watchdog:** alle sechs Stufen ok (Datei sichtbar, lesbar, +130 KB/min, Dashboard aktuell).
+  - **Ergebnis:** Tagesdatei 22.12.: 2.336.233 Ticks, Abdeckung London 100 %, NY 91,8 %. Die Rettungsdatei wird für den
+    Bestand nicht gebraucht und bleibt als Sicherung liegen.
+- **Fixes nach der Live-Prüfung** (649e640d):
+  - PULSE-Tagesverlust: Das Vorzeichen war falsch (`DayLoss` ist bereits −250). Folge: Anzeige „Tagesverlustgrenze erreicht“
+    bei 0 USD und Restbudget −250.
+  - MarketHub lädt die Tagesdatei nach dem Nachladen neu.
+  - Das laufende Backend hat diese Fixes noch nicht: Neustart offen (kurze Pause im Bridge-Mitschnitt, nur außerhalb der Sessions).
+- **Uhr:** Der Marktdaten-Hub meldet ein Tick-Alter von ca. −5 s. Die PC-Uhr geht vermutlich ca. 5 s gegenüber der Börsenzeit
+  nach; das ist ungeprüft. Betrifft STALE-Grenzen (10 s); Windows-Zeitsync prüfen.
+
+## Command Center + PULSE R5 Guard 125 (2026-12-22, ~19:15Z) – Branch `feature/pulse-command-center`
+
+- **Worktree und Sicherung:** Worktree `A:\Projects\FOB-command-center`, Basis `feature/prop-readiness` 6abbe937. Sicherungsbranch
+  `backup/vor-command-center-20261222`.
+- **Merges:** main (LLM, PR #28/#29), PR #30 (Codex PulseLab) und PULSE 24 (Claude, Research ohne Edge).
+- **PULSE R5 Guard 125 (Codex):**
+  - Original unverändert archiviert, technisch korrigiert zu **1.1.0** (Handelslogik unverändert).
+  - Parität zur Studie 107/107 (Slippage 2 Ticks) bzw. 106 und 107 (1 und 3 Ticks).
+  - DLL gebaut (`Install.ps1 -BuildOnly`), **nicht installiert**.
+  - Doku: `docs/PULSE_GUARD_ATAS.md`, `PULSE_INSTALLATION.md`, `PULSE_TEST_RESULTS.md`.
+- **Command Center (Backend):**
+  - Gemeinsame Marktdaten `MarketHub` (Recorder-Tagesdatei + Live-Teile, SSE).
+  - `PulseGuardShadow` (ATAS-Kern verlinkt, nur Modell).
+  - `/api/cc/*` read-only.
+  - Doku: `docs/COMMAND_CENTER.md`, `docs/STRATEGY_TELEMETRY.md`.
+- **Forward-Import v2 (Zusatzbewertung):**
+  - Register unverändert; v1 bleibt maßgeblich.
+  - 21.12. London und NY wären mit v2 vollständig (Übergänge 15,7 s und 38,4 s).
+  - Doku: `docs/FORWARD_INGEST_V2.md`.
+- **Kritisch – Recorder 1.3.0 verliert Live-Ticks nach jedem ATAS-Start:**
+  - Ursache: Nach dem Nachladen führt der Recorder auch den laufenden Tag zusammen. `TickDayMerger` löscht dabei die offene
+    Live-Datei, denn der Schreiber öffnet mit `FileShare.Delete`, und unter Windows verschwindet der Name sofort.
+  - Folge: Seit 22.12. ~18:15Z schreibt der Recorder in eine gelöschte Datei; der Teilordner ist leer, `live.written` steigt trotzdem.
+  - Fix: Recorder **1.3.1** (`InUse`-Prüfung, Regressionstest), gebaut, **nicht installiert**.
+  - Installation: ATAS schließen, `research\atas-tick-recorder\out\FobTickRecorder.dll` nach `%APPDATA%\ATAS\Indicators` kopieren.
+    Das Nachladen beim nächsten Start holt die Lücke über die ATAS-Historie nach (168 h).
+  - Ohne Installation gilt: ATAS vor London **nicht neu starten**. Sonst trifft der Fehler den ganzen Handelstag.
+- **B/R0-Adapter 1.3.6** (gebaut, nicht installiert):
+  - Eine abgelehnte oder extern entfernte Schutzorder lässt den Bot jetzt gesperrt (Halt-Latch).
+  - Vorher war nach dem Glattstellen ein neuer Einstieg möglich.
+  - Konfiguration byte-gleich zur installierten 1.3.5.
+- **Startskript:** warnt vor Recorder 1.3.0, prüft den PULSE-Build und zeigt den Zustand der Kommandozentrale. Es schaltet weiterhin
+  **nie** scharf.
+- **Tests:** C# 1402/1402.
+- **Offen:**
+  - Frontend-Redesign (Agent, Worktree `A:\Projects\FOB-cc-frontend`) prüfen und mergen.
+  - npm test/build und Browser-Screenshots.
+  - PR öffnen.
+  - Installationen (Recorder 1.3.1, B/R0 1.3.6, PULSE 1.1.0) nur nach Freigabe und bei geschlossenem bzw. flachem ATAS.
+  - P1-Shadow im Worktree ohne Referenzlauf (`artifacts` fehlen dort) – im Hauptbetrieb (prop-ready) vorhanden.
+
+## Abnahme Tag 2 – Wartungsfenster (2026-12-22, ~18:30Z)
+
+- **22.12. London und NY fehlen vollständig.** ATAS lief nur 03:50–03:54Z, Recorder- und Bridge-Abdeckung 0 %, kein Demo-Handel. Um 18:00:41Z wurde der Rechner neu gestartet. Doku: `%APPDATA%\FOB\recorder-restart-snapshots\LUECKEN-2026-12-22.md`.
+- **Adapter 1.3.5 installiert** bei geschlossenem ATAS, flach (`install.ps1 -AdapterOnly`).
+  - SHA identisch zum Build.
+  - Sicherungen: `atas-demo-install-backups\20261222-190508-v1.3.4` und `%APPDATA%\FOB\rollback\adapter-1.3.4\`.
+  - Wirksam beim nächsten ATAS-Start. Rollback: Dateien aus der Sicherung zurückkopieren.
+- **Backend und Dashboard neu gestartet** (`start-trading-demo.ps1 -NoAtas`). Auto-Import aktiv, Mitschnitte unter `D:\FOB-Forward\atas-capture`; die Aufnahmen vom 21.12. sind dorthin kopiert, SHA geprüft.
+- **Erster Auto-Import:**
+  - London und NY 21.12. „neu“, aber **unvollständig** (ab 08:39:37 bzw. 14:55:19). Ursache: Die Bridge begann bei Neustarts eine neue Datei, und der eingefrorene Import nimmt je Session nur eine Quelle.
+  - Register: 0 vollständig, 2 unvollständig, 16 fehlend. Konto nicht gestartet, P1-Shadow 0 Sessions. Backup nach `D:\FOB-Forward\backup`.
+- **Kontostart frühestens 24.12.:** NY 23.12. vollständig als Vortagsprofil, dann London und NY 24.12. vollständig. Dafür ATAS mit Bridge und Recorder vor 07:30Z starten und **während der Sessions nicht neu starten** (auch keine Chart- oder Strategie-Neustarts).
+- **Gate T:** T1 jetzt mit Sessionabdeckung ≥ 95 %. 21.12. zählt nicht (London 81 %, NY 98 %).
+- **Neu im Dashboard** (Klicktest im echten Browser, 1440 und 390 px): Tagesprotokoll `/api/demo/day`, Kachel „Geld / Brief“ mit Alter, Spalte „Signal → erwartet“. Diagnose: `docs/DEMO_DIAGNOSE_2026-12-21.md`.
+- **Tests:** C# 1355/1355, npm 275/275, `npm run build` OK.
+- **Nicht von Claude** (Herkunft unklar, unverändert gelassen): `config/propfirms/lucid-guard.json` (neu), `docs/alpha4/ALPHA4_PHASE2_RESULTS.md` (geändert).
+- **PULSE 24:** Agent im Worktree `A:\Projects\FOB-pulse24` (`feature/pulse24-multistrategy`, Vorregistrierung 79d42707), nur Shadow, läuft weiter.
+
+## Praktische Abnahme, Tag 1 (2026-12-21, ~09:30Z)
+
+- **Testtrade nicht ausgeführt.** Zwei Versuche wurden abgelehnt:
+  - 08:23Z: „Strategie in ATAS nicht gestartet“.
+  - 09:09Z: „kein Briefkurs (Ask) vom Simulator“. Ursache: `Security.BestAskPrice` bleibt in ATAS 8 im Sim auf 0.
+- **Strategie seit 09:09Z scharf** (London), flat, bisher kein Signal.
+- **Fix gebaut, noch nicht installiert:** Adapter **1.3.5**.
+  - Er führt Geld- und Briefkurs zusätzlich aus `OnBestBidAskChanged` mit.
+  - Nur Kurse, die höchstens 30 s alt sind, sonst null (fail-closed).
+  - Build mit 0 Warnungen, Ladetest OK.
+  - Installation per `install.ps1 -AdapterOnly` und Reload über das Statusleisten-Symbol. Erst wenn flat und nach London oder mit Freigabe. Der Reload schaltet die Strategie unscharf, danach neu scharf schalten und den Testtrade wiederholen.
+- **Gate T (T1):** Die Scharfschaltung durch den Testtrade zählt nicht mehr als „scharfer Tag“ (`PropGateService.TechWindows`, Test ergänzt).
+- **Forward-Register:**
+  - Zentraler Ort: dieses Worktree, `artifacts/strategy-research/forward/b-r0`. Der Marker liegt in `%APPDATA%\FOB\forward-register.json`.
+  - Neue Aufnahmen auf `D:\FOB-Forward\atas-capture`, Backups append-only auf `D:\FOB-Forward\backup`.
+  - Automatischer Import 10 min nach Sessionende: `ForwardAutoIngestService`, `GET/POST /api/backtest/ofv2/forward/auto`, Dashboard-Zeile `fw-auto`. Details: `docs/FORWARD_OPERATIONS.md`.
+  - **Aktiv erst nach dem Neustart des Backends** (Mittagsfenster 11:05–14:20Z). Das laufende Backend ist noch der alte Stand.
+- **Bekannte Adapter-Risiken** (Lib, Installation braucht einen ATAS-Neustart):
+  - Ein Reject oder Fremd-Storno einer Schutzorder setzt nur `HaltReason` und keinen dauerhaften Halt. Nach Flat würde der Bot weiter handeln.
+  - Close-out storniert Stop und Ziel vor der Market-X-Order.
+  - Die X-Order wird nach der Bot-Position bemessen, nicht nach der Plattform-Position. Bei manuellem Schließen kann das eine Gegenposition eröffnen.
+  - Fix vorbereiten. Installation nach NY-Schluss mit Lücken-Doku.
+- **Tests:** C# 1348/1348 und `npm test` 273/273 vor dem Adapter-Fix; PropGate und ForwardAuto 10/10.
+
+## ATAS-Simulator-Einrichtung: Adapter 1.3.2 → 1.3.4, Strategie läuft unscharf (2026-12-21, früh)
+
+- **Ort:** wie unten (`feature/prop-readiness`, Worktree `A:\Projects\FOB-prop-ready`), **nicht committet**.
+- **1.3.2:** „Hinzufügen“ war grau. Ursache: ATAS lädt Strategien als Byte-Array, `Assembly.Location` ist leer. Fix: Lib-Ordner-Fallback auf `%APPDATA%`.
+- **1.3.3/1.3.4:** In ATAS 8.0.16 setzt die Plattform `ChartStrategy.Connector` nie, und „ATAS Sim“ (`OFT.Sbe.SbeConnector`) meldet keine `AccountKind`. Bis 1.3.2 waren Simulator, Verbindung und Stop-Orders deshalb nie bestätigt.
+  - Jetzt: Besitzer-Connector des Portfolios per Typ-Suche.
+  - Die Suche geht durch die Sammel-Fassade `PlatformTradingCore` zum `IConnectorsManager.Connectors`. Von mehreren Haltern zählt der spezifischste; bei Gleichstand gibt es keinen Besitzer und damit eine Sperre.
+  - Kontoart „Simulator“ nur bei Emulations-Connector ohne Broker-FCM/IB. Keine Namensheuristik.
+  - Diagnose `account.owners` enthält nur Typnamen und Portfolio-Anzahlen.
+- **Laufzeit geprüft (ATAS 8.0.16.385):**
+  - Konto = Simulator über SbeConnector, verbunden, Stop-Orders ja.
+  - Freigegebenes Sim-Portfolio exakt gesetzt (Hash `sim-04d0b2280d`).
+  - Strategie gestartet, **nicht scharf**.
+  - Chart MNQH7/M1/Scale 1 ok, NY-Profil ok (Chart-Historie „Tage“ 1 → 3).
+- **Neuladen ohne Neustart:** Nur wenn eine geänderte Strategie-DLL vorliegt, erscheint unten rechts in der Statusleiste ein Chart-Symbol neben der Lizenz-Info. UIA sieht es nicht. Ein Klick lädt die Strategien neu, ohne Lücke in der Tickaufnahme; danach muss die Strategie neu gestartet werden.
+  - Ein ATAS-Neustart war deshalb vermeidbar. Er kostete 52 s Ticks.
+  - Alle Lücken stehen in `%APPDATA%\FOB\recorder-restart-snapshots\LUECKEN-2026-12-21.md`.
+- **Dashboard:** `/demo` zeigt Kontoart und Herkunft korrekt (vorher „Kontoart unbekannt“ bzw. „ATAS meldet“).
+- **Tests:** dotnet AtasDemo+DevDashboard 334/334. Ladeprüfung (wie ATAS, .NET 10) 21/21 Konto-Fälle. Voller Testlauf und npm-Tests stehen vor dem Commit noch aus.
+- **Offen:**
+  - P1-Shadow wertet im Backend dieses Worktrees nicht aus: Referenzlauf `e60-20261211-011303` und Vorwärts-Ledger fehlen hier. Rohdaten (Bridge-Mitschnitt, Tick-Recorder) laufen.
+  - Wo das Vorwärtsregister geführt wird, muss der Nutzer entscheiden.
+- **Nächster Schritt:** Nutzer löst den technischen Testtrade selbst aus und schaltet danach selbst scharf. Danach Commit (nach Freigabe).
+
+## Prop-Readiness: Weg zur ersten Lucid-Evaluation (2026-12-20, abends)
+
+- **Ort:** Branch `feature/prop-readiness` (von main 5471c9ad), Worktree `A:\Projects\FOB-prop-ready`. Nicht gepusht.
+  - Lokal committet ist nur die Vorregistrierung `6abbe937` (`docs/PROP_READINESS_GATES.md`, Gates T/R/S). Sie wurde vor Ansicht der Demo-Ergebnisse festgelegt.
+  - Alles Weitere ist **nicht committet**.
+- **Wichtigster Befund:** Die ATAS-Strategie (1.3.1) ist installiert, lief aber seit dem 14.12. **nie auf einem Chart**.
+  - Das Journal enthält keinen Live-Lauf, nur einen historischen vom 13.11.
+  - Damit steht Gate T bei 0/10 scharfen Tagen und 0/8 Trades. Die Forward-Uhr startet erst, wenn die Strategie im **ATAS-Simulator-Portfolio** läuft; die Lucid/Rithmic-Verbindung liefert dabei nur die Daten.
+- **Neu (nur lesen bzw. nicht angeschlossen):**
+  - `PropGateService` + `GET /api/demo/gates`: wertet Gate T1–T8 aus dem Demo-Journal aus. Gezählt werden nur Läufe ab 14.12, technische und historische Läufe nicht.
+    - Umsetzung der vorregistrierten Kriterien:
+      - T1: Tage mit Gate-Ereignis „Orders erlaubt“.
+      - T3: Stop+Ziel ≤ 5 s nach dem Einstiegs-Fill.
+      - T4: Ausstieg spätestens Sessionende + 2 min (laut config/sessions), am selben Tag.
+      - T5: Front-Kontrakt laut CME-Rollkalender.
+      - T6: Modell-Fill oder begründeter Skip.
+      - T7: |ATAS-Einstieg − Modell-Einstieg| ≤ 2 Ticks im Mittel.
+      - T8: keine Halts ohne Grund und keine abgelehnten Orders.
+  - Dashboard `/demo`: neue Kachel „Weg zur ersten Lucid-Evaluation · Gate T“.
+  - Bobby (lokale KI) bekommt vier neue nur-lesende Kontextquellen: `prop-gate-t`, `demo-control`, `demo-trades` (ohne technische Tests) und `prop-gates`. Darin stehen keine Kontokennungen.
+  - `LucidAccountGuard` (Gate R1–R7) + `config/propfirms/lucid-guard.json`: eine reine Prüffunktion.
+    - Prüft MLL (EOD-Trailing mit Lock), eigenen Tagesstopp 600, Lucid-DLL, max. 3 MNQ, kein Pyramidisieren, keine Einstiege nach 15:30 ET, Glattstellung ab 15:40 ET, Kill-Switch, freigegebenes Konto. Consistency gibt nur eine Warnung aus.
+    - **An keine Order angeschlossen.** Anschluss und Freigabe eines Eval-Kontos brauchen eine ausdrückliche Nutzerfreigabe.
+  - Null-Edge-Kontrolle (`research/alpha4/experiments/null_edge.py`, 300 Wiederholungen mit Zufallsrichtung und P0-Geometrie):
+    - Zufall besteht 5,3 von 129 Fenstern im Mittel (p95 30, max 52). P0 besteht 59/129, p = 0,003.
+    - Geometrie allein besteht also nicht. Die Prüfung ist aber in-sample (P0 wurde auf 2026 ausgewählt) und damit keine unabhängige Bestätigung.
+- **Tests:** dotnet 1331/1331, npm 269/269, Prod-Build ok.
+- **Nächster Schritt (Nutzer, in ATAS):** Chart MNQH7 · 1 Minute · Scale 1 öffnen, die Strategie „FOB · NY-POC + Eröffnungs-Pullback · DEMO“ darauf starten, das ATAS-**Simulator**-Portfolio wählen und freigeben, dann scharf schalten. Danach `/demo` prüfen.
+
+> Stand: **2026-12-22** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## PROJECT PULSE 24 – Tranche 1 (2026-12-22)
+
+- **Ort:** Worktree `A:\Projects\FOB-pulse24`, Branch `feature/pulse24-multistrategy` (Basis `origin/main` 5471c9ad; lokales `main` ist veraltet). Nicht gepusht, nicht gemergt.
+- **Ergebnis: kein Edge.** Register PULSE24-R1 (vor dem Lauf committet): 5 testbare Familien S1/S2/S4/S5/S6 auf NQ 1m 24h (Kaggle, Klasse D),
+  DEV 03.01.2023–28.06.2024 (386 Börsentage). Alle Familien schon **brutto** negativ (−0,55 … −1,82 USD/Trade), netto −1.833 … −3.474 USD, PF 0,72–0,87,
+  Holm-p 1,0. **VAL und Holdout bleiben versiegelt** (Lab erzwingt die Sperre). S3 (Absorption, echter Orderflow) nicht testbar: nur 1 echter Forschungs-Ticktag (03.12.).
+  BE +30 und Trailing machen keine Familie positiv. Details `docs/pulse24/PULSE24_RESULTS.md`.
+- **Gebaut:** `src/TradingBot.Pulse24` (abhängigkeitsfreier kausaler Kern S1–S6, CME-Kalender America/Chicago mit Feiertagen 2023–2027 + Quellen,
+  fail-closed Gate mit persistentem Tageszähler, konservative Simulation, Statistik), `src/TradingBot.Pulse24Lab` (Phasen-/Forward-Sperre),
+  `config/strategies/pulse24.json`, `config/calendars/cme-equity-holidays.json`, `research/pulse24/{data_audit,export_bars}.py`.
+- **Daten-Audit:** Klasse A 0 Forschungstage (18.12. vollständig, aber Forward-Reserve), B 1 Tag (03.12., PARTIAL), C 448 Sessions (vorbelastet), D 767 NQ-Tage 24h.
+- **Tests:** `dotnet test` 1338/1338 (davon 21 neu `Pulse24Tests`), Build 0 Fehler (11 vorbestehende Warnungen, keine aus PULSE 24). Kein npm-Lauf (kein Frontend geändert).
+- **Nicht in Tranche 1:** Multi-Strategy-Umbau, ATAS-Strategie, Dashboard (nur Entwurf `docs/pulse24/MULTI_STRATEGY_ARCHITECTURE.md`). Keine ATAS-Interaktion, keine Orders.
+- **Nächster Schritt:** echte MNQ-Tick-Historie (ATAS-Replay-Jahreslauf, Nutzerentscheidung) für S3/Orderflow; PULSE-24-Shadow ohne Orders auf Forward-Daten;
+  Live-Decision-Dashboard (Ports 5134/5999).
 
 ## PROJECT ALPHA IV – Phase 2: Research Completion (2026-12-20)
 

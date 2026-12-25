@@ -85,6 +85,28 @@ public sealed class TickStoreTests : IDisposable
     }
 
     [Fact]
+    public void Merge_never_deletes_the_part_file_the_live_writer_still_has_open()
+    {
+        // Regression 22.12.2026: Merge (includeToday nach dem Nachladen) löschte die offene Live-Datei; der Schreiber öffnet mit FileShare.Delete,
+        // daher gelang File.Delete, und alle weiteren Live-Ticks gingen in eine gelöschte Datei.
+        using var live = new TickPartWriter(_root, "MNQZ6", "live", _cal);
+        live.Add(T(U(15, 14, 30, 1), 100));
+        live.Flush();
+        var file = live.CurrentFile!;
+        Assert.True(TickDayMerger.InUse(file));
+        var first = TickDayMerger.Merge(_root, "MNQZ6", Day, _cal, U(15, 15, 0));
+        Assert.Equal(1, first.Count);
+        Assert.True(File.Exists(file));                                   // bleibt, weil noch geöffnet
+        live.Add(T(U(15, 14, 30, 2), 100.25m));
+        live.Dispose();
+        Assert.False(TickDayMerger.InUse(file));
+        var second = TickDayMerger.Merge(_root, "MNQZ6", Day, _cal, U(15, 15, 0));
+        Assert.Equal(2, second.Count);                                    // neuer Tick angekommen, alter nicht doppelt
+        Assert.Equal(1, second.Duplicates);
+        Assert.False(File.Exists(file));                                  // jetzt geschlossen → gelöscht
+    }
+
+    [Fact]
     public void Merge_resumes_from_existing_day_file_and_reports_gaps_and_status()
     {
         var (start, end) = _cal.Bounds(Day);
@@ -159,12 +181,65 @@ public sealed class TickStoreTests : IDisposable
 
         using (var w = new TickPartWriter(_root, "MNQZ6", "live", _cal)) w.Add(T(U(15, 14, 0), 100));
         var resumed = TickStorage.PlanBackfill(_root, "MNQZ6", _cal, now, 1, DateTime.MinValue, TimeSpan.FromHours(1));
-        var r1 = Assert.Single(resumed);
+        var r1 = resumed[^1];                                                 // Fortsetzung nach dem letzten Trade
         Assert.Equal(U(15, 14, 0), r1.FromUtc);
         Assert.Equal("nach letztem Trade", r1.Reason);
+        Assert.Single(resumed, r => r.Reason == "nach letztem Trade");
+        Assert.Equal(15, resumed.Count(r => r.Reason == "Lücke Anfang (offener Tag)"));   // 1.3.3: fehlender Anfang 23:00–14:00
 
         var clipped = TickStorage.PlanBackfill(_root, "MNQZ6", _cal, now, 2, U(15, 10, 0), TimeSpan.FromHours(6));
         Assert.All(clipped, r => Assert.True(r.FromUtc >= U(15, 10, 0)));
+    }
+
+    [Fact]
+    public void Open_day_with_late_first_trade_plans_the_missing_start()
+    {
+        // Start in der Tagespause, Verbindung bricht ab, erster Live-Trade erst 03:35Z: der Anfang 23:00–03:35 fehlt.
+        var now = U(16, 3, 40);
+        using (var w = new TickPartWriter(_root, "MNQZ6", "live", _cal)) { w.Add(T(U(16, 3, 35), 100)); w.Add(T(U(16, 3, 39), 101)); }
+        Assert.Equal(U(16, 3, 35), TickStorage.FirstInParts(_root, "MNQZ6", new DateOnly(2026, 12, 16)));
+        var plan = TickStorage.PlanBackfill(_root, "MNQZ6", _cal, now, 1, DateTime.MinValue, TimeSpan.FromHours(1));
+        Assert.Equal(U(15, 23, 0), plan[0].FromUtc);
+        Assert.Equal(U(16, 3, 35), plan[^1].ToUtc);
+        Assert.All(plan, r => Assert.Equal("Lücke Anfang (offener Tag)", r.Reason));
+        Assert.Equal(5, plan.Count);                                                     // 4 h 35 min in Stunden-Stücken
+    }
+
+    [Fact]
+    public void Live_gap_from_recorder_start_to_a_late_first_trade_is_detected()
+    {
+        var g = TickStorage.LiveGap(U(15, 22, 22), U(16, 3, 35), _cal, 120);    // Start 22:22Z (Pause), erster Trade 03:35Z
+        var r = Assert.Single(g);
+        Assert.Equal((new DateOnly(2026, 12, 16), U(15, 23, 0), U(16, 3, 35)), (r.Day, r.FromUtc, r.ToUtc));
+    }
+
+    [Fact]
+    public void Live_gap_inside_the_session_is_planned_for_backfill()
+    {
+        var g = TickStorage.LiveGap(U(15, 14, 30), U(15, 14, 45), _cal, 120);  // Di 09:30–09:45 ET: 15 min kein Trade
+        var r = Assert.Single(g);
+        Assert.Equal(new DateOnly(2026, 12, 15), r.Day);
+        Assert.Equal(U(15, 14, 30), r.FromUtc);
+        Assert.Equal(U(15, 14, 45), r.ToUtc);
+        Assert.Equal("Live-Lücke", r.Reason);
+    }
+
+    [Fact]
+    public void Short_pauses_daily_maintenance_break_and_weekend_are_not_live_gaps()
+    {
+        Assert.Empty(TickStorage.LiveGap(U(15, 14, 30), U(15, 14, 31), _cal, 120));            // 60 s – normal
+        Assert.Empty(TickStorage.LiveGap(U(15, 21, 59, 30), U(15, 23, 0, 30), _cal, 120));    // tägliche Pause 17–18 ET (je Seite nur 30 s)
+        Assert.Empty(TickStorage.LiveGap(U(11, 21, 59, 30), U(13, 23, 0, 30), _cal, 120));    // Fr 17:00 ET – So 18:00 ET
+        Assert.Empty(TickStorage.LiveGap(U(15, 14, 30), U(15, 15, 0), _cal, 0));               // 0 = aus
+    }
+
+    [Fact]
+    public void Live_gap_across_the_daily_break_is_split_per_trading_day()
+    {
+        var g = TickStorage.LiveGap(U(15, 21, 0), U(15, 23, 30), _cal, 120);   // Di 16:00 ET – Di 18:30 ET
+        Assert.Equal(2, g.Count);
+        Assert.Equal((new DateOnly(2026, 12, 15), U(15, 21, 0), U(15, 22, 0)), (g[0].Day, g[0].FromUtc, g[0].ToUtc));
+        Assert.Equal((new DateOnly(2026, 12, 16), U(15, 23, 0), U(15, 23, 30)), (g[1].Day, g[1].FromUtc, g[1].ToUtc));
     }
 
     [Fact]

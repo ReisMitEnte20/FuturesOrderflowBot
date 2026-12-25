@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Paritätsprüfung: ATAS-Kern (Engine/Detector/Risk) gegen die R5-Studie (research/pulse-r5) auf identischen M1-Footprints.
+       CoreDir umschalten: -p:CoreDir=../original-codex-1.0.0/Core prüft das gelieferte Original. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+    <CoreDir Condition="'$(CoreDir)' == ''">../Core</CoreDir>
+    <RollsFile Condition="'$(RollsFile)' == ''">$(CoreDir)/../rolls.json</RollsFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(CoreDir)/*.cs" />
+    <EmbeddedResource Include="$(RollsFile)" LogicalName="rolls.json" />
+  </ItemGroup>
+</Project>

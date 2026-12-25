@@ -10,12 +10,25 @@ Research-only. Keine Orders, keine Broker-Anbindung. Lädt ganze CME-Globex-Hand
 | `globex.py` | Handelstag = 18:00 ET Vortag bis 17:00 ET (UTC-Grenzen, Sommerzeit, Feiertage 2023–2027 ungeprüft), Front-Kontrakt aus `config/calendars/cme-equity-rolls.json` |
 | `tickdb.py` | Aufnahme (`ticks.ndjson` des Recorders) → `MNQ/<Kontrakt>/<Jahr>/<Tag>.parquet` (ZSTD) + `.manifest.json` + `catalog.json` |
 | `dlm.py` | Download-Manager: `plan`, `run`, `status`, `resume` |
+| `api_import.py` | Tagesantwort der ATAS-API (`FobApiProbe`, CumulativeTradesRequest, ≤ 7 Tage je Abfrage) → Tick-Datenbank, Quelle `atas_api_cumulative` |
+| `compare_ticks.py` | Tick-für-Tick-Vergleich zweier Quellen (API-ndjson, TickStore `jsonl.gz`, Parquet): Treffer, Preisversatz, Minuten-Volumen/Delta |
 | `fake_probe.py`, `test_data_engine.py` | Test-Double und Tests (`python -I test_data_engine.py`) |
 
 Parquet-Felder: `timestamp_utc` (ns, Auflösung 100 ns), `trading_day`, `instrument`, `contract`, `price`, `price_ticks`,
 `volume`, `aggressor_side`, `aggressor_source`, `bid`, `ask`, `trade_id`, `source_sequence`, `recorder_sequence`,
 `data_source`, `replay_mode`, `replay_speed`, `quality_flags`. Nicht gelieferte Werte (bid/ask/trade_id) bleiben leer.
 Keine Deduplizierung nach Zeit/Preis/Menge.
+
+## Endloskontrakt (Continuous) – nur Research-Quelle
+
+- Kennung `<Instrument>.CONT` (z. B. `MNQ.CONT`), Ablage `MNQ/MNQ.CONT/<Jahr>/…`, Manifest `contractKind: continuous`,
+  Flag `continuous_contract`, `evidence.continuousFrontHint` (Monat aus dem ATAS-Namen, z. B. `#MNQH7@CME` → `MNQH7`).
+- Quelle muss nachweislich Endlos sein (`#…@CME` oder reines Symbol `MNQ`); Monatsdaten werden nie als Endlos
+  übernommen und umgekehrt (`ValueError`).
+- **Eigene Datenbank:** `dlm.py` verweigert einen Endlos-Lauf in einer Datenbank mit Monatskontrakten und umgekehrt.
+- Replay-Probe erhält `expectContract: "continuous"` (Gate in `ReplaySpeed.ContractGate`).
+- Die Monatskontraktpflicht der handelnden ATAS-Strategien bleibt unverändert; Endlos-Daten dienen nur der Recherche,
+  bis Rollverhalten, Preisanpassung, Aggressor und Volumen gegen Monatsaufnahmen geprüft sind (`compare_ticks.py`).
 
 ## Status je Tag
 

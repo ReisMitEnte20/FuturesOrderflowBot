@@ -17,6 +17,19 @@
     <ProjectReference Include="..\TradingBot.Alpha\TradingBot.Alpha.csproj" />
   </ItemGroup>
 
+  <!-- Command Center: PULSE R5 Guard 125 – derselbe Kern wie der ATAS-Adapter (research/atas-pulse-guard/Core), nur verlinkt.
+       Controller.cs (Ordersteuerung) wird bewusst NICHT eingebunden: das Backend rechnet nur Shadow, sendet nie Orders. -->
+  <ItemGroup>
+    <Compile Include="..\..\research\atas-pulse-guard\Core\Anchor.cs" Link="PulseCore\Anchor.cs" />
+    <Compile Include="..\..\research\atas-pulse-guard\Core\Levels.cs" Link="PulseCore\Levels.cs" />
+    <Compile Include="..\..\research\atas-pulse-guard\Core\Guard.cs" Link="PulseCore\Guard.cs" />
+    <Compile Include="..\..\research\atas-pulse-guard\Core\Telemetry.cs" Link="PulseCore\Telemetry.cs" />
+    <Compile Include="..\..\research\atas-pulse-guard\Core\Journal.cs" Link="PulseCore\Journal.cs" />
+    <Compile Include="..\..\research\atas-pulse-guard\Core\RollCalendar.cs" Link="PulseCore\RollCalendar.cs" />
+    <Compile Include="..\..\research\atas-pulse-guard\Core\FuturesContract.cs" Link="PulseCore\FuturesContract.cs" />
+    <EmbeddedResource Include="..\..\research\atas-pulse-guard\rolls.json" LogicalName="rolls.json" Link="PulseCore\rolls.json" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>

@@ -1,0 +1,540 @@
+{
+ "note": "CME-Globex-Handelszeiten Equity-Index-Futures (NQ/MNQ) fuer PULSE 24. Boersenzeit America/Chicago. Regulaer So-Fr 17:00-16:00 CT, taegliche Wartungspause 16:00-17:00 CT, Wochenende Fr 16:00 - So 17:00. Die fruehere Pause 15:15-15:30 CT entfiel ab Handelstag 28.06.2021 (CME-Einreichung an CFTC). Ausserhalb validFrom..validTo sperrt der Kalender (fail-closed).",
+ "timeZone": "America/Chicago",
+ "regular": {
+  "open": "17:00",
+  "close": "16:00",
+  "weekendCloseDay": "Friday",
+  "weekendOpenDay": "Sunday"
+ },
+ "rule": "closeCt = Handelsschluss bzw. Halt am Datum (CT); null = ganzer Tag geschlossen (die Sitzung ab 17:00 des Vortags findet nicht statt). Wiedereroeffnung immer 17:00 CT desselben Datums, sofern kein Wochenende. verified=false: nur nach Regel/indirekt belegt - vor Live-Nutzung gegen die CME-Tabelle pruefen.",
+ "sources": {
+  "regularHours": "CME Micro E-mini FAQ (Suchauszug) und Zeiten in den offiziellen CME-Holiday-PDFs",
+  "pause1515Removed": "https://www.cftc.gov/sites/default/files/filings/orgrules/21/06/rule061421cmedcm001.pdf",
+  "holidayCalendar": "https://www.cmegroup.com/tools-information/holiday-calendar.html",
+  "access": "cmegroup.com war am 21.12.2026 automatisiert nicht abrufbar (403/Timeout); offizielle Dokumente ueber Archiv-Snapshots gelesen, sonst Sekundaerquellen (DTN IQFeed, Ironbeam, AMP)"
+ },
+ "knownDataGaps": [
+  {
+   "from": "2025-11-27",
+   "to": "2025-11-28",
+   "note": "CME-Globex-Ausfall (Kuehlung Rechenzentrum CyrusOne CHI1), Zeiten nicht verifiziert; im Backtest als Datenluecke behandeln"
+  }
+ ],
+ "validFrom": "2022-12-26",
+ "validTo": "2027-12-31",
+ "days": [
+  {
+   "date": "2022-12-26",
+   "name": "Christmas Day (observed)",
+   "closeCt": null,
+   "source": "Regel; nur Warm-up-Bereich",
+   "sourceKind": "secondary",
+   "verified": false
+  },
+  {
+   "date": "2023-01-02",
+   "name": "New Year's Day (observed)",
+   "closeCt": null,
+   "source": "https://iqhelp.dtn.com/christmas-new-year-holiday-hours-2022/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2023-01-16",
+   "name": "Martin Luther King Jr. Day",
+   "closeCt": "12:00",
+   "source": "https://iqhelp.dtn.com/martin-luther-kind-jr-holiday-hours-2023/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2023-02-20",
+   "name": "Presidents Day",
+   "closeCt": "12:00",
+   "source": "https://www.cmegroup.com/files/presidents-day.pdf",
+   "sourceKind": "official",
+   "verified": true
+  },
+  {
+   "date": "2023-04-07",
+   "name": "Good Friday (NFP, abbreviated session)",
+   "closeCt": "08:15",
+   "source": "https://www.cmegroup.com/files/good-friday.pdf",
+   "sourceKind": "official",
+   "verified": true
+  },
+  {
+   "date": "2023-05-29",
+   "name": "Memorial Day",
+   "closeCt": "12:00",
+   "source": "https://www.cmegroup.com/trading-hours/files/memorial-day-2023.pdf",
+   "sourceKind": "official",
+   "verified": true
+  },
+  {
+   "date": "2023-06-19",
+   "name": "Juneteenth",
+   "closeCt": "12:00",
+   "source": "https://www.cmegroup.com/trading-hours/files/juneteenth-2023.pdf",
+   "sourceKind": "official",
+   "verified": true
+  },
+  {
+   "date": "2023-07-03",
+   "name": "Independence Day Eve",
+   "closeCt": "12:15",
+   "source": "https://www.cmegroup.com/trading-hours/files/4th-of-july-2023.pdf",
+   "sourceKind": "official",
+   "verified": true
+  },
+  {
+   "date": "2023-07-04",
+   "name": "Independence Day",
+   "closeCt": "12:00",
+   "source": "https://www.cmegroup.com/trading-hours/files/4th-of-july-2023.pdf",
+   "sourceKind": "official",
+   "verified": true
+  },
+  {
+   "date": "2023-09-04",
+   "name": "Labor Day",
+   "closeCt": "12:00",
+   "source": "https://www.cmegroup.com/trading-hours/files/labor-day-2023.pdf",
+   "sourceKind": "official",
+   "verified": true
+  },
+  {
+   "date": "2023-11-23",
+   "name": "Thanksgiving Day",
+   "closeCt": "12:00",
+   "source": "https://www.cmegroup.com/trading-hours/files/thanksgiving-day-2023.pdf",
+   "sourceKind": "official",
+   "verified": true
+  },
+  {
+   "date": "2023-11-24",
+   "name": "Day after Thanksgiving",
+   "closeCt": "12:15",
+   "source": "https://www.cmegroup.com/trading-hours/files/thanksgiving-day-2023.pdf",
+   "sourceKind": "official",
+   "verified": true
+  },
+  {
+   "date": "2023-12-25",
+   "name": "Christmas Day",
+   "closeCt": null,
+   "source": "https://www.cmegroup.com/trading-hours/files/christmas-day-2023.pdf",
+   "sourceKind": "official",
+   "verified": true
+  },
+  {
+   "date": "2024-01-01",
+   "name": "New Year's Day",
+   "closeCt": null,
+   "source": "https://www.cmegroup.com/trading-hours/files/new-years-day-2024.pdf",
+   "sourceKind": "official",
+   "verified": true
+  },
+  {
+   "date": "2024-01-15",
+   "name": "Martin Luther King Jr. Day",
+   "closeCt": "12:00",
+   "source": "https://iqhelp.dtn.com/martin-luther-kind-jr-holiday-hours-2024/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2024-02-19",
+   "name": "Presidents Day",
+   "closeCt": "12:00",
+   "source": "https://iqhelp.dtn.com/presidents-day-holiday-hours-2024/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2024-03-29",
+   "name": "Good Friday",
+   "closeCt": null,
+   "source": "https://www.cmegroup.com/trading-hours.html (Archiv-Snapshot Jan. 2024)",
+   "sourceKind": "official",
+   "verified": true
+  },
+  {
+   "date": "2024-05-27",
+   "name": "Memorial Day",
+   "closeCt": "12:00",
+   "source": "https://iqhelp.dtn.com/memorial-day-holiday-service-hours-2024/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2024-06-19",
+   "name": "Juneteenth",
+   "closeCt": "12:00",
+   "source": "https://iqhelp.dtn.com/juneteenth-2024-holiday-exchange-schedule/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2024-07-03",
+   "name": "Independence Day Eve",
+   "closeCt": "12:15",
+   "source": "https://iqhelp.dtn.com/fourth-of-july-service-hours-2024/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2024-07-04",
+   "name": "Independence Day",
+   "closeCt": "12:00",
+   "source": "https://iqhelp.dtn.com/fourth-of-july-service-hours-2024/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2024-09-02",
+   "name": "Labor Day",
+   "closeCt": "12:00",
+   "source": "https://iqhelp.dtn.com/labor-day-holiday-schedule-2024/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2024-11-28",
+   "name": "Thanksgiving Day",
+   "closeCt": "12:00",
+   "source": "https://www.ironbeam.com/thanksgiving-holiday-futures-trading-hours-2024/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2024-11-29",
+   "name": "Day after Thanksgiving",
+   "closeCt": "12:15",
+   "source": "https://www.ironbeam.com/thanksgiving-holiday-futures-trading-hours-2024/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2024-12-24",
+   "name": "Christmas Eve (keine Abendsitzung)",
+   "closeCt": "12:15",
+   "source": "https://www.ironbeam.com/christmas-holiday-futures-trading-hours-2024/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2024-12-25",
+   "name": "Christmas Day",
+   "closeCt": null,
+   "source": "https://iqhelp.dtn.com/christmas-new-year-holiday-hours-2024/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2025-01-01",
+   "name": "New Year's Day",
+   "closeCt": null,
+   "source": "https://www.cmegroup.com/trading-hours.html (Archiv-Snapshot Jan. 2025)",
+   "sourceKind": "official",
+   "verified": true
+  },
+  {
+   "date": "2025-01-09",
+   "name": "National Day of Mourning (Jimmy Carter)",
+   "closeCt": "08:30",
+   "source": "CME-Pressemitteilung 30.12.2024 (cmegroup.com/media-room, URL-Pfad laut Recherche unplausibel datiert, vor Nutzung pruefen)",
+   "sourceKind": "official",
+   "verified": true
+  },
+  {
+   "date": "2025-01-20",
+   "name": "Martin Luther King Jr. Day",
+   "closeCt": "12:00",
+   "source": "https://iqhelp.dtn.com/martin-luther-kind-jr-holiday-hours-2025/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2025-02-17",
+   "name": "Presidents Day",
+   "closeCt": "12:00",
+   "source": "https://iqhelp.dtn.com/presidents-day-holiday-hours-2025/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2025-04-18",
+   "name": "Good Friday",
+   "closeCt": null,
+   "source": "https://www.cmegroup.com/trading-hours.html (Archiv-Snapshot Jan. 2025)",
+   "sourceKind": "official",
+   "verified": true
+  },
+  {
+   "date": "2025-05-26",
+   "name": "Memorial Day",
+   "closeCt": "12:00",
+   "source": "https://iqhelp.dtn.com/memorial-day-holiday-service-hours-2025/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2025-06-19",
+   "name": "Juneteenth",
+   "closeCt": "12:00",
+   "source": "https://iqhelp.dtn.com/juneteenth-2025-holiday-exchange-schedule-2/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2025-07-03",
+   "name": "Independence Day Eve",
+   "closeCt": "12:15",
+   "source": "https://iqhelp.dtn.com/fourth-of-july-service-hours-2025/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2025-07-04",
+   "name": "Independence Day",
+   "closeCt": "12:00",
+   "source": "https://iqhelp.dtn.com/fourth-of-july-service-hours-2025/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2025-09-01",
+   "name": "Labor Day",
+   "closeCt": "12:00",
+   "source": "https://iqhelp.dtn.com/labor-day-holiday-schedule-2025/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2025-11-27",
+   "name": "Thanksgiving Day",
+   "closeCt": "12:00",
+   "source": "https://www.itiger.com/hant/news/1118273288 (indirekt)",
+   "sourceKind": "secondary",
+   "verified": false
+  },
+  {
+   "date": "2025-11-28",
+   "name": "Day after Thanksgiving (zusaetzlich CME-Globex-Ausfall Rechenzentrum, Datenluecke)",
+   "closeCt": "12:15",
+   "source": "https://www.itiger.com/hant/news/1118273288 (indirekt)",
+   "sourceKind": "secondary",
+   "verified": false
+  },
+  {
+   "date": "2025-12-24",
+   "name": "Christmas Eve (keine Abendsitzung)",
+   "closeCt": "12:15",
+   "source": "https://iqhelp.dtn.com/christmas-new-year-holiday-hours-2025/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2025-12-25",
+   "name": "Christmas Day",
+   "closeCt": null,
+   "source": "https://iqhelp.dtn.com/christmas-new-year-holiday-hours-2025/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2026-01-01",
+   "name": "New Year's Day",
+   "closeCt": null,
+   "source": "https://www.cmegroup.com/trading-hours.html (Archiv-Snapshot Jan. 2026)",
+   "sourceKind": "official",
+   "verified": true
+  },
+  {
+   "date": "2026-01-19",
+   "name": "Martin Luther King Jr. Day",
+   "closeCt": "12:00",
+   "source": "https://www.ironbeam.com/dr-martin-luther-king-jr-holiday-trading-schedule/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2026-02-16",
+   "name": "Presidents Day",
+   "closeCt": "12:00",
+   "source": "https://www.ironbeam.com/presidents-day-holiday-trading-schedule/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2026-04-03",
+   "name": "Good Friday (NFP, abbreviated session)",
+   "closeCt": "08:15",
+   "source": "Status: https://www.cmegroup.com/tools-information/holiday-calendar/files/2026/2026-good-friday-clearing-advisory.pdf ; Zeit: https://www.ironbeam.com/good-friday-2026-futures-trading-hours/",
+   "sourceKind": "official",
+   "verified": true
+  },
+  {
+   "date": "2026-05-25",
+   "name": "Memorial Day",
+   "closeCt": "12:00",
+   "source": "https://www.ironbeam.com/memorial-day-2026-futures-trading-hours/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2026-06-19",
+   "name": "Juneteenth",
+   "closeCt": "12:00",
+   "source": "https://www.ironbeam.com/juneteenth-2026-futures-trading-schedule/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2026-07-03",
+   "name": "Independence Day (observed)",
+   "closeCt": "12:00",
+   "source": "https://www.ironbeam.com/independence-day-2026-futures-trading-schedule/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2026-09-07",
+   "name": "Labor Day",
+   "closeCt": "12:00",
+   "source": "https://www.ironbeam.com/labor-day-trading-schedule-2026/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2026-11-26",
+   "name": "Thanksgiving Day",
+   "closeCt": "12:00",
+   "source": "https://www.ironbeam.com/thanksgiving-futures-trading-hours-2026/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2026-11-27",
+   "name": "Day after Thanksgiving",
+   "closeCt": "12:15",
+   "source": "https://www.ironbeam.com/thanksgiving-futures-trading-hours-2026/",
+   "sourceKind": "secondary",
+   "verified": true
+  },
+  {
+   "date": "2026-12-24",
+   "name": "Christmas Eve (keine Abendsitzung)",
+   "closeCt": "12:15",
+   "source": "https://www.ampfutures.com/news/christmas-holiday-trading-schedule (abgeleitet)",
+   "sourceKind": "secondary",
+   "verified": false
+  },
+  {
+   "date": "2026-12-25",
+   "name": "Christmas Day",
+   "closeCt": null,
+   "source": "https://www.cmegroup.com/tools-information/holiday-calendar/files/2026/2026-christmas-clearing-advisory.pdf",
+   "sourceKind": "official",
+   "verified": true
+  },
+  {
+   "date": "2027-01-01",
+   "name": "New Year's Day",
+   "closeCt": null,
+   "source": "https://www.cmegroup.com/tools-information/holiday-calendar/files/2026/2027-new-years-clearing-advisory.pdf",
+   "sourceKind": "official",
+   "verified": true
+  },
+  {
+   "date": "2027-01-18",
+   "name": "Martin Luther King Jr. Day",
+   "closeCt": "12:00",
+   "source": "https://www.cmegroup.com/tools-information/holiday-calendar.html (nur Datum, Zeit nach Regel)",
+   "sourceKind": "official",
+   "verified": false
+  },
+  {
+   "date": "2027-02-15",
+   "name": "Presidents Day",
+   "closeCt": "12:00",
+   "source": "https://www.cmegroup.com/tools-information/holiday-calendar.html (nur Datum, Zeit nach Regel)",
+   "sourceKind": "official",
+   "verified": false
+  },
+  {
+   "date": "2027-03-26",
+   "name": "Good Friday",
+   "closeCt": null,
+   "source": "https://www.cmegroup.com/tools-information/holiday-calendar.html",
+   "sourceKind": "official",
+   "verified": true
+  },
+  {
+   "date": "2027-05-31",
+   "name": "Memorial Day",
+   "closeCt": "12:00",
+   "source": "https://www.cmegroup.com/tools-information/holiday-calendar.html (nur Datum, Zeit nach Regel)",
+   "sourceKind": "official",
+   "verified": false
+  },
+  {
+   "date": "2027-06-18",
+   "name": "Juneteenth (observed)",
+   "closeCt": "12:00",
+   "source": "https://www.cmegroup.com/tools-information/holiday-calendar.html (nur Datum, Zeit nach Regel)",
+   "sourceKind": "official",
+   "verified": false
+  },
+  {
+   "date": "2027-07-05",
+   "name": "Independence Day (observed)",
+   "closeCt": "12:00",
+   "source": "https://www.cmegroup.com/tools-information/holiday-calendar.html (nur Datum, Zeit nach Regel)",
+   "sourceKind": "official",
+   "verified": false
+  },
+  {
+   "date": "2027-09-06",
+   "name": "Labor Day",
+   "closeCt": "12:00",
+   "source": "https://www.cmegroup.com/tools-information/holiday-calendar.html (nur Datum, Zeit nach Regel)",
+   "sourceKind": "official",
+   "verified": false
+  },
+  {
+   "date": "2027-11-25",
+   "name": "Thanksgiving Day",
+   "closeCt": "12:00",
+   "source": "https://www.cmegroup.com/tools-information/holiday-calendar.html (nur Datum, Zeit nach Regel)",
+   "sourceKind": "official",
+   "verified": false
+  },
+  {
+   "date": "2027-11-26",
+   "name": "Day after Thanksgiving",
+   "closeCt": "12:15",
+   "source": "https://www.cmegroup.com/tools-information/holiday-calendar.html (nur Datum, Zeit nach Regel)",
+   "sourceKind": "official",
+   "verified": false
+  },
+  {
+   "date": "2027-12-23",
+   "name": "Day before Christmas (observed) - Zeit unbekannt, konservativ 12:15",
+   "closeCt": "12:15",
+   "source": "https://www.cmegroup.com/tools-information/holiday-calendar.html (indirekt)",
+   "sourceKind": "official",
+   "verified": false
+  },
+  {
+   "date": "2027-12-24",
+   "name": "Christmas Day (observed)",
+   "closeCt": null,
+   "source": "https://www.cmegroup.com/tools-information/holiday-calendar.html (nur Datum)",
+   "sourceKind": "official",
+   "verified": false
+  }
+ ]
+}

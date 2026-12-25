@@ -1,0 +1,93 @@
+{
+  "note": "Strategy Registry der Kommandozentrale. Nur Beschreibung und Anzeige – keine Handelsfreigabe, keine Parameter für den Handel. Texte müssen zum Code passen (Quellen je Eintrag).",
+  "strategies": [
+    {
+      "id": "br0",
+      "name": "B/R0 – NY-POC + Opening Pullback",
+      "version": "Adapter 1.3.x · Kern B/R0",
+      "instrument": "MNQ (Front-Monat laut CME-Rollkalender)",
+      "mode": "atas-sim",
+      "origin": "Referenz (Claude), research/atas-demo-strategy + src/TradingBot.AtasDemo",
+      "sources": ["docs/ATAS_DEMO_STRATEGY.md", "src/TradingBot.AtasDemo/Br0LiveEngine.cs"],
+      "logic": {
+        "summary": "Handelt in London und New York Reaktionen am Volumen-POC der NY-Session des vorherigen Wochentags (V1) und zusätzlich einen Rücksetzer nach dem Eröffnungsimpuls (OIP-P). Entscheidung immer erst am Schluss der 1-Minuten-Kerze.",
+        "pois": ["NY-Vortags-POC (09:30–12:00 New Yorker Zeit, Raster 4 Ticks)", "Eröffnungsrange der Session (15 Minuten) und VWAP für OIP-P"],
+        "long": "V1: Berührung und Rückeroberung des POC von oben bzw. Durchbruch nach oben mit gehaltenem Rücktest. OIP-P: Aktivierung durch die erste vollständige 5-Minuten-Kerze, die über Range-Hoch und VWAP schließt, Rücklauf an die Kante innerhalb von 10 Minuten, Bestätigungskerze schließt in Impulsrichtung.",
+        "short": "Spiegelbildlich zu Long.",
+        "invalid": ["Kein vollständiges NY-Vortagsprofil (kein V1, kein Ersatzlevel)", "Signal älter als 90 s nach Kerzenschluss", "Position offen (Signal verfällt)", "OIP-P nur vor dem ersten V1-Einstieg des Tages", "Datenlücke im Aktivierungs-/Pullback-Fenster"],
+        "sizing": "Fest 3 MNQ, Market-Order.",
+        "stop": "Signalstop hinter der Struktur (aus dem Detektor).",
+        "exit": "Ziel 2 R ab tatsächlichem Durchschnittsfill (OCO mit dem Stop); Close-out 5 Minuten vor Sessionende.",
+        "limits": ["Höchstens eine Position", "Kein Tagesstopp, kein 4RxV-Wechsel (wie in der Vorregistrierung)"],
+        "notes": ["Signale aus Historie/Replay werden nie gehandelt", "Scharfschalten nur bewusst in ATAS"]
+      },
+      "config": { "qty": 3, "target": "2R ab Fill", "closeOutMinutesBeforeEnd": 5, "maxSignalAgeSeconds": 90 }
+    },
+    {
+      "id": "pulse-r5-guard-125",
+      "name": "PULSE R5 Guard 125",
+      "version": "Adapter 1.1.0 (Codex 1.0.0 + technische Korrekturen)",
+      "instrument": "MNQ (Front-Monat laut CME-Rollkalender)",
+      "mode": "atas-sim",
+      "origin": "Codex-Entwicklung (PR #30, ZIP 22.12.2026), auditiert und korrigiert",
+      "sources": ["research/atas-pulse-guard/Core/Anchor.cs", "research/atas-pulse-guard/Core/Guard.cs", "docs/PULSE_GUARD_ATAS.md", "docs/PULSE24_R5.md"],
+      "logic": {
+        "summary": "Preisreaktion am Volumen-POC der NY-Session des vorherigen Wochentags mit Bestätigung per Schlusskurs auf 1-Minuten-Kerzen. Kein Delta-Zwang, kein 4RxV, kein Trailing. Keine 24-Stunden-Strategie: nur London und New York.",
+        "pois": ["NY-Vortags-POC (09:30–12:00 New Yorker Zeit, alle 150 Minuten mit Footprint erforderlich), Zone ±1 Tick"],
+        "long": "A (Reaktion): Tief berührt die Zone, die letzten 3 Schlusskurse und der letzte 5-Minuten-Schluss lagen darüber, 30 Minuten kein Schluss unter der Zone; danach Schluss über der Zone binnen 2 Minuten, dann Schluss über dem Hoch dieser Rückeroberungskerze binnen 5 Minuten. B (Durchbruch + Rücktest): Schluss über der Zone nach Schluss darunter in den letzten 15 Minuten, Rücktest der Zone binnen 10 Minuten, dann Schluss über dem Hoch der Rücktestkerze binnen 5 Minuten.",
+        "short": "Spiegelbildlich zu Long.",
+        "invalid": ["Schlusskurs auf der falschen Seite der Zone setzt das Setup zurück", "Long- und Short-Signal in derselben Minute (Richtungskonflikt)", "Kein vollständiges NY-Vortagsprofil oder M1-Lücke im Fenster", "CME-Rolltag (Profil aus altem Kontrakt)", "Signal älter als 5 s", "Erste 5 Minuten des Fensters (Vorlauf)"],
+        "sizing": "Dynamisch 1–5 MNQ: Menge = abgerundet( min(125 USD, 250 USD + Tagesergebnis) / ((Stopdistanz in Ticks + 6 Ticks Reserve) × 0,50 USD + 1 USD Roundturn) ), höchstens 5, kein Nachkauf. Gerechnet mit dem schlechteren Wert aus Minuten-Open und letztem Trade.",
+        "stop": "Struktur: 1 Tick hinter dem Extrem seit dem Kontakt.",
+        "exit": "Ziel 2 R ab tatsächlichem Durchschnittsfill (OCO); Close-out London 10:55 Ortszeit, New York 11:55 Ortszeit.",
+        "limits": ["Tagesgewinnstopp +350 USD realisiert", "Tagesverluststopp −250 USD realisiert", "Max. 10 Einstiege je Handelstag, davon max. 3 in London", "Max. eine offene Position", "Pause bis zur übernächsten Minute nach dem Ausstieg"],
+        "notes": ["Stop und Tageslimit sind Planungsgrenzen – Gaps und Slippage können sie überschreiten", "Backtests beruhen auf Minutenprofilen: keine validierte Tick- oder 4RxV-Strategie", "Orderflow-Zeichen (Absorption, Delta-Flip, Divergenz) nur Information"]
+      },
+      "config": { "planRiskUsd": 125, "maxQty": 5, "reserveTicks": 6, "feePerRoundturnUsd": 1, "dayTargetUsd": 350, "dayLossUsd": -250, "maxTrades": 10, "maxLondon": 3, "maxSignalAgeSeconds": 5 }
+    },
+    {
+      "id": "p1-short-shadow",
+      "name": "P1 – Short Only Shadow",
+      "version": "eingefroren (alpha3-shadow)",
+      "instrument": "MNQ",
+      "mode": "shadow",
+      "origin": "ALPHA III/IV Forward-Shadow (eingefrorene Konfiguration config/propfirms/alpha3-shadow.json)",
+      "sources": ["src/TradingBot.DevDashboard/Services/Research/OrderflowV2Service.Shadow.cs", "docs/FORWARD_OPERATIONS.md"],
+      "logic": {
+        "summary": "Variante P1 der eingefrorenen Forward-Shadow-Auswertung: rechnet die B/R0-Kandidaten auf importierten Forward-Sessions nach und nimmt nur Short-Signale. Sendet nie Orders.",
+        "pois": ["wie B/R0 (NY-Vortags-POC, Eröffnungsimpuls)"],
+        "long": "Keine Long-Trades (P1 = Short only).",
+        "short": "Short-Kandidaten aus dem B/R0-Kern auf vollständig importierten Sessions.",
+        "invalid": ["Session unvollständig importiert", "Vortagsprofil fehlt", "Vor dem Kontostart (Vorlauf)"],
+        "sizing": "Laut eingefrorener Shadow-Konfiguration.",
+        "stop": "Wie B/R0-Signalstop.",
+        "exit": "Wie B/R0 (2 R, Close-out).",
+        "limits": ["Nur Auswertung nach Import, nicht in Echtzeit"],
+        "notes": ["Ergebnisse sind Shadow-Rechnungen, keine Fills"]
+      },
+      "config": {}
+    },
+    {
+      "id": "pulse24",
+      "name": "PULSE 24 (Research)",
+      "version": "R1 (Tranche 1)",
+      "instrument": "MNQ / NQ 1m 24h",
+      "mode": "research",
+      "origin": "Claude-Entwicklung (feature/pulse24-multistrategy), src/TradingBot.Pulse24",
+      "sources": ["docs/pulse24/PULSE24_RESULTS.md", "docs/pulse24/PULSE24_RULES.md", "docs/pulse24/PULSE24_REGISTER.md"],
+      "logic": {
+        "summary": "Vorregistrierte 24-Stunden-Familien S1–S6 (Momentum-Ausbruch, Momentum-Pullback, Absorption, Liquidity-Sweep, Transient-Impact-Reversal, Directional-Change). In Tranche 1 hat keine Familie einen Vorteil gezeigt (DEV: Profit Factor 0,72–0,87, alle netto negativ). Validierung und Holdout bleiben versiegelt.",
+        "pois": ["je Familie unterschiedlich (siehe PULSE24_RULES.md)"],
+        "long": "Nicht aktiv – Forschungskandidat ohne Edge.",
+        "short": "Nicht aktiv – Forschungskandidat ohne Edge.",
+        "invalid": ["Keine Freigabe für Shadow- oder Sim-Handel"],
+        "sizing": "1 MNQ in der Forschung.",
+        "stop": "je Familie",
+        "exit": "je Familie",
+        "limits": ["Deaktiviert"],
+        "notes": ["Nicht mit PULSE R5 (Codex) verwechseln"]
+      },
+      "config": {}
+    }
+  ]
+}

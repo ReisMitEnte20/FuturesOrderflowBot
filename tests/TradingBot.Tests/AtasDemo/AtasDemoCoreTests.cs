@@ -127,6 +127,29 @@ public class AtasDemoControllerTests
         r.C.Phase.Should().Be(DemoPhase.Open);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Rejected_or_externally_removed_protection_closes_and_stays_halted(bool rejected)
+    {
+        // Regression: HaltReason wurde gesetzt, Finish() schaltete danach auf Flat – der nächste Einstieg wäre erlaubt gewesen.
+        var r = new Rig();
+        var tag = r.C.OnSignal(Sig(), T0.AddSeconds(1), CloseOut, Ok, 21000m, 21000m)[0].Tag;
+        r.C.OnAccepted(tag, T0.AddSeconds(1));
+        var prot = r.C.OnFill(tag, 3, 21000m, T0.AddSeconds(2), T0.AddSeconds(2), null, "nicht gemeldet", orderDone: true);
+        var stop = prot.OfType<PlaceStop>().Single(); var target = prot.OfType<PlaceLimit>().Single();
+        r.C.OnAccepted(stop.Tag, T0.AddSeconds(2)); r.C.OnAccepted(target.Tag, T0.AddSeconds(2));
+        var close = rejected ? r.C.OnRejected(stop.Tag, T0.AddSeconds(3), "abgelehnt") : r.C.OnCanceled(stop.Tag, T0.AddSeconds(3));
+        var x = close.OfType<PlaceMarket>().Single();
+        x.Buy.Should().BeFalse(); x.Qty.Should().Be(3);   // Long glattstellen = verkaufen
+        r.C.OnAccepted(x.Tag, T0.AddSeconds(3));
+        r.C.OnFill(x.Tag, 3, 20999m, T0.AddSeconds(4), T0.AddSeconds(4), null, "nicht gemeldet", orderDone: true);
+        r.C.OnCanceled(target.Tag, T0.AddSeconds(4));
+        r.C.Phase.Should().Be(DemoPhase.Halted);
+        r.C.HaltReason.Should().Contain("Abgleich");
+        r.C.OnSignal(Sig("br0-v1-newyork-20261214t1510"), T0.AddMinutes(10).AddSeconds(1), CloseOut, Ok, 21000m, 21000m).Should().BeEmpty();
+    }
+
     [Fact]
     public void Rejected_entry_consumes_signal_and_never_resends()
     {

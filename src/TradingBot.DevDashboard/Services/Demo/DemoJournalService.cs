@@ -9,7 +9,10 @@ namespace TradingBot.DevDashboard.Services.Demo;
 public sealed record DemoNow(string State, string Headline, string Why, bool AdapterReporting, string? StatusAgeText, string Feed, string FeedText,
     bool? Armed, bool? OrdersAllowed, IReadOnlyList<string> Blockers, string? Account, string? Mode, string? Contract, string? Strategy, string? StrategyVersion,
     string? AdapterVersion, string? RunId, JsonElement? Position, string? HaltReason, string JournalRoot, DemoInstall Install, string? LastTradeMarketUtc, string? UpdatedUtc,
-    DemoChart? Chart = null, DemoToday? Today = null);
+    DemoChart? Chart = null, DemoToday? Today = null, DemoQuote? Quote = null);
+
+/// <summary>Geld/Brief laut Adapter (ab 1.3.5): Quelle „Security“ (Alter unbekannt) oder „BBO-Ereignis“ mit Alter in ms. Null = Adapter meldet keine Kurse.</summary>
+public sealed record DemoQuote(decimal? Bid, decimal? Ask, string? BidSource, string? AskSource, double? BidAgeMs, double? AskAgeMs, double? MaxAgeSeconds, double StatusAgeSeconds);
 
 /// <summary>Chart-Prüfung des Adapters (Instrument, Zeitrahmen, Scale). Scale = Chart-Tick / Kontrakt-Tick (MNQ: 0,25 → 1; 1,00 → 4).</summary>
 public sealed record DemoChart(bool Ok, IReadOnlyList<string> Blockers, string? Instrument, decimal? PhysicalTick, decimal? ChartTick, decimal? Scale,
@@ -27,7 +30,8 @@ public sealed record DemoTradeRow(string RunId, string SignalId, string Kind, st
     string Decision, IReadOnlyList<string> Blockers, string? SignalText,
     decimal? DemoEntry, decimal? DemoExit, int DemoQty, string? DemoExitReason, string? DemoExitTime, decimal? DemoPoints, decimal? DemoNetUsd, string? DemoFeeSource,
     decimal? ModelEntry, decimal? ModelExit, string? ModelExitReason, string? ModelSkip, decimal? ModelPoints, decimal? ModelNetUsd,
-    bool HasTicks, bool HasBars, IReadOnlyList<DemoFillRow> Fills, bool TechnicalTest, string? Contract = null);
+    bool HasTicks, bool HasBars, IReadOnlyList<DemoFillRow> Fills, bool TechnicalTest, string? Contract = null,
+    decimal? ExpectedFill = null, string? ExpectedSource = null, string? QuoteText = null);
 
 public sealed record DemoReplayBar(string T, decimal O, decimal H, decimal L, decimal C, decimal V);
 public sealed record DemoReplayTick(long T, decimal P, decimal V, int S);
@@ -164,10 +168,22 @@ public sealed class DemoJournalService
             _ => S("waiting") ?? "",
         };
         JsonElement? pos = st.TryGetProperty("position", out var pe) && pe.ValueKind == JsonValueKind.Object ? pe.Clone() : null;
-        string? kind = S("accountKind");
+        // Kontoart: ab Adapter 1.3.3 unter account.kind (abgeleitet + Herkunft account.kindSource); ältere Adapter schrieben accountKind auf oberster Ebene.
+        string? kind = S("accountKind") ?? (st.TryGetProperty("account", out var acc) && acc.ValueKind == JsonValueKind.Object
+            && acc.TryGetProperty("kind", out var ak) && ak.ValueKind == JsonValueKind.String ? ak.GetString() : null);
         string mode = kind == "Simulator" ? (B("ordersAllowed") == true ? "ATAS-Simulator · Orders erlaubt" : "ATAS-Simulator · keine Orders") : kind is null ? "Kontoart unbekannt · keine Orders" : $"Kontoart {kind} · keine Orders (nur Simulator erlaubt)";
         return new DemoNow(state, head, why, reporting, upd is null ? null : $"vor {Age(age)}", feedState, feedText, B("armed"), B("ordersAllowed"), blockers,
-            S("simulatorId"), mode, S("contract"), S("strategy"), S("strategyVersion"), S("adapterVersion"), S("runId"), pos, S("haltReason"), _root, inst, lastTradeMarket, S("updatedUtc"), chart, TodayOf(now));
+            S("simulatorId"), mode, S("contract"), S("strategy"), S("strategyVersion"), S("adapterVersion"), S("runId"), pos, S("haltReason"), _root, inst, lastTradeMarket, S("updatedUtc"), chart, TodayOf(now),
+            QuoteOf(st, age));
+    }
+
+    private static DemoQuote? QuoteOf(JsonElement st, double statusAge)
+    {
+        if (!st.TryGetProperty("quote", out var q) || q.ValueKind != JsonValueKind.Object) return null;
+        decimal? D(string k) => q.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDecimal() : null;
+        double? F(string k) => q.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+        string? S(string k) => q.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        return new DemoQuote(D("bid"), D("ask"), S("bidSource"), S("askSource"), F("bidAgeMs"), F("askAgeMs"), F("maxAgeSeconds"), statusAge);
     }
 
     /// <summary>Heute (UTC-Tag): Signale, gesendete und gesperrte Einstiege, abgeschlossene Demo-Trades und deren Netto nach Gebühren.</summary>
@@ -228,6 +244,7 @@ public sealed class DemoJournalService
         decimal gross = entryF.Concat(fixF).Sum(f => -sign * (f.Qty ?? 0) * (f.Px ?? 0)) + exitF.Sum(f => sign * (f.Qty ?? 0) * (f.Px ?? 0));
         if (!feeReported) fees = costs.Fee * fills.Sum(f => f.Qty ?? 0);
         decimal? dNet = qty > 0 && exitF.Count > 0 && netQty == 0 ? gross * costs.Pv - fees : null;
+        var quote = ev.FirstOrDefault(e => e.Type == "quote");   // ab Adapter 1.3.5: Geld/Brief + erwarteter Fill zum Signalzeitpunkt
         var mf = ev.FirstOrDefault(e => e.Type == "model-fill");
         var mx = ev.FirstOrDefault(e => e.Type == "model-exit");
         var ms = ev.FirstOrDefault(e => e.Type == "model-skip");
@@ -240,7 +257,8 @@ public sealed class DemoJournalService
         if (mx is not null) rows.Add(new DemoFillRow(FillKinds.Model, "Ausstieg", mx.Mt ?? mx.T, mx.Qty ?? 0, mx.Px ?? 0, null, null, null));
         return new DemoTradeRow(run, sig, s.Kind ?? "", s.Session ?? "", s.Day ?? "", s.Side ?? "", s.Mt ?? s.T, s.Ref ?? 0, s.Stop ?? 0, decision, blockers, s.Text,
             de, dx, qty, exit?.Reason, exit?.T, dPts, dNet is null ? null : Math.Round(dNet.Value, 2), qty == 0 ? null : feeReported ? "ATAS-Simulator (gemeldet)" : costs.Src,
-            mf?.Px, mx?.Px, mx?.Reason, ms?.Reason, mPts, mNet is null ? null : Math.Round(mNet.Value, 2), hasTicks, hasBars, rows, tech || IsTech(s.Kind, sig));
+            mf?.Px, mx?.Px, mx?.Reason, ms?.Reason, mPts, mNet is null ? null : Math.Round(mNet.Value, 2), hasTicks, hasBars, rows, tech || IsTech(s.Kind, sig),
+            null, quote?.Px, quote?.Info?.GetValueOrDefault("expectedSource"), quote?.Text);
     }
 
     private static string? RunContract(string runDir)

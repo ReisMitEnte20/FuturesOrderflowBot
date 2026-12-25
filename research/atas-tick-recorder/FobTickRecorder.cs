@@ -31,13 +31,17 @@ namespace FobTicks
     [DisplayName("FOB Tick-Recorder (nur lesend)")]
     public class FobTickRecorder : Indicator
     {
-        public const string RecorderVersion = "1.3.0";
+        public const string RecorderVersion = "1.3.3";
 
         [Display(Name = "Speicherordner (leer = gemeinsamer Ordner aus START-TRADING-DEMO / %APPDATA%\\FOB\\fob-local.json)")]
         public string Root { get; set; } = "";
 
-        [Display(Name = "Historie nachladen: Handelstage (inkl. heute, 0 = aus; 2 = letzter vollständiger Tag + heute)")]
-        public int BackfillDays { get; set; } = 2;
+        // 1.3.2: neuer Einstellungsname, damit gespeicherte Arbeitsbereiche (alter Wert 2) den neuen Standard bekommen.
+        [Display(Name = "Historie nachladen: Handelstage (inkl. heute, 0 = aus; Standard 5 = volle Feed-Tiefe von 7 Tagen)")]
+        public int HistoryTradingDays { get; set; } = 5;
+
+        [Display(Name = "Live-Lücken automatisch nachladen ab Sekunden ohne Trade in der Handelszeit (0 = aus)")]
+        public int LiveGapSeconds { get; set; } = 120;
 
         [Display(Name = "Historie: Stückgröße in Minuten")]
         public int ChunkMinutes { get; set; } = 60;
@@ -58,6 +62,8 @@ namespace FobTicks
         private string _root = "", _rootSource = "", _contract = "";
         private SpaceState _space = new(null, SpaceLevel.Unbekannt, "noch nicht geprüft");
         private long _droppedLive;
+        private DateTime _lastLiveUtc = DateTime.MinValue;   // Börsenzeit des letzten Live-Trades bzw. Startzeit des Nachladens (Lückenerkennung)
+        private long _liveGaps; private object? _lastLiveGap;
         private string _contractNote = "";
         private string? _front, _rollsUntil, _rollsError;
         private DateTime? _pausedSinceUtc;
@@ -114,10 +120,14 @@ namespace FobTicks
             {
                 _live = new TickPartWriter(_root, _contract, _replay == false ? "live" : "replay", _cal);
                 ReadFeed();
-                if (BackfillDays > 0 && _replay == false)
+                if (HistoryTradingDays > 0 && _replay == false)
                 {
-                    var plan = TickStorage.PlanBackfill(_root, _contract, _cal, DateTime.UtcNow, BackfillDays, _earliest, TimeSpan.FromMinutes(Math.Max(5, ChunkMinutes)));
+                    var planNow = DateTime.UtcNow;
+                    var plan = TickStorage.PlanBackfill(_root, _contract, _cal, planNow, HistoryTradingDays, _earliest, TimeSpan.FromMinutes(Math.Max(5, ChunkMinutes)));
                     lock (_gate) foreach (var r in plan) _plan.Enqueue(r);
+                    // 1.3.3: Das Nachladen reicht bis zum Start. Bezugspunkt der Live-Lückenerkennung ist daher der Start – auch wenn
+                    // vor dem ersten Live-Trade die Verbindung abbricht (Start in der Tagespause, Abbruch, erster Trade Stunden später).
+                    _lastLiveUtc = planNow;
                 }
                 MergeOldDays();
                 RequestNext();
@@ -241,6 +251,21 @@ namespace FobTicks
             {
                 var t = Tick.Utc(trade.Time, trade.Price, trade.Volume, Side(trade.Direction));
                 _live.Add(t);
+                // 1.3.2: Feed-Ausfall während der Handelszeit (> LiveGapSeconds ohne Trade) → genau diesen Bereich aus der ATAS-Historie nachladen.
+                // Abgearbeitet vom Timer (RequestNext, alle 5 s); nach dem letzten Teil wird der laufende Tag zusammengeführt (wie beim Start).
+                var prev = _lastLiveUtc;
+                if (t.TimeUtc > prev) _lastLiveUtc = t.TimeUtc;
+                if (LiveGapSeconds > 0 && _replay == false && prev != DateTime.MinValue)
+                {
+                    var gaps = TickStorage.LiveGap(prev, t.TimeUtc, _cal, LiveGapSeconds);
+                    if (gaps.Count > 0)
+                        lock (_gate)
+                        {
+                            foreach (var g in gaps) _plan.Enqueue(g);
+                            _liveGaps += gaps.Count;
+                            _lastLiveGap = new { fromUtc = gaps[0].FromUtc, toUtc = gaps[^1].ToUtc, seconds = Math.Round((gaps[^1].ToUtc - gaps[0].FromUtc).TotalSeconds), erkanntUtc = DateTime.UtcNow };
+                        }
+                }
                 var day = _cal.TradingDay(t.TimeUtc);
                 if (_liveDay is { } d && d != day) { _live.CloseFile(); MergeOldDays(); }   // Tageswechsel: Vortag abschließen
                 _liveDay = day;
@@ -312,7 +337,7 @@ namespace FobTicks
                     space = new { level = _space.Level.ToString(), freeBytes = _space.FreeBytes, text = _space.Text, pausedSinceUtc = _pausedSinceUtc, droppedLive = Interlocked.Read(ref _droppedLive) },
                     mode = _replay == false ? "live" : _replay == true ? "wiedergabe" : "unbekannt (wie Wiedergabe behandelt)",
                     live = new { enabled = RecordLive, written = _live?.Written ?? 0, older = _live?.Older ?? 0, lastUtc = _live?.LastUtc, file = _live?.CurrentFile is { } f ? Path.GetFileName(f) : null },
-                    hist = new { planned = _plan.Count, pending = _pending.Count, ticks = _histTicks, emptyResponses = _histEmpty, withoutTicks = _histNoTicks, older = _histOlder, earliestUtc = _earliest == DateTime.MinValue ? (DateTime?)null : _earliest, recent = _requests.TakeLast(20).ToList() },
+                    hist = new { planned = _plan.Count, pending = _pending.Count, ticks = _histTicks, emptyResponses = _histEmpty, withoutTicks = _histNoTicks, older = _histOlder, earliestUtc = _earliest == DateTime.MinValue ? (DateTime?)null : _earliest, recent = _requests.TakeLast(20).ToList(), liveGaps = _liveGaps, lastLiveGap = _lastLiveGap, historyTradingDays = HistoryTradingDays, liveGapSeconds = LiveGapSeconds },
                     feed = _feed, merges = _merges.TakeLast(20).ToList(), lastError = _lastError,
                 };
             var path = Path.Combine(_root, "recorder-status.json");

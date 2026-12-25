@@ -125,8 +125,9 @@ public sealed class DemoOrderController
         }
         if (tag == t.XTag) { Halt(now, "Glattstellen abgelehnt – bitte in ATAS manuell prüfen"); return Array.Empty<DemoCmd>(); }
         // Schutzorder abgelehnt → ohne Schutz kein offenes Risiko: eigene Position glattstellen und sperren.
+        // Sperre VOR CloseAll vormerken: HaltReason allein hielt nicht – Finish() setzte danach wieder Flat und der nächste Einstieg wäre erlaubt gewesen.
+        t.HaltAfter ??= "Schutzorder abgelehnt – erst nach Abgleich in ATAS wieder freigeben";
         var cmds = CloseAll(now, "Schutzorder abgelehnt – eigene Position glattgestellt");
-        HaltReason = "Schutzorder abgelehnt";
         return cmds;
     }
 
@@ -144,8 +145,8 @@ public sealed class DemoOrderController
         }
         if (!ours && (tag == t.STag || tag == t.TTag) && t.Remaining > 0 && Phase != DemoPhase.Closing)
         {
+            t.HaltAfter ??= "Schutz wurde außerhalb des Bots entfernt – erst nach Abgleich in ATAS wieder freigeben";   // wie oben
             var cmds = CloseAll(now, "Schutzorder außerhalb des Bots entfernt – eigene Position glattgestellt");
-            HaltReason = "Schutz wurde manuell entfernt";
             return cmds;
         }
         if (Phase == DemoPhase.Closing && t.Remaining == 0 && t.Active.Count == 0) Finish(now, t.CloseReason ?? "geschlossen");

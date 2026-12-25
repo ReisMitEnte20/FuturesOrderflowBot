@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework><Nullable>enable</Nullable><OutputType>Exe</OutputType></PropertyGroup><ItemGroup><Compile Include="../Core/*.cs"/><EmbeddedResource Include="../rolls.json" LogicalName="rolls.json"/></ItemGroup></Project>

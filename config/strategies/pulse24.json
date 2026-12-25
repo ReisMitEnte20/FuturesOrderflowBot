@@ -1,0 +1,26 @@
+{
+  "note": "PULSE 24 (Register PULSE24-R1). Research/Shadow. Keine Orders. Werte hier sind die einzige Quelle fuer Kosten/Tick/Kalender im PULSE-24-Kern und -Lab.",
+  "strategyId": "pulse24",
+  "displayName": "FOB · PULSE 24 · Adaptive Orderflow Scalper · DEMO",
+  "instrumentFile": "config/instruments/mnq.example.json",
+  "feeFile": "config/fees/amp-rithmic-mnq.example.json",
+  "calendarFile": "config/calendars/cme-equity-holidays.json",
+  "costs": {
+    "note": "Forschungsstandard wie ALPHA ab 21D: 0,50 USD je Seite und Kontrakt (konservativer als das Beispielprofil 0,39). 1 Tick Slippage je Market-Fill; Limit-Ziel ohne Slippage, Fill erst bei Durchhandeln um targetTradeThroughTicks.",
+    "feePerSideUsdOverride": 0.50,
+    "slippageTicksMarket": 1,
+    "targetTradeThroughTicks": 1
+  },
+  "risk": {
+    "contracts": 1,
+    "maxEntriesPerTradingDay": 5,
+    "maxOpenPositions": 1,
+    "pauseAfterLossMinutes": 15,
+    "dailyLossLimitTicks": 120,
+    "reentrySameFamilyDirectionBars": 10,
+    "noNewEntriesBeforeCloseMinutes": 15,
+    "flattenBeforeCloseMinutes": 5
+  },
+  "primaryExit": { "stopTicks": 40, "targetTicks": 60, "maxHoldMinutes": 60 },
+  "orderPermission": false
+}

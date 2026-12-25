@@ -5,11 +5,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useReplayPlayer } from "@/components/chartreplay/useReplayPlayer";
 import {
-  forwardApi, candlesAt, fullCandles, minuteIndex, visibleBot, visibleMarks, catsOf, cutText, liveVerdict, gap, sameOpportunity, firstMarks, amendmentsOf,
+  forwardApi, candlesAt, fullCandles, minuteIndex, visibleBot, visibleMarks, catsOf, cutText, liveVerdict, gap, sameOpportunity, firstMarks, amendmentsOf, autoLine,
   CATS, VERDICTS, K_FORWARD, K_MISSING, K_PRERUN, K_PENDING, K_AFTERGAP,
-  type FwdView, type FwdReplay, type FwdRecorder, type LiveState, type FwdVerdict, type FwdDecision, type Cat,
+  type FwdView, type FwdReplay, type FwdRecorder, type LiveState, type FwdVerdict, type FwdDecision, type Cat, type ForwardAutoStatus,
 } from "@/lib/forwardApi";
 import { Chip } from "./LucidFlexReport";
+import { ForwardIngestV2Table } from "./ForwardIngestV2Table";
 
 export interface FwState { sess: string | null; probe: boolean; cat: string | null }
 type OnFw = (x: Partial<FwState>) => void;
@@ -54,7 +55,27 @@ function LiveBadge() {
       <span className={writing ? "text-[var(--key)]" : "text-[var(--fg-dim)]"} data-testid="fw-recorder">
         Recorder: {rec?.file ? `${rec.captureId}/${rec.file} · ${(rec.bytes / 1e6).toLocaleString("de-DE", { maximumFractionDigits: 1 })} MB · ${rec.note}` : rec?.note ?? "–"}
       </span>
+      <AutoIngestLine />
     </div>
+  );
+}
+
+/** Automatischer Import (nur lesen): zentrales Register?, letzter und nächster Lauf. Kein Schalter – ein-/ausgeschaltet wird nur über die Festlegung. */
+function AutoIngestLine() {
+  const [a, setA] = useState<ForwardAutoStatus | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let stop = false;
+    const tick = () => forwardApi.auto().then((x) => { if (!stop) { setA(x); setFailed(false); } }).catch(() => !stop && setFailed(true));
+    tick(); const id = window.setInterval(tick, 30000);
+    return () => { stop = true; window.clearInterval(id); };
+  }, []);
+  const l = !a && !failed ? { tone: "warn" as const, text: "Automatischer Import: lade Status …" } : autoLine(failed ? null : a);
+  return (
+    <span className={cn("basis-full", l.tone === "ok" ? "text-[var(--key)]" : l.tone === "bad" ? "text-[var(--red)]" : "text-[var(--gold)]")} data-testid="fw-auto" data-tone={l.tone}
+      title={a ? `Register: ${a.registerDir}\nMitschnitte: ${a.captureRoot}\nSicherung: ${a.backupDir ?? "keine"}\nProtokoll: ${a.logPath}` : undefined}>
+      {l.text}
+    </span>
   );
 }
 
@@ -162,6 +183,7 @@ export function ForwardSection({ state, onState }: { state: FwState; onState: On
             {sessLabel(x.session)} {dDE(x.day)}</button>)}
         </div>
       )}
+      <ForwardIngestV2Table />
       {sel && <ForwardReplay day={sel[0]} session={sel[1]} probe={state.probe} view={view} onClose={() => onState({ sess: null, probe: false })} onSaved={() => load()} />}
       <p className="text-[11px] text-[var(--fg-faint)]">{cf.match.rule} · Kategorien: {[K_FORWARD, K_PRERUN, K_MISSING].join(" / ")}.</p>
     </section>

@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { cn } from "@/lib/utils";
 import {
-  demoApi, nowTone, chartLine, tickLine, cfRow, cfBest, CF_VARIANTS, eventsAt, tickIndexAt, barsAt, protectionAt, modelProtectionAt, replayStart, payoutHeadline,
-  checkSummary, CHECK_MARK, FILL_DEMO, FILL_MODEL, LUCID_SIM, type DemoControl, type CheckState, type DemoNow, type DemoTrade, type DemoReplay, type Tone, type TickDbView, type CfRun,
+  demoApi, nowTone, chartLine, quoteLine, tickLine, cfRow, cfBest, CF_VARIANTS, eventsAt, tickIndexAt, barsAt, protectionAt, modelProtectionAt, replayStart, payoutHeadline,
+  checkSummary, CHECK_MARK, GATE_MARK, gateProgress, STEP_MARK, SETUP_TONE, pocDistance, activeTriggers, type DemoDayTrace, type DemoTraceSession, type PropGateStatus, type GateState, FILL_DEMO, FILL_MODEL, LUCID_SIM, type DemoControl, type CheckState, type DemoNow, type DemoTrade, type DemoReplay, type Tone, type TickDbView, type CfRun,
 } from "@/lib/demoApi";
 import { minuteIndex, candlesAt, fullCandles, forwardApi, type FwdView } from "@/lib/forwardApi";
 import { moneyApi, type MoneyRun, type Persp } from "@/lib/moneyApi";
@@ -36,6 +36,7 @@ export function DemoBot() {
       <header className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold text-[var(--fg)]">Demo-Bot · NY-POC + Eröffnungs-Pullback</h1>
         <span className="text-[12px] text-[var(--fg-dim)]">nur Anzeige – bedient wird in ATAS</span>
+        <Link className="chip text-[var(--fg)]" to="/pulse">PULSE 24 · 4RxV &amp; Simulation ↗</Link>
         <nav className="ml-auto flex gap-1">
           {AREAS.map((a) => (
             <button key={a.key} onClick={() => go({ a: a.key, run: null, sig: null, h: null })} data-testid={`area-${a.key}`}
@@ -57,6 +58,7 @@ function Now() {
   const [ticks, setTicks] = useState<TickDbView | null>(null);
   const [fwd, setFwd] = useState<FwdView | null>(null);
   const [ctl, setCtl] = useState<DemoControl | null>(null);
+  const [gate, setGate] = useState<PropGateStatus | null>(null);
   useEffect(() => {
     let alive = true;
     const load = () => {
@@ -66,6 +68,7 @@ function Now() {
     const slow = () => {
       demoApi.ticks().then((x) => alive && setTicks(x)).catch(() => {});
       forwardApi.view().then((x) => alive && setFwd(x)).catch(() => {});
+      demoApi.gates().then((x) => alive && setGate(x)).catch(() => {});
     };
     load(); slow();
     const id = setInterval(load, 5000), id2 = setInterval(slow, 30000);
@@ -82,6 +85,7 @@ function Now() {
         <div className="mt-1 text-2xl font-semibold text-[var(--fg)]">{n.headline}</div>
         <div className="mt-2 text-[15px] text-[var(--fg)]">{n.why}</div>
       </section>
+      <DayTrace />
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         <Fact label="Konto" value={n.account ?? "kein Konto gemeldet"} sub="gehashte Simulator-Kennung (keine Kontonummer)" />
         <Fact label="Modus" value={n.mode ?? "unbekannt"} sub={n.armed ? "scharf geschaltet" : "nicht scharf (Standard)"} />
@@ -92,10 +96,13 @@ function Now() {
         <Fact label="Strategie / Chart" value={chartLine(n.chart).text} testid="chart-check"
           sub={n.chart ? `Chart-Tick ${n.chart.chartTick ?? "?"} · Kontrakt-Tick ${n.chart.physicalTick ?? "?"} · ${n.chart.chartType ?? "?"} ${n.chart.timeFrame ?? "?"}` : "Prüfung: MNQ, 1 Minute, Scale 1"}
           cls={chartLine(n.chart).ok === false ? "text-[#f0566a]" : chartLine(n.chart).ok ? "text-[var(--fg)]" : "text-[var(--fg-dim)]"} />
+        <Fact label="Geld / Brief (Simulator)" testid="quote" value={quoteLine(n.quote, n.adapterVersion).text} sub={quoteLine(n.quote, n.adapterVersion).sub}
+          cls={quoteLine(n.quote, n.adapterVersion).ok === true ? "text-[var(--fg)]" : quoteLine(n.quote, n.adapterVersion).ok === false ? "text-[#f0c35a]" : "text-[var(--fg-dim)]"} />
         <Fact label="Heute" testid="today" value={n.today ? (n.today.closedTrades ? usd(n.today.netUsd) : "kein abgeschlossener Demo-Trade") : "–"}
           sub={n.today ? `${n.today.signals} Signal(e) · ${n.today.sent} gesendet · ${n.today.blocked} gesperrt · ${n.today.closedTrades} abgeschlossen (nach Gebühren)` : undefined} />
       </div>
       <AccountAndData ticks={ticks} fwd={fwd} />
+      {gate && <GateT g={gate} />}
       {n.blockers.length > 0 && (
         <Box title="Warum keine Orders gesendet würden">
           <ul className="list-disc space-y-1 pl-5 text-[14px] text-[var(--fg)]">{n.blockers.map((b) => <li key={b}>{b}</li>)}</ul>
@@ -110,6 +117,86 @@ function Now() {
           <div className="md:col-span-2 text-[var(--fg-dim)]">Gleichzeitig laufen müssen: ATAS mit dem Chart (MNQ, 1 Minute) und der Strategie „FOB · NY-POC + Eröffnungs-Pullback · DEMO“ – für diese Ansicht zusätzlich das Backend (:5034) und das Dashboard (:5899). Die „OF Live Bridge (read-only)“ wird nicht gebraucht und bleibt lesend.</div>
         </div>
       </Box>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Tagesprotokoll (auch ohne Trade nachvollziehbar)
+const UTC_HM = new Intl.DateTimeFormat("de-DE", { timeZone: "UTC", hour: "2-digit", minute: "2-digit" });
+const hmBoth = (iso: string) => `${UTC_HM.format(Date.parse(iso))} UTC (${DAYF.format(Date.parse(iso))})`;
+function DayTrace() {
+  const [day, setDay] = useState<string>("");
+  const [t, setT] = useState<DemoDayTrace | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () => demoApi.day(day || undefined).then((x) => { if (alive) { setT(x); setErr(null); } }).catch((e) => alive && setErr(String(e?.message ?? e)));
+    load();
+    const id = setInterval(load, 30000);
+    return () => { alive = false; clearInterval(id); };
+  }, [day]);
+  if (err) return <Box title="Tagesprotokoll"><p className="text-[13px] text-[#f0c35a]">Tagesprotokoll nicht verfügbar: {err}</p></Box>;
+  if (!t) return <Box title="Tagesprotokoll"><p className="text-[var(--fg-dim)]">Lade …</p></Box>;
+  const trig = activeTriggers(t);
+  const cur = t.sessions.find((x) => x.phase === "läuft") ?? t.sessions.find((x) => x.phase === "geplant") ?? t.sessions[t.sessions.length - 1];
+  const dist = cur ? pocDistance(cur) : null;
+  return (
+    <section className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5" data-testid="day-trace">
+      <div className="flex flex-wrap items-baseline gap-3">
+        <h2 className="text-[16px] font-semibold text-[var(--fg)]">Tagesprotokoll {t.day}</h2>
+        <span className="text-[12px] text-[var(--fg-dim)]">{t.source}{t.contract ? ` · ${t.contract}` : ""}</span>
+        <label className="ml-auto text-[12px] text-[var(--fg-dim)]">Tag <input type="date" value={day || t.day} onChange={(e) => setDay(e.target.value)} data-testid="trace-day"
+          className="ml-1 rounded border border-[var(--line)] bg-[var(--bg-2)] px-2 py-0.5 text-[var(--fg)]" /></label>
+      </div>
+      <div className="grid gap-3 md:grid-cols-3">
+        <Fact label="Nächstes Mal handeln darf der Bot" value={t.nextTrade} sub={t.nextTradeDetail} testid="trace-next" />
+        <Fact label="NY-POC (Vortagsprofil)" testid="trace-poc"
+          value={cur?.pocLower != null ? `${pts(cur.pocLower)} – ${pts(cur.pocUpper)}` : "kein NY-POC"}
+          sub={cur?.pocLower != null ? `${cur.pocProfile ?? ""}${dist != null ? ` · letzter Kurs ${pts(cur.lastClose)} = ${dist === 0 ? "in der Zone" : `${pts(Math.abs(dist))} Punkte ${dist > 0 ? "darüber" : "darunter"}`}` : ""}` : cur?.pocMissing ?? undefined} />
+        <Fact label="Aktuell relevante Triggerpreise" testid="trace-triggers"
+          value={trig.length ? trig.slice(0, 3).map((g) => `${g.kind} ${g.label} ${pts(g.price)}`).join(" · ") : "keine offenen Trigger"}
+          sub={trig.length ? trig.slice(0, 3).map((g) => `${g.label}: ${g.dist == null ? "" : `${pts(Math.abs(g.dist))} Pkt. ${g.dist > 0 ? "über" : "unter"} dem Kurs – `}${g.text}`).join(" | ") : "Session beendet oder Setups bereits entschieden"} />
+      </div>
+      <div className="grid gap-3 xl:grid-cols-2">{t.sessions.map((s) => <TraceSession key={s.key} s={s} />)}</div>
+      <ul className="list-disc pl-5 text-[12px] text-[var(--fg-dim)]">{t.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+    </section>
+  );
+}
+
+function TraceSession({ s }: { s: DemoTraceSession }) {
+  return (
+    <div className="rounded-lg border border-[var(--line)] p-4" data-testid="trace-session" data-session={s.key}>
+      <div className="flex flex-wrap items-baseline gap-2">
+        <span className="text-[15px] font-semibold text-[var(--fg)]">{s.label}</span>
+        <span className="text-[12px] text-[var(--fg-dim)]">{s.phase} · {UTC_HM.format(Date.parse(s.startUtc))}–{UTC_HM.format(Date.parse(s.endUtc))} UTC · Close-out {hmBoth(s.closeOutUtc)}</span>
+      </div>
+      <div className="mt-1 text-[12px] text-[var(--fg-dim)]">Daten: {s.coverage}{s.high != null ? ` · Hoch ${pts(s.high)} · Tief ${pts(s.low)} · zuletzt ${pts(s.lastClose)}` : ""}</div>
+      <p className="mt-2 text-[14px] text-[var(--fg)]" data-testid="trace-verdict">{s.verdict}</p>
+      {s.setups.map((st) => (
+        <div key={st.kind} className="mt-3" data-testid="trace-setup" data-kind={st.kind}>
+          <div className="flex items-baseline gap-2">
+            <span className={cn("rounded border px-1.5 text-[11px] font-semibold", TONE[SETUP_TONE[st.state]])}>{st.state.toUpperCase()}</span>
+            <span className="text-[14px] font-medium text-[var(--fg)]">{st.kind} · {st.name}</span>
+          </div>
+          <ol className="mt-1 space-y-0.5 text-[13px]">
+            {st.steps.map((x, i) => (
+              <li key={i} className="flex gap-2">
+                <span className={cn("w-4 shrink-0 text-center font-semibold", TONE[STEP_MARK[x.state].tone].split(" ")[1])} title={x.state}>{STEP_MARK[x.state].sym}</span>
+                <span className="text-[var(--fg)]"><b className="font-medium">{x.label}</b> <span className="text-[var(--fg-dim)]">({x.state})</span> – {x.text}</span>
+              </li>
+            ))}
+          </ol>
+          {st.triggers.length > 0 && (
+            <div className="mt-1 text-[12px] text-[#22b8f0]">Trigger: {st.triggers.map((g) => `${g.label} ${pts(g.price)}`).join(" · ")}</div>
+          )}
+        </div>
+      ))}
+      {s.decisions.length > 0 && (
+        <div className="mt-3 text-[13px] text-[var(--fg)]">Entscheidungen im Journal:
+          <ul className="list-disc pl-5">{s.decisions.map((d) => <li key={d.time + d.kind}>{hmBoth(d.time)} · {d.kind} {d.side} → {d.decision}{d.text ? ` – ${d.text}` : ""}</li>)}</ul>
+        </div>
+      )}
+      {s.recomputed.length > 0 && <div className="mt-2 text-[12px] text-[var(--fg-dim)]">Nachrechnung: {s.recomputed.join(" · ")}</div>}
     </div>
   );
 }
@@ -143,7 +230,7 @@ function Trades({ q, go }: { q: URLSearchParams; go: (kv: Record<string, string 
         <Box key={d} title={d}>
           <table className="w-full text-[13px]">
             <thead className="text-left text-[var(--fg-dim)]"><tr>
-              <th className="py-1">Zeit (NY)</th><th>Signal</th><th>Entscheidung</th><th>{FILL_DEMO}</th><th>{FILL_MODEL}</th><th>Ergebnis Demo</th><th>Ergebnis Modell</th><th />
+              <th className="py-1">Zeit (NY)</th><th>Signal</th><th>Entscheidung</th><th title="Signalpreis am 1m-Schluss → erwarteter Fill (Brief/Geld oder Rückfall Signalpreis)">Signal → erwartet</th><th>{FILL_DEMO}</th><th>{FILL_MODEL}</th><th>Ergebnis Demo</th><th>Ergebnis Modell</th><th />
             </tr></thead>
             <tbody>
               {rows!.filter((r) => r.day === d).map((r) => (
@@ -151,6 +238,7 @@ function Trades({ q, go }: { q: URLSearchParams; go: (kv: Record<string, string 
                   <td className="py-1.5 mono">{NY.format(Date.parse(r.decidedAt))}</td>
                   <td>{r.technicalTest ? <span className="mr-1 rounded border border-[#f0c35a] px-1 text-[11px] text-[#f0c35a]" data-testid="tech-badge">TECHNISCHER TEST · zählt nicht</span> : null}{r.technicalTest ? "" : r.kind} {r.side} · {r.session}{r.contract ? ` · ${r.contract}` : ""}</td>
                   <td className="max-w-[260px]">{r.decision}{r.blockers[0] ? <div className="text-[11px] text-[var(--fg-dim)]">{r.blockers[0]}</div> : null}</td>
+                  <td className="mono" data-testid="expected">{pts(r.ref)}{r.expectedFill != null ? ` → ${pts(r.expectedFill)}` : ""}{r.expectedSource ? <div className="text-[11px] text-[var(--fg-dim)]">{r.expectedSource}</div> : r.decision === "gesendet" ? <div className="text-[11px] text-[var(--fg-dim)]">erwarteter Fill vor 1.3.5 nicht protokolliert</div> : null}</td>
                   <td className="mono">{r.demoEntry != null ? `${pts(r.demoEntry)} → ${pts(r.demoExit)}` : "–"}</td>
                   <td className="mono">{r.modelEntry != null ? `${pts(r.modelEntry)} → ${pts(r.modelExit)}` : r.modelSkip ?? "–"}</td>
                   <td className="mono">{r.demoNetUsd != null ? usd(r.demoNetUsd) : "–"}{r.demoExitReason ? <div className="text-[11px] text-[var(--fg-dim)]">{r.demoExitReason}</div> : null}</td>
@@ -492,6 +580,36 @@ function ControlCenter({ c }: { c: DemoControl }) {
         </tbody>
       </table>
       <div className="mt-2 text-[11px] text-[var(--fg-dim)]">Tick-Ordner: <span className="mono">{c.ticksRoot}</span> ({c.ticksRootSource}) · Scharfschalten, Stoppen und Glattstellen nur in ATAS.</div>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ Weg zur ersten Lucid-Evaluation (Gate T)
+const GATE_CLS: Record<GateState, string> = { ok: "border-[#3cf0a0] text-[#3cf0a0]", offen: "border-[var(--line)] text-[var(--fg-dim)]", verletzt: "border-[#f0566a] text-[#f0566a]" };
+/** Nur lesen. Schwellen vorregistriert; „bestanden“ schaltet nichts frei – die Freigabe eines Eval-Kontos trifft der Nutzer. */
+function GateT({ g }: { g: PropGateStatus }) {
+  const p = gateProgress(g);
+  const tone: Tone = g.overall === "bestanden" ? "ok" : g.overall === "verletzt" ? "stop" : "wait";
+  return (
+    <section className={cn("rounded-xl border-2 bg-[var(--panel)] p-5", TONE[tone])} data-testid="gate-t" data-state={g.overall}>
+      <div className="flex flex-wrap items-baseline gap-3">
+        <div className="text-[13px] font-semibold tracking-wide">WEG ZUR ERSTEN LUCID-EVALUATION · GATE T</div>
+        <div className="text-xl font-semibold text-[var(--fg)]">{g.headline}</div>
+        <div className="ml-auto text-[12px] text-[var(--fg-dim)]">{p.ok} / {p.total} erfüllt · Forward ab {g.forwardStart}</div>
+      </div>
+      <table className="mt-3 w-full text-[13px]">
+        <tbody>
+          {g.checks.map((x) => (
+            <tr key={x.key} className="border-t border-[var(--line)] align-top" data-testid={`gate-${x.key}`} data-state={x.state}>
+              <td className="w-[104px] py-1.5"><span className={cn("inline-flex min-w-[96px] items-center gap-1 rounded border px-1.5 text-[11px] font-semibold", GATE_CLS[x.state])}>{GATE_MARK[x.state].sym} {GATE_MARK[x.state].word}</span></td>
+              <td className="w-[260px] py-1.5 font-semibold text-[var(--fg)]">{x.key} · {x.label}</td>
+              <td className="py-1.5 text-[var(--fg)]">{x.value}<div className="text-[12px] text-[var(--fg-dim)]">{x.rule}</div>
+                {x.state === "verletzt" && x.details.length > 0 && <ul className="mt-0.5 list-disc pl-4 text-[12px] text-[#f0566a]">{x.details.slice(0, 5).map((d) => <li key={d}>{d}</li>)}</ul>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="mt-2 text-[11px] text-[var(--fg-dim)]">{g.note} Danach folgen Gate R (Konto-Wächter) und Gate S (Statistik ≥ 40 Handelstage).</div>
     </section>
   );
 }

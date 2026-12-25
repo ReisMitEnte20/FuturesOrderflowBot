@@ -1,0 +1,29 @@
+{
+  "note": "CME-Rollkalender für Aktienindex-Futures (ES/NQ/MES/MNQ). EINZIGE Quelle für Startskript, ATAS-Adapter, Tick-Recorder und Dashboard. Ab dem Rolltermin (CME-Handelstag) gilt der nächste Quartalskontrakt. Nach dem letzten Eintrag sperrt der Bot (fail-closed) – dann Kalender ergänzen und neu installieren.",
+  "source": "https://www.cmegroup.com/trading/equity-index/rolldates.html",
+  "rule": "CME-Konvention: Rolltermin = Montag vor dem dritten Freitag des Verfallsmonats. Letzter Handelstag = dritter Freitag; ist er ein Börsenfeiertag, der vorherige Börsentag.",
+  "history": "2023–2025 (ab Dez 2026 ergänzt) nach derselben Konvention berechnet; U25 = 15.09.2025 durch Sekundärquelle bestätigt. Der erste Eintrag (H23) ist Untergrenze: vor dem 13.03.2023 ist kein Front-Kontrakt bestimmbar.",
+  "checked": "Dez 2026 = 14.12.2026 laut Nutzerprüfung der offiziellen CME-Tabelle (13.12.2026). Übrige Zeilen nach der CME-Konvention berechnet und gegen mehrere Sekundärquellen geprüft; die CME-Seite selbst war automatisiert nicht abrufbar (403). Vor jedem Roll gegen die CME-Tabelle prüfen.",
+  "rolls": [
+    { "contract": "H23", "rollDate": "2023-03-13", "lastTradeDate": "2023-03-17", "verified": "berechnet (Konvention), nicht gegen CME-Tabelle geprüft" },
+    { "contract": "M23", "rollDate": "2023-06-12", "lastTradeDate": "2023-06-16", "verified": "berechnet (Konvention), nicht gegen CME-Tabelle geprüft" },
+    { "contract": "U23", "rollDate": "2023-09-11", "lastTradeDate": "2023-09-15", "verified": "berechnet (Konvention), nicht gegen CME-Tabelle geprüft" },
+    { "contract": "Z23", "rollDate": "2023-12-11", "lastTradeDate": "2023-12-15", "verified": "berechnet (Konvention), nicht gegen CME-Tabelle geprüft" },
+    { "contract": "H24", "rollDate": "2024-03-11", "lastTradeDate": "2024-03-15", "verified": "berechnet (Konvention), nicht gegen CME-Tabelle geprüft" },
+    { "contract": "M24", "rollDate": "2024-06-17", "lastTradeDate": "2024-06-21", "verified": "berechnet (Konvention), nicht gegen CME-Tabelle geprüft" },
+    { "contract": "U24", "rollDate": "2024-09-16", "lastTradeDate": "2024-09-20", "verified": "berechnet (Konvention), nicht gegen CME-Tabelle geprüft" },
+    { "contract": "Z24", "rollDate": "2024-12-16", "lastTradeDate": "2024-12-20", "verified": "berechnet (Konvention), nicht gegen CME-Tabelle geprüft" },
+    { "contract": "H25", "rollDate": "2025-03-17", "lastTradeDate": "2025-03-21", "verified": "berechnet (Konvention), nicht gegen CME-Tabelle geprüft" },
+    { "contract": "M25", "rollDate": "2025-06-16", "lastTradeDate": "2025-06-20", "verified": "berechnet (Konvention), nicht gegen CME-Tabelle geprüft" },
+    { "contract": "U25", "rollDate": "2025-09-15", "lastTradeDate": "2025-09-19", "verified": "berechnet (Konvention), nicht gegen CME-Tabelle geprüft" },
+    { "contract": "Z25", "rollDate": "2025-12-15", "lastTradeDate": "2025-12-19", "verified": "berechnet (Konvention), nicht gegen CME-Tabelle geprüft" },
+    { "contract": "H26", "rollDate": "2026-03-16", "lastTradeDate": "2026-03-20" },
+    { "contract": "M26", "rollDate": "2026-06-15", "lastTradeDate": "2026-06-18", "holiday": "19.06.2026 Juneteenth (Börse geschlossen) – letzter Handelstag voraussichtlich Do 18.06.; nicht gegen die CME-Tabelle geprüft, für die Front-Bestimmung ohne Bedeutung (nur der Rolltermin zählt)" },
+    { "contract": "U26", "rollDate": "2026-09-14", "lastTradeDate": "2026-09-18" },
+    { "contract": "Z26", "rollDate": "2026-12-14", "lastTradeDate": "2026-12-18" },
+    { "contract": "H27", "rollDate": "2027-03-15", "lastTradeDate": "2027-03-19" },
+    { "contract": "M27", "rollDate": "2027-06-14", "lastTradeDate": "2027-06-17", "holiday": "Juneteenth 19.06.2027 ist ein Samstag, Börse am Fr 18.06. geschlossen – letzter Handelstag voraussichtlich Do 17.06.; nicht gegen die CME-Tabelle geprüft, für die Front-Bestimmung ohne Bedeutung (nur der Rolltermin zählt)" },
+    { "contract": "U27", "rollDate": "2027-09-13", "lastTradeDate": "2027-09-17" },
+    { "contract": "Z27", "rollDate": "2027-12-13", "lastTradeDate": "2027-12-17" }
+  ]
+}
