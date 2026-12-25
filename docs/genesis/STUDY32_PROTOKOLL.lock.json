@@ -1,0 +1,11 @@
+{
+ "version": "STUDY32-v1",
+ "frozenUtc": "2026-12-25T23:37:56Z",
+ "rule": "Vor dem ES-Lauf eingefroren: Portpruefung (MNQ-Parameter, 8 DEV-Tage) bestanden mit genau diesem study32.py (SHA in port_validation.json); ES-Parameterregel (Tick-Abstaende x 0,5, kaufmaennisch gerundet, min. 1) und Auswertung vorab festgelegt; Aenderung nur als neue Version; Ergebnis beschreibend, keine Auswahl.",
+ "experimentRunsAtFreeze": 130,
+ "sha256": {
+  "docs/genesis/STUDY32_PROTOKOLL.md": "5f387142fe025554cdaa111779613209c83417805ce720024e5f8948417f46d6",
+  "research/genesis-engine/study32.py": "74989112f62ace00b25fa3176e5a56d97667f7aed75c0bb004ce6729487ca528",
+  "research/genesis-engine/test_study32.py": "c4b06f8756ca9d7dfa12f34155c506bf44153f6ed9fd8afb83a46d34b6644c31"
+ }
+}
