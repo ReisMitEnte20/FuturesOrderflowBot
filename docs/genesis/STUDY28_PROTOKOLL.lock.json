@@ -1,0 +1,11 @@
+{
+ "version": "STUDY28-v1",
+ "frozenUtc": "2026-12-25T18:26:14Z",
+ "rule": "Protokoll, Runner und Tests vor dem ersten Lauf (auch vor der Gleichheitspruefung) eingefroren; Aenderung nur als neue Version",
+ "experimentRunsAtFreeze": 126,
+ "sha256": {
+  "docs/genesis/STUDY28_PROTOKOLL.md": "871097baf0f229e41567df9a68f20d57de677633be124c9ebf9678971f7825d9",
+  "research/genesis-engine/study28.py": "1f010c8dd8e126c38e6acefcec290813d5ac992b43d7e8e62962334835fdbed7",
+  "research/genesis-engine/test_study28.py": "5d302bff5c40cae41663adaee8b30e0b484470379c01333e84b5ad1d63849467"
+ }
+}
