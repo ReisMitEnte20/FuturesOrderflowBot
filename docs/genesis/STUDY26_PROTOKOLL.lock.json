@@ -1,0 +1,11 @@
+{
+ "version": "STUDY26-v1",
+ "frozenUtc": "2026-12-25T17:08:49Z",
+ "rule": "Protokoll, Runner und Tests vor dem ersten Ergebnislauf eingefroren; Aenderung nur als neue Version",
+ "experimentRunsAtFreeze": 118,
+ "sha256": {
+  "docs/genesis/STUDY26_PROTOKOLL.md": "9155ef3b56ae9d9e2c4d2a185303952dccb3d2927f5d873693fe65f4cb3acc39",
+  "research/genesis-engine/study26.py": "95aae857a81c07a1315da50893bb8e0164a4fd5e75ed2b57c2b1a49b79dfd64f",
+  "research/genesis-engine/test_study26.py": "51da41addae92ecd831b2d8a353c94e4cf0d3d5fd0472eaa23366f67711fca09"
+ }
+}
