@@ -1,0 +1,11 @@
+{
+ "version": "STUDY30-v1",
+ "frozenUtc": "2026-12-25T23:09:02Z",
+ "rule": "Protokoll, Runner und Tests vor dem ersten Lauf eingefroren (Rauchtest nur Technik/Gleichheit an 2 Tagen ohne Ergebnisse); Aenderung nur als neue Version",
+ "experimentRunsAtFreeze": 130,
+ "sha256": {
+  "docs/genesis/STUDY30_PROTOKOLL.md": "93aa3cab2ab3f3eb8d8fefcf25a7ac5631fd73e5a9c0077ce38948fcac45da6d",
+  "research/genesis-engine/study30.py": "91bab3fb150819c16411cf9fd4a02ecec21533aaf9bc8be53ab151d67d27bfbf",
+  "research/genesis-engine/test_study30.py": "8f17f14f2441c101ddeb57e6756ce70db3406392136189d51c5ca3f4c8df7a82"
+ }
+}
