@@ -338,6 +338,19 @@ class TickDb2Tests(unittest.TestCase):
         self.assertTrue(os.path.exists(other))
         self.assertIn("gehoert nicht", job.data["rawKeptBecause"])
 
+    def test_trades_outside_session_are_a_day_error_not_systematic(self):
+        # 2019-12-24 (verkuerzte Sitzung bis 18:15Z): Trades nach Sitzungsende duerfen nur diesen Tag markieren
+        # (SourceDataError -> SOURCE_INVALID), nicht den ganzen Lauf pausieren. Rohdatei bleibt unveraendert.
+        job = tickdb2.Job(os.path.join(self.tmp, "stg"), "j1")
+        os.makedirs(job.dir); raw_path = os.path.join(self.tmp, "stg", "ticks_x.ndjson")
+        raw = _raw_lines(start=datetime(2019, 12, 24, 18, 14, 30, tzinfo=timezone.utc))
+        open(raw_path, "wb").write(raw)
+        with self.assertRaises(tickdb2.SourceDataError):
+            tickdb2.import_staged(job, raw_path, os.path.join(self.tmp, "db"), None, date(2019, 12, 24), "ESH0",
+                                  "ES", 0.25, {}, {})
+        self.assertEqual(open(raw_path, "rb").read(), raw)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "db")))
+
     def test_stage_refuses_file_older_than_request(self):
         api = os.path.join(self.tmp, "api"); os.makedirs(api)
         f = os.path.join(api, "ticks_x.ndjson"); open(f, "wb").write(b"")

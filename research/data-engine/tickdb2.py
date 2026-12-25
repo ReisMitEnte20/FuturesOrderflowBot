@@ -488,7 +488,7 @@ def import_staged(job: Job, raw_path: str, primary_root: str, backup_root: str |
     e_ns = int(sess.end_utc.timestamp()) * 1_000_000_000
     outside = int(((cols["ts"] < s_ns) | (cols["ts"] >= e_ns)).sum())
     if outside:
-        raise ValueError(f"{outside} Trades ausserhalb der Sitzung {globex.iso(sess.start_utc)}..{globex.iso(sess.end_utc)}")
+        raise SourceDataError(f"{outside} Trades ausserhalb der Sitzung {globex.iso(sess.start_utc)}..{globex.iso(sess.end_utc)}")
     rendered = render_raw(cols, tick_size, unknown, line_end(raw))
     raw_roundtrip = rendered is not None and sha256_bytes(rendered) == raw_sha
     del rendered
