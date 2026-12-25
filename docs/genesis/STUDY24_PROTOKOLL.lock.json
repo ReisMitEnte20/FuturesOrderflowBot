@@ -1,0 +1,11 @@
+{
+ "version": "STUDY24-v1",
+ "frozenUtc": "2026-12-25T04:31:47Z",
+ "rule": "Studie 24 (Retest L4-M01 Intraday-Momentum, MNQ-Ticks): Protokoll, Runner und Tests vor dem ersten Lauf eingefroren; Aenderung nur als neue Version.",
+ "experimentRunsAtFreeze": 111,
+ "sha256": {
+  "docs/genesis/STUDY24_PROTOKOLL.md": "e34482ffd81984a609aa9a37b96708ca198fbd98ebd613fb36e02225235b5dcc",
+  "research/genesis-engine/study24.py": "9ecee0a1929357d9863a9b625b0c28d66210bc5fa4d587332036d06dc9a24937",
+  "research/genesis-engine/test_study24.py": "4cad8bd412d422a846cda93ebc10b65365ca0b61d3080870dd913842863c06a9"
+ }
+}
