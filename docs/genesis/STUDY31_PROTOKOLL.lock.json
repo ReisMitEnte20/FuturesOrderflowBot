@@ -1,0 +1,11 @@
+{
+ "version": "STUDY31-v1",
+ "frozenUtc": "2026-12-25T23:16:42Z",
+ "rule": "Ableitungsregel, Runner und Tests eingefroren, waehrend Studie 30 noch lief (S30-Bericht existierte nicht); Aenderung nur als neue Version",
+ "experimentRunsAtFreeze": 130,
+ "sha256": {
+  "docs/genesis/STUDY31_PROTOKOLL.md": "5e77b3e0b8d715df3da6424bb17f3d0e442060232eab6abedfc5e8cd3fbc4338",
+  "research/genesis-engine/study31.py": "063327516490c7fc402ed8e27505f9676a880b8d04fe75c797106b954d59d5c6",
+  "research/genesis-engine/test_study31.py": "d41b4aac359735b133646775f3b5d559bd89aebbb30516c992df8392ade1493e"
+ }
+}
