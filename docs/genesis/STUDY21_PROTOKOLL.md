@@ -1,7 +1,12 @@
 # Studie 21 — NQ und ES zusammen: Divergenz-Rückkehr und SMT, Ausführung in MNQ (Walk-Forward)
 
-**Status: ENTWURF.** Wird erst nach dem Probelauf mit echten ES-Daten eingefroren (`STUDY21_PROTOKOLL.lock.json`, Version STUDY21-v1).
-Bis dahin darf der Entwurf geändert werden. Es wurde noch keine ES-Datei gelesen.
+**Status: EINGEFROREN** am 25.12.2026 (`STUDY21_PROTOKOLL.lock.json`, Version STUDY21-v1), nach dem Probelauf mit echten
+ES-Daten und vor dem ersten Lauf. Änderungen nur noch als neue Version.
+
+Vor dem Einfrieren wurden ES-Dateien gelesen:
+- Strukturprüfung an 3 Tagen;
+- Probelauf an 30 Tagen (2024-01-29..2024-03-11), nur Anzahlen und Laufzeit, keine Ergebnisse angesehen.
+
 Runner: `research/genesis-engine/study21.py`, Tests: `test_study21.py`, Datenzugriff: `xmarket.py`.
 
 **Auftrag des Nutzers vom 24.12.2026:** S&P 500 (ES) für die Richtung nutzen und im Nasdaq ausführen, wie es der Trader macht, den der Nutzer auf Instagram gesehen hat.
@@ -15,7 +20,15 @@ Runner: `research/genesis-engine/study21.py`, Tests: `test_study21.py`, Datenzug
 
 ## Signale
 
-Raster: 1 Minute von 09:30 bis 16:00 ET. Entscheidungen fallen nur im Fenster 09:35–15:45 am Minutenschluss, also beim letzten MNQ-Trade mit Zeit ≤ Minutenende. Ausführung per fastexec, Marktorder 100 ms später, S1.
+Raster: 1 Minute von 09:30 bis 16:00 ET. Entscheidungen fallen nur im Fenster 09:35–15:45 am Minutenschluss.
+
+- **Informationsstand:** alle Trades beider Märkte mit Zeit ≤ Minutenende.
+- **Entscheidungstrade:** der erste MNQ-Trade nach dem Minutenende.
+- **Ausführung:** Marktorder 100 ms später per fastexec, Kosten S1. Zwischen der letzten genutzten ES-Information und dem Fill
+  liegen damit immer mindestens 100 ms.
+- **Vor dem Einfrieren geändert (25.12.):** Der Entwurf nahm den letzten MNQ-Trade vor dem Minutenende. Dann konnte der Fill
+  schon wenige Millisekunden nach der letzten ES-Information liegen. Bei zwei Märkten ist das unrealistisch günstig.
+  Abgesichert durch `test_latency_after_minute_close`; der alte Code fällt dort nachweislich durch.
 
 1. **DIV, Divergenz-Rückkehr** nach Mesfin 2026 (Klasse B, aus der Literatur, nicht aus DEV):
    - Signal: D = ln-Rendite(NQ) − b · ln-Rendite(ES) über `look` ∈ {30, 60} Minuten.
@@ -59,14 +72,33 @@ Unverändert wie in Studie 17. Den Code der Auswertung habe ich übernommen und 
 
 ## Prüfungen vor dem Einfrieren
 
-- **Unit-Tests (6):**
+- **Unit-Tests (7), alle grün:**
   - Raster und Regeln;
   - Minuten-Hoch/-Tief ohne Vorgriff;
   - DIV-Auslöser mit Neu-Armierung, ohne Nachholen;
   - SMT: Divergenz, beide neu → nichts, Delta-Bestätigung;
   - Beta-Schätzung;
-  - Durchlauf eines künstlichen Tages über fastexec: NQ steigt bei flachem ES → nur DIV-Short, ohne Vortage nur „roh“.
-- **Synthetischer End-to-End-Test der Auswertung:**
-  - Das eingebaute Muster (DIV, 30 Minuten, 0,2 %, beta, 80 Ticks, T60) wird in allen 3 Folds gewählt und besteht das Gate.
-  - Rauschen fällt durch.
-- **Probelauf mit ES-Daten** (nur Anzahlen und Laufzeit): **offen**, erst nach dem ES-Download.
+  - Durchlauf eines künstlichen Tages über fastexec: NQ steigt bei flachem ES → nur DIV-Short, ohne Vortage nur „roh“;
+  - **neu:** Latenz nach dem Minutenschluss. Fill ≥ Minutenschluss + 100 ms, auch wenn der letzte MNQ-Trade 200 ms vor dem
+    Minutenschluss liegt.
+- **Synthetischer End-to-End-Test der Auswertung** (nach der Änderung wiederholt):
+  - Das eingebaute Muster (DIV, 30 Minuten, 0,2 %, beta, 80 Ticks, T60) wird gewählt und besteht das Gate
+    (Bootstrap p 0,003, Zufallsregel p 0,003).
+  - Rauschen fällt durch (p 0,99 / 0,92).
+- **ES-Datenprüfung** (25.12., 104 vollständige ES-Tage zu diesem Zeitpunkt; der Feiertag 19.02.2024 ist PARTIAL):
+  - jeder Trade hat eine Aggressor-Seite, die Zeitstempel sind sortiert, die Preise plausibel;
+  - die 1-Minuten-Renditen NQ/ES korrelieren gleichzeitig zu 0,87–0,96, um eine Minute versetzt ≈ 0 (−0,08 bis −0,03).
+    Es gibt also keinen Zeitversatz zwischen den Quellen.
+- **Probelauf mit ES-Daten** (nur Anzahlen und Laufzeit; Stand vor der Latenz-Änderung, die die Anzahl der Auslöser nicht
+  berührt):
+  - 20 Aufwärmtage, dann 10 Tage 2024-02-27..2024-03-11;
+  - 36–217 Ereignisse je Tag über alle 28 Grundeinstellungen;
+  - Summen: DIV-beta 186, DIV-roh 254, SMT-S 351, SMT-W60 465;
+  - Beta NQ/ES 1,22–1,27, ungefähr 2 s je Tag.
+
+## Lauf
+
+- **Start:** erst, wenn das ES-DEV-Fenster geladen ist (2020-11-20..2024-06-30, einschließlich 20 Aufwärmtagen für Beta).
+- **Stichprobe:** nur gemeinsame COMPLETE*-Tage. Ihre Zahl wird im Ergebnis neben der Zahl der MNQ-DEV-Tage berichtet.
+- **Durchführung:** 3 Teile parallel über die Ressourcenwache, Tag für Tag.
+- **Danach:** `study21.py report`, dann `report --log`.

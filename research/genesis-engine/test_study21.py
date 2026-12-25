@@ -73,6 +73,29 @@ class EndToEnd(unittest.TestCase):
         self.assertTrue(all(s.BASES[e["b"]][3] == "raw" for e in div))   # ohne Vortage kein Beta
         self.assertEqual(len(rn), s.GRID_N - 1)
 
+    def test_latency_after_minute_close(self):
+        # MNQ handelt je Sekunde bei +10 ms und +800 ms, ES bei +500 ms. Der letzte MNQ-Trade vor dem Minutenschluss liegt 200 ms
+        # davor; der Fill muss trotzdem >= 100 ms NACH dem Minutenschluss liegen (Informationsstand inkl. ES bis Minutenschluss).
+        d = "2023-03-02"; t0 = b6.et_ns(d, 9, 0)
+        sec = np.arange(0, 7 * 3600, 1, dtype=np.int64) * NS
+        tn = np.sort(np.concatenate((t0 + sec + 10 * 10**6, t0 + sec + 800 * 10**6)))
+        te = t0 + sec + 500 * 10**6
+        mn = (tn - b6.et_ns(d, 10, 0)) / (60 * NS)
+        pn = np.rint(4 * (12000 * (1 + 0.006 * np.clip(mn, 0, 30) / 30))).astype(np.int64)
+        pe = np.full(len(te), 4 * 4000, np.int64)
+        sdn = np.where(np.arange(len(tn)) % 2 == 0, 1, -1); sde = np.where(np.arange(len(te)) % 2 == 0, 1, -1)
+        Tn = s12.Ticks(d, tn, pn, np.ones(len(tn), np.int64), sdn); Te = s12.Ticks(d, te, pe, np.ones(len(te), np.int64), sde)
+        tv, fee = b6._cost()
+        res, _ = s.day_events(Tn, Te, [], tv, fee)
+        grid = b6.et_ns(d, 9, 30) + s.MIN_NS * np.arange(s.GRID_N, dtype=np.int64)
+        self.assertTrue(res["events"])
+        for e in res["events"]:
+            gi = int(np.searchsorted(grid, e["ts"], "left")) - 1
+            self.assertLess(e["ts"] - grid[gi], NS)                       # Entscheidung direkt nach dem Minutenschluss
+            for x in e["res"]:
+                if x is not None:
+                    self.assertGreaterEqual(x[1] - grid[gi], 100 * 10**6)  # Fill >= Minutenschluss + 100 ms
+
 
 if __name__ == "__main__":
     unittest.main()

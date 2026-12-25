@@ -1,0 +1,12 @@
+{
+ "version": "STUDY21-v1",
+ "frozenUtc": "2026-12-25T04:08:01Z",
+ "rule": "vor dem ersten Lauf eingefroren, nach ES-Datenpruefung und Probelauf (nur Anzahlen) sowie Latenz-Korrektur (Fill >= Minutenschluss + 100 ms); Aenderung nur als neue Version",
+ "experimentRunsAtFreeze": 109,
+ "sha256": {
+  "docs/genesis/STUDY21_PROTOKOLL.md": "ba97a9ba6d06c946d82d35d718f7c20a83e0109cc9862004e26da9b0927be9fa",
+  "research/genesis-engine/study21.py": "e5c808e8a7feef56f3c3c43e3a3f096fe706d2d68e406dffe457c2539fafac8f",
+  "research/genesis-engine/test_study21.py": "f2414f8a8a5cc1d01f6d8ccea23478aee2dce1c171a0e5cb732a659884902d31",
+  "research/genesis-engine/xmarket.py": "b863dc30fa19e66b88da68d582a34d882182aad9e8533771f930b540fbec57d5"
+ }
+}

@@ -141,8 +141,10 @@ def day_events(Tn, Te, hist_r: list, tv: float, fee: float) -> tuple[dict, tuple
         else:
             trig = smt_triggers(hn, ln, he, le, "S" if lk == "S" else int(lk[1:]), ok, dn if th == "dlt" else None)
         for i, side in trig:
-            k = int(np.searchsorted(Tn.t, grid[i], "right")) - 1
-            if k < 0:
+            # Informationsstand = alle Trades beider Maerkte mit Zeit <= grid[i]. Entscheidungstrade = erster MNQ-Trade DANACH,
+            # Marktorder 100 ms spaeter: so liegen zwischen der letzten genutzten ES-Information und dem Fill immer >= 100 ms.
+            k = int(np.searchsorted(Tn.t, grid[i], "right"))
+            if k >= Tn.n:
                 continue
             if fam == "SMT":
                 ext = np.nanmax(hn[1:i + 1]) if side < 0 else np.nanmin(ln[1:i + 1])
