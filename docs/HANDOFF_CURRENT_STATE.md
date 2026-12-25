@@ -1,8 +1,8 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-25, ~19:20 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-25, ~19:40 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
 
-## Engine-Ansicht im Dashboard, Studien 26 und 27 durchgefallen, ES-Download fertig (2026-12-25, ~19:20 MEZ) – `feature/project-genesis`
+## Engine-Ansicht im Dashboard, Studien 26/27/28 durchgefallen, ES-Download fertig (2026-12-25, ~19:40 MEZ) – `feature/project-genesis`
 
 - **Bericht:** `docs/genesis/ARBEITSBERICHT_2026-12-25_ABEND.md`; Berichtsmappe lokal auf F: (nicht im Repo).
 - **Dashboard – Engine-Ansicht** (`EngineView.tsx`, `engineViewDraw.ts`, `lib/engineView.ts`, Commit `1a9188c7`):
@@ -22,15 +22,17 @@
   9/10 Kriterien verfehlt.
   - Gleichheit mit den S26-Trades an allen 886 Tagen belegt.
 - **Mehrfachtests:** N bekannt 140, konservativ 170.
-- **Falle:** `ANY|TREND|0.4|POS|T60` sieht auf DEV-B gut aus (57 Trades, PF 1,81), war auf DEV-A aber flach (PF 1,03).
-  - Nachträglich wählen wäre Rosinenpicken.
-  - Prüfbar nur als neue, eingefrorene Studie auf VAL, und dafür braucht es die Freigabe des Nutzers.
+- **Falle:** `ANY|TREND|0.4|POS|T60` sah auf DEV-B gut aus (57 Trades, PF 1,81), war auf DEV-A aber flach (PF 1,03).
+- **Studie 28** (frozen `9f076e91`, `study28.py`) hat genau diese Regel unverändert auf Y2019/Y2020 geprüft (418 Tage).
+  - Vorab bestand die Gleichheitsprüfung gegen S26: 8 DEV-Tage, 6 Trades identisch.
+  - Ergebnis: 72 Trades, PF 0,98, −15,86 USD S1G, 8/10 Kriterien verfehlt, **durchgefallen**.
+  - Register 126 → 128. Die Familie S26/27/28 ist geschlossen; kein VAL-Antrag.
 - **ES-Download fertig:** 1.914 vollständig, 52 PARTIAL, 17 geschlossen, 2 SOURCE_INVALID.
   - Fix `05f49515`: Trades außerhalb der Session sind ein Tagesfehler, kein Pausengrund.
   - Monitore: ES :5912, NQ :5911.
 - **RAM:** resource_guard hat S27 einmal abgebrochen (4,9 GB frei). Ursachen: aces ~4 GB und doppelte MCP-Server alter Chats ~3 GB.
-- **Offen:** ABUB-GIFs rendern (Extraktion 10/10 geprüft); Engine-Kontext für ältere Studien; ES-Parameter skalieren; VAL nur mit
-  Freigabe.
+- **Offen:** ABUB-GIFs rendern (Extraktion 10/10 geprüft); Engine-Kontext für ältere Studien; ES-Parameter skalieren. VAL bleibt
+  zu (kein Kandidat).
 
 ## PARTIAL-Tage mit Lückenmaske, Literatur, Studie 25 im Dashboard-Replay (2026-12-25, ~10:40 MEZ) – `feature/project-genesis`
 

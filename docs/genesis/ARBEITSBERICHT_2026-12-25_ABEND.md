@@ -20,8 +20,9 @@ main. Reservierte Zeiträume (ab 2. Halbjahr 2024) wurden nicht gelesen.
   - **Studie 27** prüft dieselbe Abfolge nur mit dem Tagestrend: 2023/24 −119 USD, PF 0,91, durchgefallen.
   - Ich habe die Regeln nicht nachträglich aufgeweicht, bis etwas „geht“. Das wäre Kurvenanpassung, und der Test auf neuen Daten
     würde es wieder zeigen.
-  - Eine Variante (Trend, 60 min halten) sieht auf 2023/24 gut aus, war aber auf 2021/22 flach. Warum das kein Kandidat ist, steht
-    in Abschnitt 3c.
+  - Eine Variante (Trend, 60 min halten) sah auf 2023/24 gut aus (PF 1,81), auf 2021/22 aber flach. **Studie 28** hat sie
+    unverändert auf 2019/2020 geprüft, mit Daten, die diese Logik nie gesehen hat: 72 Trades, PF 0,98, −15,86 USD,
+    **durchgefallen** (Abschnitt 3d). Die Auffälligkeit war Zufall.
 - **ES-Download ist fertig:** 1.914 Tage vollständig, 52 mit Lücken (nutzbar mit Lückenmaske), 17 Markt geschlossen, 2 Quelle
   ungültig. Beide Download-Monitore laufen (Abschnitt 4).
 - Der Rechner war knapp an Arbeitsspeicher; der Schutz hat einen Lauf einmal gestoppt (Abschnitt 5).
@@ -146,8 +147,25 @@ drei Gewinner und drei Verlierer gewählt.
 **Achtung, Falle:** T60 sieht auf 2023/24 gut aus.
 - Auf 2021/22 war die Variante aber flach (PF 1,03); die Auswahlregel hat sie deshalb nicht gewählt.
 - Sie jetzt nachträglich zu nehmen, wäre Rosinenpicken: 57 Trades, ausgesucht nach 170 gezählten Tests.
-- Prüfen ließe sich das nur als neue, vorab eingefrorene Studie auf unberührten Daten (Validierung 2. Halbjahr 2024). Dafür
-  brauche ich deine Freigabe.
+- Ohne Freigabe für die Validierungsdaten blieb nur der Block 2019/2020, den die Studie-26-Bausteine nie gerechnet hatten.
+  Genau das hat Studie 28 gemacht (Abschnitt 3d).
+
+### 3d. Studie 28 — Gegenprobe der 60-min-Regel auf 2019/2020
+
+- **Aufbau:**
+  - eine einzige Hypothese, die Regel unverändert aus Studie 26;
+  - 418 vollständige Tage 2019/2020;
+  - Gate vorab eingefroren und gepusht (Commit `9f076e91`), bevor irgendetwas lief.
+- **Gleichheitsprüfung vorab:** 8 DEV-Tage, 6 Trades, alle identisch mit den gespeicherten Studie-26-Trades.
+- **Ergebnis: 72 Trades, PF 0,98, −15,86 USD (S1G); mit 2 Ticks Slippage −116,66 USD. 8 von 10 Kriterien verfehlt:
+  durchgefallen.**
+  - 2019: +77,12 USD (26 Trades); 2020: −92,98 USD (46 Trades).
+  - Timing-Placebo p 0,85: Derselbe Trade 1–30 min später verdient im Mittel mehr (+89 USD). Der Flip-Zeitpunkt bringt also
+    nichts.
+- Die R2-Variante (nur beschreibend) war 2019/2020 leicht positiv (+119 USD), 2023/24 aber negativ. Über alle Blöcke sind das
+  rund 8 USD pro Monat, also bedeutungslos.
+- **Folge:** Die Familie „Kontext + Heavy Absorption + Live-Delta-Flip“ ist mit 57 Varianten in drei Studien geschlossen. Es gibt
+  keinen Antrag auf die Validierungsdaten.
 
 ## 4. Daten und Download
 
@@ -180,10 +198,7 @@ drei Gewinner und drei Verlierer gewählt.
 - **Engine-Ansicht für ältere Studien:** Dafür muss der Kontext (VWAP, Level, Zonen) für diese Trades nachexportiert werden.
 - **ES als eigener Markt:** Die Tick-Parameter (Absorption, Delta-Schwellen, Stop-Abstände) müssen auf die Volatilität von ES
   skaliert werden. Erst dann ist ein ES-Test fair.
-- **Validierung (2. Halbjahr 2024)** nur mit deiner Freigabe. Kein Kandidat hat die Regeln bis 2023/24 bestanden.
-  - Denkbar wäre höchstens die T60-Variante aus Abschnitt 3c, als neue, vorab eingefrorene Studie.
-  - Die Aussichten sind gering, weil sie auf 2021/22 flach war.
-  - Ein Fehlschlag würde die Validierungsdaten verbrauchen.
+- **Validierung (2. Halbjahr 2024)** bleibt zu. Es gibt keinen Kandidaten; die T60-Variante ist in Studie 28 durchgefallen.
 
 ## 7. Commits (Branch `feature/project-genesis`)
 
@@ -195,7 +210,9 @@ drei Gewinner und drei Verlierer gewählt.
 | `1a9188c7` | Dashboard: Engine-Ansicht für Research-Trades |
 | `ed60f2e2` | Studie 26 Ergebnis, Trade-Exporter, Register |
 | `add0e247` | Studie 27 Ergebnis, Register |
-| (dieser Commit) | Dashboard: Regel-Filter in der Trade-Liste; dieser Abendbericht |
+| `6da4ee28` | Dashboard: Regel-Filter in der Trade-Liste; Abendbericht |
+| `9f076e91` | Studie 28 eingefroren vor jedem Lauf |
+| (dieser Commit) | Studie 28 Ergebnis, Register, Bericht ergänzt |
 
 ## Sicherheit
 
