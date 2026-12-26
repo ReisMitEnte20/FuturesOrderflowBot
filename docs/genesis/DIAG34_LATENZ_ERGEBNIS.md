@@ -124,7 +124,9 @@ Latenz. Die eigene Ausführung von S35–S41 addiert dort 100 ms. Ungemessen, nu
 ## Grenzen
 
 - Nur DEV, nur Ausstiegsvariante R2, keine Schwellenänderung, keine weiteren Jahre.
-- Die anderen S34-Varianten (R1, T5, T60) wurden nicht nachgerechnet. Sie nutzen denselben Einstieg, also gilt dieselbe Zahl zu
-  früher Fills. Ihr Nettoeffekt ist ungemessen.
+- Die anderen S34-Varianten (R1, T5, T60) wurden nicht nachgerechnet.
+  - Sie nutzen dieselbe Einstiegslogik, also ist ein ähnlicher Anteil zu früher Fills zu erwarten.
+  - Wegen anderer Ausstiege und der Positionssperre sind die ausgeführten Trades aber nicht dieselben.
+  - Zahl und Nettoeffekt sind dort ungemessen.
 - MNQ und ES sind Endlosreihen, keine echten Feeds. Die Uhrzeiten beider Märkte stammen aus derselben Datenquelle; Feed-Laufzeiten
   zwischen den Börsenstandorten sind darin nicht abgebildet.

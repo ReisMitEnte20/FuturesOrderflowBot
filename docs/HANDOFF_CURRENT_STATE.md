@@ -1,6 +1,50 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-26, ~10:30 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-26, ~11:45 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## Anschlussauftrag v2: S34-Latenzuhr, Orderbuch offline, Grünauer-Abgleich – `feature/project-genesis`
+
+- **Kontrollwerte (§2):**
+  - Beim Referenzstand `7c772e92` stimmen alle Registerzahlen mit Astras Angaben: 225 Zeilen (DEV 209, Y2019 8, Y2020 8),
+    127 Strategien, 215 Kombinationen, 133 configIds.
+  - Zeilen 68 und 84 (S9/Q03, S12/X07) enthalten `pHolm: NaN`.
+    - Ein strenger JSON-Leser lehnt sie ab. Sie zählen trotzdem mit, der Wert gilt als unbekannt.
+    - In einer Testkopie wurde eine kaputte Zeile als ungültig gemeldet, die übrigen Zahlen blieben gleich.
+  - Aktuell: 226 Zeilen (DEV 210), 127 Strategien, 216 Kombinationen, 134 configIds.
+- **DIAG34** (Freeze `cdcc16a8`, Ergebnis `df79a4c3`, `docs/genesis/DIAG34_LATENZ_ERGEBNIS.md`):
+  - 457 von 1.212 S34-Füllungen lagen vor ES-Entscheidung + 100 ms (37,7 %; Vorlauf Median 35,7 ms, höchstens 99,9 ms).
+  - Korrigiert: netto −6.123,50 → −6.078,50 USD (+45). Das Urteil über S34 bleibt.
+  - Gleichheit geprüft: 466/466 Tage; ein zweiter, sequenzieller Leser kommt auf dieselben 1.212 Füllungen.
+  - Statische Prüfung: Die anderen Studien auf demselben Ausführungspfad sind alle schon als durchgefallen erfasst. Gemessen wurde
+    nur S34.
+- **Orderbuch offline** (`3e81a632`, `docs/genesis/DOM_HISTORIE_MACHBARKEIT.md`):
+  - Prüfer `depth_check.py` und Replay-QA `depth_replay_eval.py`, 36 Tests, eingefroren als DOMQA-v1.
+  - Der Recorder ist weiterhin nicht installiert und nie gelaufen. Ältester belegter Tag: keiner.
+  - `GetMarketDepthSnapshotsAsync` liefert laut Doku nur Endzustände je Zeitraum, keine Folge von Änderungen.
+- **Grünauer** (`docs/genesis/GRUENAUER_AUSWERTUNG_2026-12-26.md`; Rohdaten und ID-Zuordnung nur lokal):
+  - 853 Beiträge ergeben 190 eindeutige Situationen (DEV 119). Das Ergebnis ist bei 141 unbekannt; eine Trefferquote lässt sich
+    nicht ableiten.
+  - Ohne Beleg: Reihenfolge mehrerer Footprint-Zellen (0), ES-Ereignis als NQ-Ausstieg (kein Textbeleg), Stillstand mit Dauer (0).
+  - Alles vorab Messbare ist schon getestet: S17/S25/S26, S16/S30/S40, S40 RECLAIM, S21/S32/S34/S41, S37/S22/S23.
+  - London: keine vollständige Regel, Urteil „nicht spezifiziert“. „04:10 ET“ steht in keinem Text; es war eine Inferenz aus
+    gesperrten FWD-Bildern.
+  - **Keine neue Studie, kein Lauf.**
+- **Dashboard (nur geprüft):**
+  - 226 Registerzeilen, 0 bestanden, 40 Studiengruppen, 54 Ledger.
+  - Ohne Forschungs-Ledger: S2–S4, S12, S14–S33 (S25/S26 nur Sonderexporte), S38/S39 (ohne Kandidaten), PULSE, ORACLE.
+  - Befund, nicht behoben: `GenesisResearchService` macht aus NaN korrekt null, überspringt aber eine wirklich kaputte
+    Registerzeile stillschweigend.
+- **Neue NQ/ES-Daten:** Im Katalog gibt es nichts nach 2026-12-11. Wo die Dateien liegen, ist weiter unbekannt.
+- **Aufgeräumt:** Das Edge-Fenster der Instagram-Erfassung (eigener Prozess, Debug-Port 9333) ist geschlossen. Die Anmeldung
+  bleibt im lokalen Profil `A:\FOB-Data\_state\ig-session\`.
+- **Register:** 127 Strategien, 216 Konfigurationen, 226 Läufe.
+- **Offen (Nutzer):**
+  1. Orderbuch-Test freigeben: Installation und ATAS-Neustart in einem ruhigen Fenster, dann ein Replay-Tag mit eigenem QA-Bereich.
+  2. Pfad der „neuen NQ/ES-Daten“ nennen.
+  3. `roll_scan_partial.json` löschen?
+  4. C#-Backtests auf 0,50 umstellen?
+- **Nächster Schritt:** Ohne Freigabe keine neue Marktauswertung. Mit Freigabe: Orderbuch-Testtag nach
+  `DOM_HISTORIE_MACHBARKEIT.md` §5.
 
 ## POI-Haltequote, Grünauer mit Login, historisches Orderbuch, Seite „Forschung“ repariert – `feature/project-genesis`
 
