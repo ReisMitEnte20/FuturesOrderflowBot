@@ -1,0 +1,11 @@
+{
+ "version": "STUDY33-v1",
+ "frozenUtc": "2026-12-26T00:20:29Z",
+ "rule": "Protokoll, Runner und Tests vor dem ersten Lauf eingefroren (nur synthetische Tests); Aenderung nur als neue Version",
+ "experimentRunsAtFreeze": 130,
+ "sha256": {
+  "docs/genesis/STUDY33_PROTOKOLL.md": "ce26fce8a9f52a9214142464473db00ad8bb89467f691cae058d63c648349b92",
+  "research/genesis-engine/study33.py": "e1f4a8cb0b5ebe6f296f977b714b6fd31adaebe3a7442c9f88abc197206fb7bd",
+  "research/genesis-engine/test_study33.py": "1e23f43c28064e87728035cd5d8e5ecb38156281954ef9b2882cc93d5d27a147"
+ }
+}
