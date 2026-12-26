@@ -1,0 +1,37 @@
+{
+  "id": "DOMQA-REPLAY-1",
+  "createdUtc": "2026-12-26T11:15:00Z",
+  "approval": "Nutzer über Astra-Direktive 06 vom 26.12.2026: Installation FobDepthRecorder, ATAS-Neustart, ein historischer MNQ-Replay-Test mit Ticks und Orderbuch, eigener technischer QA-Bereich",
+  "purpose": "qa",
+  "scope": "Nur technische Prüfung historischer Markttiefe aus ATAS Market Replay (Ticks und Orderbuch). Keine Strategieergebnisse, keine Optimierung, keine Signalforschung auf diesem Tag.",
+  "instrument": "MNQ",
+  "exchange": "CME",
+  "contractPreferred": "MNQZ6",
+  "days": ["2026-12-03"],
+  "replay": {
+    "mode": "Ticks und Orderbuch (Level 2) / TradesAndDepths",
+    "speed": "1x",
+    "snapshotMinutes": 1,
+    "loadUtc": ["2026-12-03T07:55:00Z", "2026-12-03T08:13:00Z"],
+    "evaluateUtc": ["2026-12-03T08:00:00Z", "2026-12-03T08:10:00Z"],
+    "note": "10 Minuten Marktzeit nach dem Anlauf; enthält das früher mehrfach geprüfte Fenster 08:00–08:05Z"
+  },
+  "dataClass": "replay",
+  "real": false,
+  "storage": "D:/FOB-Ticks/depth/<Kontrakt>_replay/ (lokal, nie im Repo)",
+  "separation": [
+    "research_split.json und alle Forschungsblöcke bleiben unverändert",
+    "getrennt vom Live-Recorder (eigener Ordner *_replay, real = false)",
+    "getrennt vom Forward-Register"
+  ],
+  "comparisonSources": [
+    "Tick-DB MNQ.CONT, Tagesdatei 2026-12-03 (Block CMP, Zweck qa)",
+    "Replay-Parquet MNQZ6 2026-12-03 aus der Data Engine V2, falls vorhanden",
+    "Live-Mitschnitt des Tick-Recorders vom 03.12.2026, falls vorhanden"
+  ],
+  "furtherDaysRequireApproval": true,
+  "status": "pausiert_unbenutzt",
+  "statusUtc": "2026-12-26T16:35:00Z",
+  "statusNote": "Astra-Direktive 08 (26.12.2026) pausiert die historische Orderbuchbeschaffung vollständig. Kein Replay-Lauf, keine Tiefendaten erzeugt (Ordner depth existiert nicht). FobDepthRecorder installiert, an keinem Chart angehängt. Der Bereich darf erst nach neuer ausdrücklicher Freigabe genutzt werden.",
+  "forbidden": ["Strategieergebnisse", "Parameterwahl", "Orders", "Verwendung als Forschungsdaten außerhalb dieses QA-Bereichs"]
+}

@@ -1,6 +1,25 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-26, ~11:45 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-26, ~17:40 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## Direktive 06 (Orderbuch-Replay) – abgeschlossen ohne Lauf, pausiert durch Direktive 08
+
+- **Installiert:**
+  - FobDepthRecorder 1.0.0 (SHA-256 `7B0829EF…2CE2ED`, 21/21 C#-Tests) im ATAS-Indikatorordner.
+  - Er hängt an **keinem** Chart, es gibt keine Tiefendaten.
+  - Sicherung des ATAS-Zustands vor der Installation unter `D:\FOB-Forward\backup\install-20261226-120908-depth\`: 133 Dateien mit SHA-256-Manifest.
+- **ATAS:**
+  - Am 26.12. regulär neu gestartet (8.0.16.385). Das angebotene Update 8.0.16.387 wurde **nicht** eingespielt.
+  - PULSE: gestoppt, nicht scharf. Tick-Recorder im Modus `live`.
+  - Der Wiedergabemodus im Arbeitsbereich BOT wurde vom Nutzer geöffnet und bleibt unberührt.
+- **Kein Replay-Test gelaufen:** Direktive 08 pausiert die historische Orderbuchbeschaffung vollständig. Keine Käufe, keine kostenpflichtigen Feeds, kein L2-Replay-Download.
+- **QA-Bereich:** `docs/genesis/register/DOM_QA_BEREICH.json` steht auf `pausiert_unbenutzt`. Nutzung erst nach neuer Freigabe.
+- **ATAS-Doku, lokal per Binärsuche in 8.0.16.385 bestätigt:**
+  - `IMarketDepthHistoryProvider.GetMarketDepthHistoryAsync`:
+    - liefert Level-Änderungen, frühestens im 1-s-Raster, nur mit dxFeed ORCS;
+    - laut offizieller Warnung driftet ein daraus nachgebautes Buch und kreuzt sich irgendwann.
+  - `IOnlineDataProvider.GetMarketDepthSnapshotsAsync` liefert nur Endzustände und ist ratenbegrenzt.
+  - Die Connector-API deckt nur Live-Daten ab.
 
 ## Anschlussauftrag v2: S34-Latenzuhr, Orderbuch offline, Grünauer-Abgleich – `feature/project-genesis`
 
