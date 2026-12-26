@@ -39,6 +39,26 @@ Alle POI-Arten zusammen, eine Position, brutto Ticks (MNQ / MES):
   - Netto positiv in beiden Märkten ist genau eine Zelle: PDH-Bruch in Richtung des 30-min-Momentums, 30 min, MNQ +15,9 / MES +3,9 Ticks brutto. Bei 678 Zellen liegt das im Rahmen des Zufalls.
   - VAL hätte dafür etwa 105 Trades, der erwartete t läge bei etwa 0,5. VAL könnte die Zelle weder bestätigen noch verwerfen, deshalb kein VAL-Antrag.
 
+## Hält eine POI-Zone generell? (Haltequote, Register `POSTHOC-POI-HOLDRATE`)
+
+Der Nutzer hat präzisiert: Der bärische Tag war nur ein Beispiel. Gemeint ist, ob eine POI-Zone überhaupt hält.
+
+**Messung:**
+- Nach jeder Berührung wird geprüft, was zuerst eintritt: N Ticks Abprall (Zone hält) oder N Ticks Durchbruch. Fenster 30 min, Einstieg erster Trade ab Berührung + 100 ms.
+- Vergleich: dieselbe Messung zu Zufallszeitpunkten desselben Tages, gleiches Instrument und gleiche Richtung.
+
+| | Berührungen | Zone hält zuerst | Zufall |
+|---|---|---|---|
+| MNQ, N = 8 / 16 / 32 Ticks | 37.609 | 50,2 / 50,1 / 49,2 % | 49,6 / 49,6 / 49,4 % |
+| MES, N = 4 / 8 / 16 Ticks | 39.679 | 51,2 / 50,1 / 45,6 % | 49,7 / 49,2 / 43,8 % |
+
+- Bei MES N = 16 erreicht ein Teil innerhalb von 30 min keine der beiden Schwellen (8 %).
+- **Eine POI-Zone hält so oft wie ein beliebiger Preis zu einer beliebigen Zeit, also in etwa der Hälfte der Fälle.**
+- **Bester Wert:** Vortages-POC mit 52–53 % (MNQ) bzw. 52 % (MES) gegen 49–50 % Zufall.
+  - Bei Ziel = Stopp bringt das brutto nur (2p − 1) · N, z. B. MNQ N = 16: 0,9 Ticks gegen 4 Ticks Kosten.
+  - Damit sich ein Abprall-Trade nach Kosten lohnt, wären bei 8 Punkten Ziel/Stopp auf MNQ etwa 56 % nötig.
+- 13 POI-Arten × 3 Schwellen × 2 Märkte = 78 Vergleiche. Einzelne Abweichungen von 2–4 Prozentpunkten liegen im Rahmen des Zufalls.
+
 ## Einordnung
 
 - „POI + passender Tageskontext" ist auf NQ/ES mit Marktorders keine Kante. Weder Abprall noch Bruch kommen über die Kosten, auch nicht im passenden Kontext.
