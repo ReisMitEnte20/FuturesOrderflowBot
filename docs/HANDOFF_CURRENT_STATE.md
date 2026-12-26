@@ -1,6 +1,34 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-26, ~06:15 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-26, ~07:45 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## Studien 40–41 (Kontext-Modell, NQ–ES-Spread), POI-Kontext-Nachtrag, Grünauer vollständig – `feature/project-genesis`
+
+- **Nutzerauftrag 06:20:**
+  - VAL 2024-07-01..2024-12-31 ist freigegeben.
+  - Alle Indikatoren im Kontext nutzen, bis zum Durchbruch weiterarbeiten.
+  - Ein GIGA-Prompt (Prompt-Generator) gilt nur als Ergänzung.
+  - **Übernommen:** Zufalls-Benchmark, doppelte Kosten, Vortages-Volumenprofil und Overnight-POC, gescheiterte Auktion, VWAP 2σ, Volumen je Uhrzeit, NQ/ES-Relativstärke, Dezile, Ridge-Vergleich, Paarhandel.
+  - **Gestrichen:** erneute Audits, NQ-Mini-Gebühren, Swing/Overnight, Zusatzdateien, OFI/Microprice (keine Buchdaten), Purging.
+- **Studie 40** (frozen `067b33a9`, Ergebnis `STUDY40_ERGEBNIS_DEV.md`): Gradient Boosting über 11 Ereignisfamilien, 13 POI-Arten und 76 Merkmale, Walk-forward 2022H1–2024H1.
+  - Gate in allen Haltedauern durchgefallen: 5/15/30 min mit −33/−45/−25 USD/Tag, t −3,9/−3,8/−1,7, Benchmark p 0,23/0,30/0,09. Ridge ebenfalls negativ.
+  - Gelernt werden Tagesmerkmale, kaum Orderflow.
+- **Nachtrag POI-Kontext** (`STUDY40_NACHTRAG_POI_KONTEXT.md`, beschreibend): Eine POI-Zone hält im passenden Tageskontext **nicht** besser.
+  - Der Abprall beim Rücksetzer an einem Trendtag bringt brutto ≤ +0,1 Ticks.
+  - Von 678 Zellen ist nur eine in beiden Märkten netto positiv, das liegt im Rahmen des Zufalls.
+- **Studie 41** (frozen `2ab1a8f1`, v2 `dfc5d623`, Ergebnis `STUDY41_ERGEBNIS_DEV.md`): NQ–ES-Spread mit beiden Beinen.
+  - −42,87 USD/Tag, t −17,6.
+  - Die Rückkehr ist real (83 % am Ziel), bringt aber brutto < 1 Tick je Bein gegen etwa 15 USD Kosten.
+- **VAL ungenutzt:** Kein Kandidat hat das DEV-Gate bestanden. Die Freigabe bleibt bestehen.
+- **Grünauer:** Agent hat alles öffentlich Erreichbare gesichtet: nur 6 von 925 Instagram-Beiträgen ohne Login, dazu YouTube und PDFs.
+  - Ablauf: Tageskontext → Ort (Vortages-/Tageshoch) → Kaufaggression → absorbiert („Delta oben positiv, Kerze rot") → NQ short → Ziel ES-POC.
+  - Getestet in S34 und S40 (ABSTOP): ohne Brutto-Vorteil. Seine Beispieltage 14.–21.12. liegen im gesperrten FWD-Block.
+- **Register:** 127 Strategien, 214 Konfigurationen, 224 Läufe.
+- **Daten:** Kein neuer NQ/ES-Ordner in `A:/FOB-Data` gefunden. Letzte Katalog-Änderung 25.12. 18:54, Ende des ES-Downloads.
+- **Nächster Schritt (Nutzerentscheidung):** Mit Trades plus Aggressor und Marktorders ist der testbare Raum ausgeschöpft (Mechanismus-Inventar und S30–S41). Hebel sind nur noch:
+  1. DOM-Rekorder installieren (Freigabe und ATAS-Neustart ohne laufende Aufnahme), damit passive Ausführung und OFI ehrlich prüfbar werden.
+  2. Klären, wo die „neuen NQ/ES-Daten" liegen.
+  3. `roll_scan_partial.json` löschen?
 
 ## Gebühr 0,50, schneller Wächter, Studien 34–39 (Grünauer, Noise-Area, letzte halbe Stunde, ORB, Ereignis-Bibliothek, News 08:30) – `feature/project-genesis`
 
