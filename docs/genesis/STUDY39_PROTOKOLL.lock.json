@@ -1,0 +1,11 @@
+{
+ "version": "STUDY39-v1",
+ "frozenUtc": "2026-12-26T05:07:44Z",
+ "rule": "Vor jedem Lauf mit Renditen eingefroren; Auswahl nur DEV-A, Bestaetigung DEV-B, Test 2019/2020 einmal; Aenderung nur als neue Version.",
+ "experimentRunsAtFreeze": 192,
+ "sha256": {
+  "docs/genesis/STUDY39_PROTOKOLL.md": "94df2384588a280d7360b29befc1e9ad86978f99aeb28b2335c734b87b15fb83",
+  "research/genesis-engine/study39.py": "d451e0051247b4bfc31c41a5d231120aeec29f1252ebd8755061a3f40680e1f8",
+  "research/genesis-engine/test_study39.py": "8a558791b788ee8890a8ad4b280a4aa92a6086e31189f880061a6d4e04117f4b"
+ }
+}
