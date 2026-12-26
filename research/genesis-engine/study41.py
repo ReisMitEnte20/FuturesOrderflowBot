@@ -1,5 +1,5 @@
 """GENESIS Studie 41 - NQ-ES-Spread: Intraday-Mean-Reversion mit beiden Beinen (marktneutral).
-Genau EINE Hypothese; Protokoll docs/genesis/STUDY41_PROTOKOLL.md (vor jedem Lauf mit Renditen eingefroren).
+Genau EINE Hypothese; Protokoll docs/genesis/STUDY41_PROTOKOLL.md und STUDY41_PROTOKOLL_v2.md (vor jedem Lauf mit Renditen eingefroren).
 
 Spread zu jedem Minutenschluss ab 09:30 ET (letzter Trade bis zur vollen Minute): s = ln(NQ / NQ_Eroeffnung) - beta * ln(ES / ES_Eroeffnung);
 beta = OLS-Steigung der 1-min-Renditen (NQ auf ES) der letzten 5 gemeinsamen Handelstage (kausal, taeglich neu).
@@ -39,7 +39,7 @@ import xmarket as xm  # noqa: E402
 
 NS = b6.NS
 OUT = os.environ.get("FOB_STUDY41_OUT", "A:/FOB-Data/_state/research/study41")
-LOCK_NAME = "STUDY41_PROTOKOLL.lock.json"
+LOCK_NAME = "STUDY41_PROTOKOLL_v2.lock.json"               # v2: Fehlerbehebung z-Index (siehe STUDY41_PROTOKOLL_v2.md)
 STRATEGY = "S41-NQES-SPREAD"
 CHUNKS = 4
 DEV = s35.DEV
@@ -166,7 +166,7 @@ def day_trades(T: dict, G: dict, beta: float, day: str, cost: dict, z_in: float,
         ne = n_mes(beta, G["MNQ"]["P"][k], G["ES"]["P"][k], cost)
         (_, pen), (_, pee) = fill(T["MNQ"], G["MNQ"], k), fill(T["ES"], G["ES"], k)
         (_, pxn), (_, pxe) = fill(T["MNQ"], G["MNQ"], ko), fill(T["ES"], G["ES"], ko)
-        out.append({"day": day, "k": k, "ko": ko, "side": side, "why": why, "nMes": ne, "z": round(float(z[k]), 3),
+        out.append({"day": day, "k": k, "ko": ko, "side": side, "why": why, "nMes": ne, "z": round(float(z[m]), 3),
                     "grossNqTicks": side * (pxn - pen), "grossEsTicks": -side * (pxe - pee),
                     "net": pair_pnl(side, ne, pen, pxn, pee, pxe, cost), "net2": pair_pnl(side, ne, pen, pxn, pee, pxe, cost, COST_STRESS)})
     return out

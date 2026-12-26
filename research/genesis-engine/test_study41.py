@@ -86,6 +86,27 @@ class Money(unittest.TestCase):
         self.assertEqual(s41.fill(T, {"g": T0 + np.arange(N, dtype=np.int64) * NS}, 10), (T0 + 10 * NS + 150_000_000, 7))
 
 
+class DayTrades(unittest.TestCase):
+    def test_integration_minute_index_fills_and_pnl(self):
+        k = np.arange(N)
+        pn = (64000 + np.round(3 * np.sin(k / 300.0)) + 40 * ((k >= 6000) & (k < 6600))).astype(np.int64)
+        pe = (18000 + np.round(np.sin(k / 450.0))).astype(np.int64)
+        t = T0 + k * NS
+        T = {"MNQ": s12.Ticks(DAY, t, pn, np.ones(N, np.int64), np.ones(N, np.int64)),
+             "ES": s12.Ticks(DAY, t, pe, np.ones(N, np.int64), np.ones(N, np.int64))}
+        g = T0 + k * NS
+        G = {"MNQ": {"P": pn.astype(float), "g": g}, "ES": {"P": pe.astype(float), "g": g}}
+        tr = s41.day_trades(T, G, 1.3, DAY, COST, 2.5)
+        _, z = s41.spread_z(G["MNQ"]["P"], G["ES"]["P"], 1.3)
+        self.assertGreater(len(tr), 0)
+        t0 = tr[0]
+        self.assertEqual((t0["k"], t0["side"]), (6000, -1)); self.assertEqual(t0["z"], round(float(z[100]), 3))
+        pen, pee = pn[6001], pe[6001]; pxn, pxe = pn[t0["ko"] + 1], pe[t0["ko"] + 1]          # Fuellung = Trade der naechsten Sekunde
+        self.assertAlmostEqual(t0["net"], s41.pair_pnl(-1, t0["nMes"], pen, pxn, pee, pxe, COST))
+        self.assertEqual(t0["nMes"], s41.n_mes(1.3, pn[6000], pe[6000], COST))
+        self.assertTrue(all(x["ko"] % 60 == 0 and x["k"] % 60 == 0 for x in tr))
+
+
 class Gates(unittest.TestCase):
     def test_gate_and_val(self):
         st = {"trades": 150, "tDay": 2.5, "meanDayUsd": 4.0}

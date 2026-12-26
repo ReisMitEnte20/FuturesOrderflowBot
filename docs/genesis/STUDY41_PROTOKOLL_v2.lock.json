@@ -1,0 +1,12 @@
+{
+ "version": "STUDY41-v2",
+ "frozenUtc": "2026-12-26T06:05:33Z",
+ "rule": "v2 = Fehlerbehebung z-Index vor jedem Ergebnis; Regeln wie v1; VAL einmal nur nach bestandenem DEV-Gate; Aenderung nur als neue Version.",
+ "experimentRunsAtFreeze": 208,
+ "sha256": {
+  "docs/genesis/STUDY41_PROTOKOLL.md": "c751e4eb350d980607643eb69b54137b598cd9290ad5647ad1bf34def2707d9c",
+  "docs/genesis/STUDY41_PROTOKOLL_v2.md": "67e78507fd8604db9551cd2e4d6fe224fcc4d5e5077b5bd590b9794b17403f6c",
+  "research/genesis-engine/study41.py": "8d9986d2cc25c2879d343409223f3bcff19e81e0e1ed8b331ee18f385775f771",
+  "research/genesis-engine/test_study41.py": "2783d7bfffdd8ed1d69b09466b82990572ab924cf4dab343da02f88e8113be34"
+ }
+}
