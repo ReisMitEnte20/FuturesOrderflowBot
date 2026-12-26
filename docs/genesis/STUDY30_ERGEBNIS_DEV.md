@@ -7,7 +7,7 @@ Protokoll `STUDY30_PROTOKOLL.md` (STUDY30-v1, eingefroren 25.12.2026 23:09 UTC, 
 - **Daten sauber:** 886 von 886 DEV-Tagen, jedes Setup identisch mit Studie 26 (Gleichheitsprüfung je Tag, 0 Abweichungen). ES-Kontext lag bei 99,5 % der Setups vor.
 - **Stichprobe:** 610 Setups der Hauptvariante 0.4|POS. Davon sind 554 auswertbar: 353 in DEV-A (2021–22), 201 in DEV-B (2023–06/2024).
 - **Grundlinie:** Mit T60 lag DEV-A bei −0,22 R je Trade (PF 0,72), DEV-B bei +0,33 R (PF 1,45). Mit R2 waren beide leicht negativ.
-- **Kein Merkmal trägt.** Von 37 Kontextmerkmalen sind 10 in beiden Hälften und bei beiden Ausstiegen gleich gerichtet. Keines erreicht in allen vier Kombinationen |t| ≥ 1. Der Bestwert ist 0,86: „NQ und ES uneinig am Extrem“.
+- **Kein Merkmal trägt.** Von 37 Kontextmerkmalen sind 10 gleich gerichtet: Bei jedem der beiden Ausstiege hat die Spanne in beiden Hälften dasselbe Vorzeichen. Bei 7 davon zeigen alle vier Spannen in dieselbe Richtung. Keines erreicht in allen vier Kombinationen |t| ≥ 1. Der Bestwert ist 0,86: „NQ und ES uneinig am Extrem“.
 - **Zufallsvergleich (Zusatz):** Verteilt man die Ergebnisse zufällig auf die Setups, sind im Mittel 10,5 Merkmale gleich gerichtet; beobachtet wurden 10. Der Bestwert 0,86 wird in 38 % der Zufallswelten erreicht oder übertroffen. **Der Atlas ist von Zufall nicht zu unterscheiden.**
 - **Deine zwei Kritikpunkte** (Bild 59: Move schon gelaufen; Bild 60: VWAP direkt vor dem Ziel) bestätigen sich in DEV-A und kehren sich in DEV-B um.
 - **Folge für Studie 31:** Die mechanische Ableitung ergibt K = 0. Das heißt: keine Regel und kein Lauf auf 2019/2020 (Protokoll Studie 31, Punkt „K = 0“).

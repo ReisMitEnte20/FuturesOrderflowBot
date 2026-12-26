@@ -1,6 +1,38 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-25, ~20:00 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-26, ~03:00 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## Backtest-Audit, Kontext-Atlas NQ+ES, Regime-Atlas – Studien 30–33 (Nacht 25./26.12.2026) – `feature/project-genesis`
+
+- **Bericht:** `docs/genesis/ARBEITSBERICHT_2026-12-26_NACHT.md`. Die Berichtsmappe liegt lokal auf F: (`GENESIS_Bericht_2026-12-26`, nicht im Repo).
+- **Audit:** `AUDIT_2026-12-26_A1_AUSFUEHRUNG.md` und `AUDIT_2026-12-26_A2_METHODE.md`.
+  - A1: 1.192 Trades aus Rohticks exakt nachgerechnet. Leicht optimistisch um etwa 0,35–0,65 USD je Trade. Gründe: Gebühr in config 0,39 statt 0,50 laut Doku, S1G-Gutschrift auf alle Ausstiege, Stop nicht zum schlechtesten Sweep-Preis. `roll_scan_DEV.json` enthält Roll-Termine aus reservierten Zeiträumen, der Scan sollte begrenzt werden.
+  - A2: kein Look-ahead, kein Leck. Gescheitert sind die Kandidaten an Auswahl aus etwa 90.950 DEV-Auswertungen, zu wenig Teststärke und Regimewechsel.
+  - VAL, FINAL, CMP und FWD wurden nie geöffnet. Das Register steht bei 130 Läufen.
+- **Studie 30** (frozen `235be2c2`, Ergebnis `1706ed8d`), Kontext-Atlas aus 37 Merkmalen NQ+ES auf S26-Setups, DEV:
+  - Daten: 886/886 Tage gleich mit S26, 554 Setups.
+  - Kein Merkmal mit |t| ≥ 1 in beiden Hälften × beiden Ausstiegen; Permutationsvergleich: von Zufall nicht unterscheidbar.
+  - Die Nutzerkritik (GIF 59/60) stimmt in DEV-A und kehrt sich in DEV-B um.
+- **Studie 31** (frozen `26b74546`): mechanische Ableitung ergibt K = 0, also keine Regel und kein Lauf. 2019/2020 wurden nicht erneut benutzt.
+- **Studie 32** (frozen `bb098e14`, ES-Agent; Ergebnis `STUDY32_ERGEBNIS_DEV.md`), S26-Abfolge auf ES 2RxV mit NQ als Partner, DEV:
+  - Portprüfung 8/8 exakt; 882/882 ES-Tage; 201 Setups (NQ 554).
+  - Basis negativ: R2 −0,17/−0,25 R, T60 +0,04/−0,31 R.
+  - Kein Merkmal mit derselben Richtung auf NQ und ES (0 von 37, Zufall erwartet 1,1–1,3). Gegenprüfung durch die Hauptsitzung bestanden (Tests 9/9, Freeze, Port-SHA, Kosten, eigene Permutation).
+- **Studie 33** (frozen `8da76d8a`, Ergebnis `2099d7fd`), Regime-Atlas:
+  - Verteilung: Trendtage 48/40 %, Rücklauftage 12/10 %, Rangetage 40/50 %.
+  - Orakel: an Trendtagen „mit Tagesrichtung“ stark (+0,56/+1,81 R T60), „gegen“ stark negativ. Rücklauftage verlieren in beide Richtungen.
+  - IB-Effizienz bis 10:30 kündigt Trendtage mäßig, aber stabil an.
+  - Die Setup-Trendmerkmale erkennen die Tagesrichtung zu 80–90 %. Die Bewegung ist dann aber großteils schon gelaufen.
+- **GIFs/Bilder:** 59b/60b (Schlussbild „Kontext-Prüfung“) liegen in `Downloads/GENESIS_GIFs_2026-12-25` und auf F:; dazu Atlas-Diagramme S30/S32 und das Regime-Diagramm S33 auf F:.
+- **Kein Kandidat, kein VAL-Antrag.**
+- **Nächster Schritt** (braucht Nutzerentscheidung):
+  - mehr Ereignisse schaffen: normierte Schwellen für 2019/2020, breitere Setup-Familie; NQ+ES poolen nur mit Vorsicht (S32: ES bringt wenig Ereignisse, Merkmale wirken nicht gleich)
+  - dann genau eine vorab festgelegte Hypothese testen, mit Teststärke-Rechnung; Kandidat „früh in Trendrichtung an Tagen mit gerichteter erster Stunde“
+  - die echte Gebühr je Seite in config klären
+- **Betrieb:**
+  - Der Speicherwächter pausiert unter 8,57 GB frei (25 %). Ein Spiel (~6 GB) und doppelte MCP-Server alter Chats (~3 GB) drückten den Speicher.
+  - `check()` kostet etwa 3 s je Aufruf, weil `procs/` 283 Dateien hat. Aufräumen nur mit Freigabe.
+  - Das Dashboard wurde nachts vorübergehend gestoppt und am Ende wieder gestartet (:5034/:5899).
 
 ## Engine-Ansicht im Dashboard, Studien 26–29 durchgefallen (auch K02), ES-Download fertig (2026-12-25, ~20:00 MEZ) – `feature/project-genesis`
 
