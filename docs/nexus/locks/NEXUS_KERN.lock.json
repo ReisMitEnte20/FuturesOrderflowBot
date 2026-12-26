@@ -1,0 +1,13 @@
+{
+ "version": "NEXUS-CORE-1.0",
+ "frozenUtc": "2026-12-26T17:25:20Z",
+ "rule": "Aenderungen nur als neue Version (NEXUS-CORE-1.1 ...) mit eigenem Lock und Registereintrag; Ergebnisse nie rueckwirkend aendern.",
+ "experimentRunsAtFreeze": 227,
+ "sha256": {
+  "research/nexus/nexus_core.py": "84452d512de9ebaaa9ef7a9b1371530429f18391692fb8eb06b8e6f245c573a1",
+  "research/nexus/test_nexus_core.py": "cf275dbef3fc1ec09003892d7cf8533d8cb91334e492ade81fea6550d554b069",
+  "docs/nexus/NEXUS_KERN_PROTOKOLL.md": "7b9df5941da09b88835e6b1376f4a4d8f51da361e44d79b7f372fa74e9b8d35c",
+  "research/nexus/exec_v21.py": "989c9fe917981395764733a854673c42ba84f67cead83b842914671916c0f114",
+  "research/nexus/mtf_bars.py": "8743a9d0a316059a2a4a3869fb11fba439d5410c25e9a05c2ce15df6331de0a8"
+ }
+}
