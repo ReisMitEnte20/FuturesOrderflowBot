@@ -1,6 +1,43 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-26, ~17:40 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-26, abends** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## Direktive 08 PROJECT NEXUS (mit Korrektur: keine NQ-Beschaffung)
+
+**Ort:**
+- Worktree `A:\Projects\FOB-nexus`, Branch `feature/project-nexus`.
+- Sicherungsbranch `backup/genesis-vor-nexus-20261226` = `0a90f260`.
+- Kein Merge nach main.
+
+**Ergebnisse (alle Dateien in `docs/nexus/`):**
+- **Engine:**
+  - EXEC-V2.0/2.1: Fill streng nach Entscheidungszeit + Latenz, Zeit-/Flat-Ausstieg mit Latenz, Burst-Stop.
+  - MTF-V1.0: kausale Kerzen, präfix-invariant.
+  - Fehler D1–D13 siehe `ENGINE_CAPABILITIES.md`.
+- **NQ-Audit:** keine NQ-Ticks in der DB; alle Tick-Studien nutzten MNQ (`NQ_DATA_AUDIT.md`).
+- **M1 ES/MNQ** (852 DEV-Tage, beschreibend):
+  - kein ES-Vorlauf; MNQ führt minimal bei 1–15 s;
+  - Orderflow wirkt nur gleichzeitig (`MARKT_ES_MNQ_ERGEBNIS.md`).
+- **NEXUS-CORE-1.0** (eingefroren, `locks/NEXUS_KERN.lock.json`):
+  - 5 Ebenen (Größen-Gate, Tagesrichtung, N1/N2, Orderflow als Timing, Veto).
+  - Primärtest KOMBI-FULL: 140 Trades, +1.313 USD, PF 1,51, p = 0,024.
+  - **VERWORFEN**: ohne die 10 besten Tage −195,50 USD.
+  - Stress beschreibend: Schlupf 5 Ticks +993, Latenz unkritisch (`NEXUS_KERN_ERGEBNIS.md`).
+- **Diagnose** (`WHY_STRATEGIES_FAILED.md`): 70 % der Varianten schon brutto ≤ 0; Selektion statt Edge.
+- **Literatur** (`NEXUS_LITERATURE.md`): 56 Quellen.
+- **Register und Bericht:** `NEXUS_RESEARCH_REGISTER.md`, `ASTRA_NEXUS_REPORT.md` (35 Antworten).
+- **Experimentregister:** 243 Zeilen: M1, 15 × CORE1, CORE1-STRESS.
+
+**Tests (am 26.12. geprüft):**
+- Python nexus: 91 Tests grün (Kern 20, Stress 3, Diagnose 25, EXEC 8 + 3, MTF 7, M1 12, Sitzungsexport 13).
+- `python -I -m unittest discover -s research/nexus -p "test_*.py"`
+
+**Offen:**
+- Dashboard „NEXUS Research Lab“ + Blind Replay: Agent-Arbeit wird geprüft (`NEXUS_DASHBOARD.md`, `BLIND_REPLAY.md`).
+- Audit-ZIP.
+- Pull Request ohne Merge.
+
+**Nächster Schritt:** Entscheidung durch Astra (Bericht, Antwort 35). VAL bleibt geschlossen.
 
 ## Direktive 06 (Orderbuch-Replay) – abgeschlossen ohne Lauf, pausiert durch Direktive 08
 

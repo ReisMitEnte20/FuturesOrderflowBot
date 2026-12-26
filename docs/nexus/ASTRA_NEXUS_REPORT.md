@@ -125,7 +125,7 @@ Der Rest der Ideen A–O ist bereits getestet oder entfällt. → `NEXUS_RESEARC
 KOMBI-FULL:
 - 0,16 Trades je DEV-Tag (140 auf 852 Tagen), an 122 aktiven Tagen.
 - 241 Tage hat der Tagesfilter bewusst ausgelassen.
-- Maximal 10 Trades/Tag erlaubt, tatsächlich höchstens wenige.
+- Verteilung je Tag: 105 Tage mit 1 Trade, 16 Tage mit 2, 1 Tag mit 3. Erlaubt wären bis zu 10 Trades/Tag.
 
 **18. Wie hoch ist der Erwartungswert nach Kosten?**
 +9,38 USD je Trade (+0,19 R) auf DEV, nach 1,00 USD Gebühr und 1 Tick Schlupf je Seite. Das Ergebnis ist verworfen, weil es an den besten Tagen hängt.
