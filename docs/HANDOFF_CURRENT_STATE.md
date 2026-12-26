@@ -1,8 +1,8 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-26, ~06:35 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-26, ~06:15 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
 
-## Gebühr 0,50, schneller Wächter, Studien 34–38 (Grünauer, Noise-Area, letzte halbe Stunde, ORB, Ereignis-Bibliothek) – `feature/project-genesis`
+## Gebühr 0,50, schneller Wächter, Studien 34–39 (Grünauer, Noise-Area, letzte halbe Stunde, ORB, Ereignis-Bibliothek, News 08:30) – `feature/project-genesis`
 
 - **Gebühr (Nutzerentscheidung):** neue Studien rechnen 0,50 USD je Seite.
   - Quelle `config/propfirms/lucidflex-21d.json` (`feePerSideUsd`), MES gleich angenommen.
@@ -35,9 +35,19 @@
   - 7 Familien (BURST, ABSORB, DIVERGE, SMT, LAG, IBX, VWAPX), Schwellen = Median der letzten 20 Tage. Dazu 4 Haltedauern, mit oder gegen die Richtung, also 56 Kandidaten.
   - Auswahl nur auf DEV-A: 0 zulässig, bester t 0,49. Kein Kandidat, keine Bestätigung, kein Test. DEV-B beschreibend: alle 56 negativ.
   - Kern: Auf 2–5 min tragen die Ereignisse messbar 0,6–3 Ticks (SMT/Divergenz leichte Umkehr). Die Kosten liegen bei 4 Ticks MNQ und 2,8 Ticks MES. Das Signal ist also 3–5-mal kleiner als die Kosten.
-- **Kein Kandidat, kein VAL-Antrag.** Register: 124 Strategien, 192 Läufe (davon 56 aus der S38-Auswahl).
+- **Studie 39** (frozen `99cb8c0f`, Ergebnis `STUDY39_ERGEBNIS_DEV.md`), News-Schock 08:30 ET. Schock = erste Minute ≥ 3 × Median der letzten 20 Tage, etwa einer pro Woche je Instrument:
+  - 16 Kandidaten, Auswahl auf DEV-A: bester CONF · 30 min · mit dem Schock, t 1,34 (Schwelle 2,0). Kein Kandidat, kein Test.
+  - DEV-B beschreibend: Das Muster kehrt sich um. Die Fortsetzung 2021–22 war ein Regime-Effekt der Inflationsjahre.
+- **Dashboard** (`959d113f`): Register-Einträge „S34-…“ bis „S39-…“ werden jetzt als STUDY34 bis STUDY39 gruppiert und mit Protokoll und Ergebnis verknüpft. Tests 1.506/1.506.
+- **Kein Kandidat, kein VAL-Antrag.** Register: 125 Strategien, 208 Läufe (davon 56 aus S38 und 16 aus S39).
   - Y2019/Y2020 wurden insgesamt schon für 8 Hypothesen genutzt (C02, S22B, S23, S24, S25, S28, S29, S35). Weitere Tests dort brauchen eine Mehrfachtest-Korrektur.
-- **Nächster Schritt** (Nutzerentscheidung): Die Grenze sind die Kosten, nicht die Signalsuche. Ehrliche Hebel: passive Ausführung (braucht DOM-Daten, Rekorder sammelt erst ab jetzt), längere Haltedauer mit wenigen Trades (wie S35), neue Testdaten (VAL nur mit Freigabe, oder Forward). Jeder weitere Test auf 2019/2020 schwächt dessen Aussagekraft.
+- **Nächster Schritt** (Nutzerentscheidung):
+  - Beim Scalping sind die Kosten die Grenze (S38). Bei großen Bewegungen fehlt eine stabile Richtung über die Regime (S39).
+  - Ehrliche Hebel:
+    1. DOM-Rekorder installieren (gebaut, nicht installiert; braucht Freigabe und einen ATAS-Neustart ohne laufende Aufnahme). Nur damit lässt sich passive Ausführung ehrlich prüfen.
+    2. Forward-Daten.
+    3. VAL nur mit Freigabe.
+  - Jeder weitere Test auf 2019/2020 schwächt dessen Aussagekraft.
 
 ## Backtest-Audit, Kontext-Atlas NQ+ES, Regime-Atlas – Studien 30–33 (Nacht 25./26.12.2026) – `feature/project-genesis`
 
