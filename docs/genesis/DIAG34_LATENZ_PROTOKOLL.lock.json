@@ -1,0 +1,11 @@
+{
+ "version": "DIAG34-v1",
+ "frozenUtc": "2026-12-26T09:46:00Z",
+ "rule": "Diagnose S34 Latenz-Uhr: Protokoll, Code und Tests vor dem ersten Ergebnis eingefroren; Aenderung nur als neue Version",
+ "experimentRunsAtFreeze": 225,
+ "sha256": {
+  "docs/genesis/DIAG34_LATENZ_PROTOKOLL.md": "2cda64ec5b4c846de704b8c7de139fe483a0a1a88778f5eaa55ef670941de7d3",
+  "research/genesis-engine/diag34_latency.py": "b2b2e10077a44952a50a4e027ffc40773a56089570cfb204222ccee6919371fb",
+  "research/genesis-engine/test_diag34_latency.py": "b166538d11a3f843319779db56802ccf3ac0110f6ebb925db9c1ca6a0ffd696b"
+ }
+}
