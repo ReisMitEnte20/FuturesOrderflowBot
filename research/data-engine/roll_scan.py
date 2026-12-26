@@ -4,7 +4,9 @@ Fuer jeden CME-Rolltermin im Datenbestand: Handelstage R-2 .. R+3 mit Eroeffnung
 zwischen den Sitzungen (Eroeffnung minus Schluss des Vortags). Der Tag mit dem groessten Sprung, der deutlich ueber den
 uebrigen liegt, ist der vermutete ATAS-Wechsel. Ergebnis ist ein Befund je Roll - keine Korrektur der Daten.
 
-  python -I roll_scan.py --root A:\FOB-Data\TickDB-Continuous [--out roll_scan.json]
+  python -I roll_scan.py --root A:\FOB-Data\TickDB-Continuous [--out roll_scan.json] [--end 2024-06-30]
+
+Gelesen wird nur bis zum Ende von DEV (ALLOWED_END); spaetere Tage gehoeren zu reservierten Bloecken (Pruefbericht A1, F7).
 """
 from __future__ import annotations
 
@@ -19,18 +21,24 @@ import globex  # noqa: E402
 
 MIN_JUMP_POINTS = 20.0
 FACTOR = 4.0
+ALLOWED_END = "2024-06-30"      # Ende von DEV laut Forschungsregister; danach VAL/FINAL/CMP/FWD (reserviert, nicht lesen)
 
 
-def scan(root: str, instrument: str = "MNQ", contract: str = "MNQ.CONT") -> list[dict]:
-    cat = json.load(open(os.path.join(root, "catalog.json"), encoding="utf-8"))
-    days = {d["tradingDay"]: d for d in cat["days"] if d["contract"] == contract and d.get("trades")}
+def scan(root: str, instrument: str = "MNQ", contract: str = "MNQ.CONT", end: str = ALLOWED_END) -> list[dict]:
+    """Nur Tage bis 'end' (hoechstens ALLOWED_END); Rolls, deren Fenster R-2..R+3 ueber 'end' reicht, entfallen."""
+    if end > ALLOWED_END:
+        raise ValueError(f"end {end} liegt nach {ALLOWED_END}: reservierte Bloecke werden nicht gelesen")
+    with open(os.path.join(root, "catalog.json"), encoding="utf-8") as f:
+        cat = json.load(f)
+    days = {d["tradingDay"]: d for d in cat["days"] if d["contract"] == contract and d.get("trades") and d["tradingDay"] <= end}
     if not days:
         return []
     order = sorted(days)
     man = {}
     for k in order:
         p = os.path.join(root, days[k]["path"]).replace(".parquet", ".manifest.json")
-        m = json.load(open(p, encoding="utf-8"))
+        with open(p, encoding="utf-8") as f:
+            m = json.load(f)
         man[k] = {"open": m["ohlc"]["open"], "close": m["ohlc"]["close"], "volume": m["volume"], "trades": m["trades"]}
     rolls = globex.load_rolls(globex.default_rolls_path())
     out = []
@@ -39,6 +47,8 @@ def scan(root: str, instrument: str = "MNQ", contract: str = "MNQ.CONT") -> list
         if not (lo <= r.roll <= hi):
             continue
         win = _trading_window(r.roll, 2, 3)              # echte Handelstage R-2 .. R+3 laut Kalender
+        if win[-1].isoformat() > end:                    # Fenster reicht in gesperrte Zeit -> nicht auswerten
+            continue
         i = 2
         rows = []
         for j, dd in enumerate(win):
@@ -93,8 +103,9 @@ def _next_trading(d: date) -> date:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", required=True); ap.add_argument("--out")
+    ap.add_argument("--end", default=ALLOWED_END, help=f"letzter Handelstag (hoechstens {ALLOWED_END})")
     a = ap.parse_args(argv)
-    res = scan(a.root)
+    res = scan(a.root, end=a.end)
     txt = json.dumps(res, indent=1, ensure_ascii=False)
     if a.out:
         open(a.out, "w", encoding="utf-8").write(txt)
