@@ -60,6 +60,13 @@ Zwei unabhängige Prüf-Agenten haben nur gelesen und selbst nachgerechnet. Sie 
 
 VAL und FINAL sind deshalb noch unberührt. Das ist gut, denn sie bleiben für einen echten Kandidaten aufgespart.
 
+**Woher das „durchgefallen“ im Dashboard kommt:** Die Register-Ansicht (Forschungs-Ledger) stammt vom 24.12. und hat 44 Einträge.
+
+- 42-mal steht dort „durchgefallen“ für das **DEV-Gate**.
+- Einmal steht es für **2019/2020** (C02X, „Familie geschlossen“).
+- VAL, FINAL oder Forward kommen dort nicht vor.
+- Die Studien 14–33 fehlen in dieser Ansicht noch, sie ist veraltet.
+
 ### 1b. Rechnet die Ausführung richtig? – Ja, eher zu freundlich (Prüfer 1)
 
 **Nachrechnung:** Der Prüfer hat **1.192 Trades** mit eigenem Code aus den Rohticks nachgerechnet, ohne Projektcode:
@@ -375,7 +382,9 @@ Trendtage wurden seltener: 52 % 2022, 37 % im ersten Halbjahr 2024. Die Abfolge 
 
    Das ist nicht eilig, denn es verschiebt alle Strategien gleich.
 5. **VAL bleibt zu.** Kein Kandidat hat bisher die Prüfungen innerhalb von DEV bestanden. VAL ist ein einziger Schuss, der aufgespart werden muss.
-6. **Dashboard:** wie du sagst, später. Die Engine-Ansicht aus den GIFs ist die Vorlage.
+6. **Dashboard:** wie du sagst, später. Die Engine-Ansicht aus den GIFs ist die Vorlage. Zwei konkrete Punkte für dann:
+   - den Forschungs-Ledger neu erzeugen, damit die Studien 14–33 erscheinen
+   - beim Urteil immer den Block mit anzeigen, etwa „DEV-Gate nicht bestanden“ statt nur „durchgefallen“
 
 ## 9. Commits, Tests, Sicherheit
 
@@ -424,4 +433,8 @@ Freeze-Prüfung vor jedem Lauf: ok. Zum Schluss nochmals geprüft: Studien 30, 3
 
 - Ein Spiel belegte etwa 6 GB, dazu mehrere doppelte MCP-Server alter Chats. Der freie Speicher lag deshalb oft knapp an der Wächtergrenze von 8,6 GB (25 %).
 - Der Speicherwächter hat mehrere Läufe kontrolliert beendet. Ich habe ihn **nicht** umgangen. Die fehlenden Tage wurden mit demselben Code nachgerechnet, sobald wieder Speicher frei war.
-- Dafür habe ich das Dashboard (Backend und Oberfläche) vorübergehend gestoppt. Es läuft vor Ende der Nacht wieder.
+- Dafür habe ich das Dashboard (Backend und Oberfläche) vorübergehend gestoppt. Es läuft seit 02:11 wieder; um 02:56 antworteten Oberfläche und API.
+- **Warum die Läufe so langsam waren:** Im Wächter-Ordner `procs/` liegen 285 Einträge alter Läufe, keiner läuft noch.
+  - Jede Wächterprüfung fragt trotzdem alle Prozess-IDs ab. Das kostet 2,2 s je Prüfung, davon 1,5 s die Windows-Abfrage.
+  - Studie 33 brauchte deshalb 41 Minuten, rund 2,8 s je Tag. Ohne diesen Aufwand wären es nach meiner Schätzung nur wenige Minuten.
+  - Vorschlag: die beendeten Einträge in einen Archivordner verschieben, nichts löschen. Oder der Wächter überspringt beendete Einträge, laufende prüft er weiter. Beides nur mit deiner Freigabe.
