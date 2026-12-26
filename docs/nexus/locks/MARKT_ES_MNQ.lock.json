@@ -1,0 +1,11 @@
+{
+ "version": "MKT-V1.0",
+ "frozenUtc": "2026-12-26T16:52:19Z",
+ "rule": "Aenderungen nur als neue Version (MKT-V1.1 ...) mit eigenem Lock und Registereintrag; Ergebnisse nie rueckwirkend aendern.",
+ "experimentRunsAtFreeze": 226,
+ "sha256": {
+  "docs/nexus/MARKT_ES_MNQ_PROTOKOLL.md": "f72fe664fb5313a0a6676e117697e62a884a390622654373f0fd99fa854b00fc",
+  "research/nexus/market_es_mnq.py": "1644793040de64f044c2739d225773fcd22f1d25322855049cfc3e8073ae3bad",
+  "research/nexus/test_market_es_mnq.py": "5dc92902d333fe555efe17a0172a04f02d28920fcb97a4d077936cd708f4ff62"
+ }
+}

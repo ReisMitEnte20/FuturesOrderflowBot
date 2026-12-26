@@ -4,11 +4,12 @@ import { Layout } from "@/components/layout/Layout";
 import { Redirect } from "@/components/layout/HubTabs";
 import { LEGACY_REDIRECTS } from "@/lib/navModel";
 
-// Neun Navigationspunkte (siehe Sidebar.tsx). Zusammengehöriges liegt in Hubs mit Reitern (?sec=…).
+// Zehn Navigationspunkte (siehe Sidebar.tsx). Zusammengehöriges liegt in Hubs mit Reitern (?sec=…).
 const Backtesting = lazy(() => import("@/pages/Backtesting").then((m) => ({ default: m.Backtesting })));
 // Bisherige /research-Links bleiben gültig: Bereich „Backtesting“, Expertenansicht (Holdout, klassische Läufe) unter „Ergebnisse“.
 const ResearchLegacy = lazy(() => import("@/pages/Backtesting").then((m) => ({ default: () => <m.Backtesting defaultView="research" /> })));
 const Forschung = lazy(() => import("@/pages/Forschung"));
+const NexusLab = lazy(() => import("@/pages/NexusLab"));
 const CcOverview = lazy(() => import("@/pages/cc/Overview"));
 const CcStrategies = lazy(() => import("@/pages/cc/Strategies"));
 const CcStrategyDetail = lazy(() => import("@/pages/cc/StrategyDetail"));
@@ -42,6 +43,7 @@ export const router = createBrowserRouter([
       { path: "/strategies/:id", element: wrap(CcStrategyDetail) },
       { path: "/performance", element: wrap(ResultsHub) },
       { path: "/forschung", element: wrap(Forschung) },
+      { path: "/nexus", element: wrap(NexusLab) },
       // Bisheriger Hauptmenüpunkt „Chart-Backtest“: jetzt Backtesting → Backtest.
       { path: "/backtest", element: <Navigate to="/backtesting?view=backtest" replace /> },
       { path: "/backtesting", element: wrap(Backtesting) },

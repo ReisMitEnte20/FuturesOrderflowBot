@@ -1,0 +1,28 @@
+{
+  "note": "PROJECT NEXUS (Research Lab + Blind Replay). Nur Forschung/Simulation: keine Orders, keine Broker-Anbindung, keine Kontodaten. Lokale Abweichungen in nexus.local.json (gitignored).",
+  "dataRoot": null,
+  "dataRootNote": "null = Umgebungsvariable FOB_NEXUS_ROOT, sonst Ordner _state/nexus neben der GENESIS-Tickdatenbank.",
+  "instruments": {
+    "MNQ": { "config": "config/instruments/mnq.example.json", "trade": true },
+    "ES": { "config": "config/instruments/mes.example.json", "trade": false,
+            "note": "ES hat dieselbe Tickgroesse wie MES (0,25). ES dient nur als Kontextmarkt (Anzeige), es wird nie virtuell gehandelt." }
+  },
+  "costs": {
+    "instrument": "MNQ",
+    "feePerSideUsd": 0.50,
+    "feeNote": "MNQ 0,50 USD je Seite und Kontrakt (LUCID-Regeln, docs/genesis/LUCID_RULES_2026-12-23.md; gleicher Wert wie config/propfirms/lucid-eval30.json).",
+    "slippageTicksPerSide": 1,
+    "contracts": 1
+  },
+  "blind": {
+    "block": "DEV",
+    "targetSessions": 50,
+    "priceOffset": {
+      "unitPoints": 100,
+      "bands": { "MNQ": [9000, 21000], "ES": [2800, 5800] },
+      "note": "Zufaelliger Versatz je Sitzung und Instrument in ganzen 100-Punkt-Schritten: Tickraster, 4RxV-Raster und runde Marken bleiben erhalten, das absolute Niveau verraet das Jahr nicht."
+    },
+    "preRthMinutes": 60
+  },
+  "sessionWindows": { "openingRangeMinutes": 15, "initialBalanceMinutes": 60 }
+}

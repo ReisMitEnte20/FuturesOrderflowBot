@@ -1,0 +1,12 @@
+{
+ "version": "EXEC-V2.0+MTF-V1.0",
+ "frozenUtc": "2026-12-26T16:52:19Z",
+ "rule": "Ausfuehrungspfad und MTF-Kerzen fuer NEXUS-Studien; Aenderungen nur als neue Version mit eigenem Lock.",
+ "experimentRunsAtFreeze": 226,
+ "sha256": {
+  "research/nexus/exec_v2.py": "9d74fc7a482a9c48794231714d6c221943bb102263559bd2ea3531043bfe52eb",
+  "research/nexus/test_exec_v2.py": "55a53502f24b9e87ace0d82c67d5a3a3d7c9d27e2e0e131c3ef5c6f044f4d34e",
+  "research/nexus/mtf_bars.py": "8743a9d0a316059a2a4a3869fb11fba439d5410c25e9a05c2ce15df6331de0a8",
+  "research/nexus/test_mtf_bars.py": "d2df2fda8b7e15e53c186db4f696d02f5615a122cd0217d96134deece74a9200"
+ }
+}

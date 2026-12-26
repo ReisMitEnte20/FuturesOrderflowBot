@@ -1,0 +1,11 @@
+{
+ "version": "NEXUS-CORE-1.0-STRESS",
+ "frozenUtc": "2026-12-26T17:30:48Z",
+ "rule": "Beschreibend; Aenderungen nur als neue Version mit eigenem Lock; aendert kein Gate-Urteil von NEXUS-CORE-1.0.",
+ "experimentRunsAtFreeze": 242,
+ "sha256": {
+  "research/nexus/nexus_core_stress.py": "52611f6465d909ee2c85e809ccd010cb301698cd487d02547f4cb8cf1aa57a14",
+  "research/nexus/test_nexus_core_stress.py": "7fc356ff58b594df5a1adf1e32c4fd3ae014a9e2c30c70d267c6b5198b8437be",
+  "docs/nexus/NEXUS_KERN_STRESS_PROTOKOLL.md": "8689c3b0a2e7448fe9af9c147d1f0c4b653a2ca9aab7a52e5f2c34aaf16d6503"
+ }
+}

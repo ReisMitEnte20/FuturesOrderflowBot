@@ -1,7 +1,7 @@
-// Navigationsmodell (ohne React, mit node --test prüfbar): neun Menüpunkte in drei Gruppen, Hubs mit Reitern (?sec=…)
+// Navigationsmodell (ohne React, mit node --test prüfbar): zehn Menüpunkte in drei Gruppen, Hubs mit Reitern (?sec=…)
 // und Weiterleitungen alter Routen. Sidebar.tsx, HubTabs.tsx, router.tsx und die Hub-Seiten lesen alles von hier.
 
-export type NavKey = "cockpit" | "strategies" | "results" | "forschung" | "backtesting" | "replay" | "archive" | "data" | "system";
+export type NavKey = "cockpit" | "strategies" | "results" | "forschung" | "nexus" | "backtesting" | "replay" | "archive" | "data" | "system";
 
 export interface NavItemModel {
   key: NavKey; to: string; label: string; hint: string;
@@ -24,6 +24,7 @@ export const NAV_MODEL: { title: string; items: NavItemModel[] }[] = [
     title: "Forschung",
     items: [
       { key: "forschung", to: "/forschung", label: "Forschung", hint: "GENESIS: Datenbasis, Studien, Kostenhülle, Register", paths: ["/forschung"] },
+      { key: "nexus", to: "/nexus", label: "NEXUS Lab", hint: "MNQ + ES synchron und kausal, Entscheidungs-Feed, Blind Replay Mensch vs. Algorithmus", paths: ["/nexus"] },
       { key: "backtesting", to: "/backtesting", label: "Backtesting", hint: "Lauf starten, Ergebnisse vergleichen", paths: ["/backtesting", "/research", "/backtest"], view: "not-replay" },
       { key: "replay", to: "/backtesting?view=replay", label: "Replay", hint: "Trades Tick für Tick nachspielen", paths: ["/backtesting"], view: "replay" },
       { key: "archive", to: "/alpha", label: "Archiv", hint: "Project Alpha und PULSE-24-Labor (frühere Forschung)", paths: ["/alpha", "/pulse"] },
@@ -89,7 +90,7 @@ export const LEGACY_REDIRECTS: { path: string; to: string; set?: Record<string, 
 ];
 
 /** Routen mit eigener Seite (router.tsx). */
-export const PAGE_ROUTES = ["/", "/strategies", "/strategies/:id", "/performance", "/forschung", "/backtesting", "/research", "/alpha", "/datacenter", "/system"] as const;
+export const PAGE_ROUTES = ["/", "/strategies", "/strategies/:id", "/performance", "/forschung", "/nexus", "/backtesting", "/research", "/alpha", "/datacenter", "/system"] as const;
 
 export function redirectTarget(to: string, search: string, set: Record<string, string> = {}): string {
   const [path, own] = to.split("?");
