@@ -31,11 +31,18 @@
 **Tests (am 26.12. geprüft):**
 - Python nexus: 91 Tests grün (Kern 20, Stress 3, Diagnose 25, EXEC 8 + 3, MTF 7, M1 12, Sitzungsexport 13).
 - `python -I -m unittest discover -s research/nexus -p "test_*.py"`
+- `dotnet build -c Release`: 0 Fehler. `dotnet test -c Release`: 1533/1533, davon 20 NEXUS-Tests.
+- `dashboard`: `npm test` 404/404, `npm run build` ok. `package-lock.json` unverändert.
 
-**Offen:**
-- Dashboard „NEXUS Research Lab“ + Blind Replay: Agent-Arbeit wird geprüft (`NEXUS_DASHBOARD.md`, `BLIND_REPLAY.md`).
-- Audit-ZIP.
-- Pull Request ohne Merge.
+**Dashboard „NEXUS Research Lab“ + Blind Replay** (`NEXUS_DASHBOARD.md`, `BLIND_REPLAY.md`):
+- Route `/nexus` und `/nexus?view=blind`. API `/api/research/nexus/*`, rein lesend und virtuell.
+- 8 Sitzungen exportiert (2 Lab, 6 Blind) nach `A:\FOB-Data\_state\nexus\sessions`.
+- Entscheidungsprotokolle des Kerns unter `...\nexus\decisions` (Blind-Sitzungen nach ID benannt).
+- Stand 26.12. abends:
+  - Der API-Host auf :5034 läuft aus `FOB-nexus`.
+  - Die NEXUS-Oberfläche läuft auf :5900. Auf :5899 läuft weiter das GENESIS-Dashboard; es wurde nicht gestoppt, weil unklar ist, wer es gestartet hat.
+
+**Offen:** Entscheidung über den Pull Request (kein Merge durch Claude). Weitere Blind-Sitzungen exportieren (Ziel 50).
 
 **Nächster Schritt:** Entscheidung durch Astra (Bericht, Antwort 35). VAL bleibt geschlossen.
 

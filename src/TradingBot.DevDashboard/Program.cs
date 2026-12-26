@@ -62,6 +62,13 @@ builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Researc
 // Trade-Replay einzelner Forschungs-Trades (nur lesen; erzeugt von research/genesis-engine/export_trades.py außerhalb des Repos).
 builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Research.ResearchTradeReplayService(
     sp.GetRequiredService<TradingBot.DevDashboard.Services.Research.GenesisResearchService>()));
+// PROJECT NEXUS: Research Lab (nur lesen) + Blind Replay (serverseitiger Cursor, Hashkette). Sitzungspakete erzeugt
+// research/nexus/session_export.py außerhalb des Repos (Standard: _state\nexus neben der GENESIS-Tickdatenbank). Virtuell, keine Orders.
+builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Research.Nexus.NexusLabService(
+    TradingBot.DevDashboard.Services.Research.Nexus.NexusConfig.Load(repoRoot, builder.Configuration["Nexus:Root"],
+        () => sp.GetRequiredService<TradingBot.DevDashboard.Services.DataCenter.DataCenterService>().GenesisRoot())));
+builder.Services.AddSingleton(sp => new TradingBot.DevDashboard.Services.Research.Nexus.NexusBlindService(
+    sp.GetRequiredService<TradingBot.DevDashboard.Services.Research.Nexus.NexusLabService>()));
 builder.Services.AddSingleton<TradingBot.DevDashboard.Services.Demo.DemoControlService>();
 // Prop-Readiness Gate T (nur lesen, vorregistrierte Schwellen aus docs/PROP_READINESS_GATES.md). Schaltet nichts frei.
 builder.Services.AddSingleton<TradingBot.DevDashboard.Services.Demo.PropGateService>();
@@ -647,6 +654,8 @@ lg.MapGet("/trade-replay/{study}/{id}", (string study, string id, TradingBot.Dev
     try { var x = r.Trade(study, id); return x is null ? Results.NotFound(new { error = "Trade nicht gefunden." }) : Results.Content(x, "application/json"); }
     catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
 });
+// PROJECT NEXUS: /api/research/nexus/lab/* (nur lesen) und /api/research/nexus/blind/* (Blind-Replay-Protokoll, virtuell).
+TradingBot.DevDashboard.Services.Research.Nexus.NexusEndpoints.MapNexus(app, ReactCors);
 
 var ss = app.MapGroup("/api/backtest/sessions").RequireCors(ReactCors);
 ss.MapGet("/plan", (string from, string to, int? closeOutMinutes, SessionPlanService s) =>

@@ -209,10 +209,41 @@ Der Orderflow-Filter L4: 203 → 140 Trades, Ergebnis −165 USD gegenüber der 
 | Orderflow als Einstieg | frühere Studien plus L4-Ablation |
 
 **32. Ist das Dashboard komplett nutzbar?**
-→ wird nach Abschluss der Dashboard-Prüfung ergänzt (`NEXUS_DASHBOARD.md`).
+Ja, für Forschung und Blind Replay. Es ist rein lesend und virtuell, ohne Order-Knöpfe und ohne `TradingBot.Execution`.
+
+LAB:
+- Sitzungen mit MNQ und ES.
+- Zeitebenen 1 min bis Tag plus zweite Zeitebene.
+- 4RxV, Footprint, VWAP (Sitzung/RTH), Volumenprofil, POIs (Vortag, Value Area, ON).
+- Delta/CVD.
+- Kausales Abspielen: laufende Kerzen nur aus Trades vor dem Cursor.
+- Entscheidungsprotokoll des Kerns.
+
+Prüfungen:
+- `dotnet test` 1533/1533, davon 20 NEXUS-Tests.
+- `npm test` 404/404, Produktions-Build ok, Python 13/13.
+- Kausalitätsskript: 256 Prüfungen, 0 Abweichungen.
+- Sichtprüfung von LAB und Blind-Start im Browser.
+
+Grenzen:
+- Auflösung 1 Sekunde, kein Tape/DOM.
+- Bot-Trades nur MNQ.
+- Nur reguläre Sitzungen.
+- Blind-Pool: 6 von geplanten 50 Sitzungen exportiert. Weitere in Schritten ≤ 8 mit `session_export.py pick` exportieren.
+
+→ `NEXUS_DASHBOARD.md`
 
 **33. Wie starte ich den Blind-Replay-Modus?**
-→ wird nach Abschluss der Dashboard-Prüfung ergänzt (`BLIND_REPLAY.md`).
+1. API-Host aus dem NEXUS-Branch starten:
+   `dotnet run --project src\TradingBot.DevDashboard\TradingBot.DevDashboard.csproj --launch-profile http`
+2. React-Dashboard aus dem NEXUS-Branch starten: `cd dashboard && npm run dev`.
+3. `http://127.0.0.1:5899/nexus?view=blind` öffnen (Menü „NEXUS Lab“ → „Blind Replay“).
+   Derzeit läuft die NEXUS-Oberfläche auf `http://127.0.0.1:5900/nexus?view=blind`, weil auf 5899 noch das ältere GENESIS-Dashboard läuft.
+4. „Zufällige DEV-Sitzung starten“ wählen (Preisversatz optional, Start 60 min vor RTH).
+5. Abspielen und Entscheidungen markieren (Long/Short mit Pflicht-Stop, Skip, Ausstieg; Begründung, Sicherheit 1–5).
+6. Beenden und aufdecken: Datum, Versatz, Kosten, eigene Trades gegen Bot-Trades, Prüfung der Hashkette.
+
+→ `BLIND_REPLAY.md`
 
 **34. Was muss ich selbst noch machen?**
 1. Den Pull Request prüfen. Kein Merge durch mich.

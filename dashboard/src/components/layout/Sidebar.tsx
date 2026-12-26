@@ -3,14 +3,14 @@ import { cn } from "@/lib/utils";
 import { NAV_MODEL, navMatches, type NavKey } from "@/lib/navModel";
 import { useTradingStore } from "@/stores/tradingStore";
 import {
-  Archive, ChevronsLeft, ChevronsRight, Database, FlaskConical, History, Layers, LayoutDashboard, LineChart, Microscope, Server, X,
+  Archive, ChevronsLeft, ChevronsRight, Database, FlaskConical, History, Layers, LayoutDashboard, LineChart, Microscope, Server, Telescope, X,
   type LucideIcon,
 } from "lucide-react";
 
 // Navigation: Modell (Punkte, Pfade, Hinweise) in lib/navModel.ts; hier nur Symbole und Darstellung.
 interface NavDef { to: string; icon: LucideIcon; label: string; hint: string; match: (path: string, q: URLSearchParams) => boolean }
 const ICONS: Record<NavKey, LucideIcon> = {
-  cockpit: LayoutDashboard, strategies: Layers, results: LineChart, forschung: Microscope, backtesting: FlaskConical, replay: History,
+  cockpit: LayoutDashboard, strategies: Layers, results: LineChart, forschung: Microscope, nexus: Telescope, backtesting: FlaskConical, replay: History,
   archive: Archive, data: Database, system: Server,
 };
 export const NAV_GROUPS: { title: string; items: NavDef[] }[] = NAV_MODEL.map((g) => ({

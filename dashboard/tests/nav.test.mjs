@@ -1,4 +1,4 @@
-// Navigation: neun Punkte in drei Gruppen, keine Doppelungen; jede alte Route landet an einem gültigen Ort (gültiger Hub-Reiter),
+// Navigation: zehn Punkte in drei Gruppen, keine Doppelungen; jede alte Route landet an einem gültigen Ort (gültiger Hub-Reiter),
 // Query-Parameter alter Lesezeichen bleiben erhalten.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -7,9 +7,9 @@ import { NAV_MODEL, activeNav, navMatches, HUB_TABS, activeHubTab, hubHref, LEGA
 const q = (s = "") => new URLSearchParams(s);
 const items = NAV_MODEL.flatMap((g) => g.items);
 
-test("neun Menüpunkte in drei Gruppen, Labels und Ziele eindeutig", () => {
+test("zehn Menüpunkte in drei Gruppen, Labels und Ziele eindeutig", () => {
   assert.equal(NAV_MODEL.length, 3);
-  assert.equal(items.length, 9);
+  assert.equal(items.length, 10);
   assert.equal(new Set(items.map((i) => i.label)).size, items.length);
   assert.equal(new Set(items.map((i) => i.to)).size, items.length);
   for (const i of items) assert.ok(i.hint.length > 10, i.label);
@@ -18,7 +18,7 @@ test("neun Menüpunkte in drei Gruppen, Labels und Ziele eindeutig", () => {
 test("jede Route aktiviert genau einen Menüpunkt", () => {
   const cases = [["/", "", "cockpit"], ["/live", "", "cockpit"], ["/strategies/b-r0", "", "strategies"], ["/journal", "", "results"],
     ["/backtesting", "", "backtesting"], ["/backtesting", "view=results", "backtesting"], ["/backtesting", "view=replay", "replay"],
-    ["/research", "", "backtesting"], ["/forschung", "", "forschung"], ["/pulse", "", "archive"], ["/marktdaten", "tab=aufzeichnung", "data"],
+    ["/research", "", "backtesting"], ["/forschung", "", "forschung"], ["/nexus", "view=blind", "nexus"], ["/pulse", "", "archive"], ["/marktdaten", "tab=aufzeichnung", "data"],
     ["/settings", "", "system"], ["/system", "sec=atas", "system"]];
   for (const [p, s, key] of cases) {
     const hits = items.filter((i) => navMatches(i, p, q(s)));
