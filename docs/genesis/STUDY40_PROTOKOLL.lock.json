@@ -1,0 +1,12 @@
+{
+ "version": "STUDY40-v1",
+ "frozenUtc": "2026-12-26T05:55:21Z",
+ "rule": "Vor jedem Lauf mit Renditen eingefroren; Walk-forward nur DEV, Gate inkl. doppelte Kosten und Zufalls-Benchmark; VAL einmal nur nach bestandenem Gate (Freigabe Nutzer 26.12.2026); Aenderung nur als neue Version.",
+ "experimentRunsAtFreeze": 208,
+ "sha256": {
+  "docs/genesis/STUDY40_PROTOKOLL.md": "75d235d4430a0c85dc496d04758326df2ee7d631b0771164e80de0f0fcc72e8d",
+  "research/genesis-engine/study40.py": "d39f2b7bc51f63fa4bdaf297845e1e78d7361d4481c39612afc1cf84828faa46",
+  "research/genesis-engine/test_study40.py": "f78e0519ded40801200cbd1ea3704bd860eabb2a1af0a02ae04dd88474361e0b",
+  "research/genesis-engine/gbm40.py": "7f7d8251a495c4496f897204ce31507dfc8d2b306d94353dbf985d954fbb5ef7"
+ }
+}
