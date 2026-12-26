@@ -1,8 +1,8 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-26, ~05:45 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-26, ~06:35 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
 
-## Gebühr 0,50, schneller Wächter, Studien 34–37 (Grünauer, Noise-Area, letzte halbe Stunde, ORB) – `feature/project-genesis`
+## Gebühr 0,50, schneller Wächter, Studien 34–38 (Grünauer, Noise-Area, letzte halbe Stunde, ORB, Ereignis-Bibliothek) – `feature/project-genesis`
 
 - **Gebühr (Nutzerentscheidung):** neue Studien rechnen 0,50 USD je Seite.
   - Quelle `config/propfirms/lucidflex-21d.json` (`feePerSideUsd`), MES gleich angenommen.
@@ -31,9 +31,13 @@
 - **Studie 37** (frozen `23c613b1`, Ergebnis `3068c185`), 5-Minuten-Opening-Range-Breakout (Seite = Farbe der ersten 5-min-Kerze, Stop am anderen Kerzenende, Ziel 10R):
   - DEV-Gate durchgefallen: +3,69 USD/Tag, t 0,46; DEV-A +14,51, DEV-B −10,56; Netto-R je Trade +0,004; 78 % ausgestoppt.
   - Test nicht geöffnet.
-- **Kein Kandidat, kein VAL-Antrag.** Register: 123 Strategien, 136 Läufe.
+- **Studie 38** (frozen `ac6f0953`, Ergebnis `STUDY38_ERGEBNIS_DEV.md`), normierte Orderflow-Ereignisse NQ+ES (Punkt 2 der Nutzerentscheidung):
+  - 7 Familien (BURST, ABSORB, DIVERGE, SMT, LAG, IBX, VWAPX), Schwellen = Median der letzten 20 Tage. Dazu 4 Haltedauern, mit oder gegen die Richtung, also 56 Kandidaten.
+  - Auswahl nur auf DEV-A: 0 zulässig, bester t 0,49. Kein Kandidat, keine Bestätigung, kein Test. DEV-B beschreibend: alle 56 negativ.
+  - Kern: Auf 2–5 min tragen die Ereignisse messbar 0,6–3 Ticks (SMT/Divergenz leichte Umkehr). Die Kosten liegen bei 4 Ticks MNQ und 2,8 Ticks MES. Das Signal ist also 3–5-mal kleiner als die Kosten.
+- **Kein Kandidat, kein VAL-Antrag.** Register: 124 Strategien, 192 Läufe (davon 56 aus der S38-Auswahl).
   - Y2019/Y2020 wurden insgesamt schon für 8 Hypothesen genutzt (C02, S22B, S23, S24, S25, S28, S29, S35). Weitere Tests dort brauchen eine Mehrfachtest-Korrektur.
-- **Nächster Schritt** (Nutzerentscheidung): Weitere Hypothesen nur mit eigenem Protokoll. Jeder weitere Test auf 2019/2020 schwächt dessen Aussagekraft. Saubere neue Testdaten gibt es erst mit VAL (Freigabe nötig) oder Forward.
+- **Nächster Schritt** (Nutzerentscheidung): Die Grenze sind die Kosten, nicht die Signalsuche. Ehrliche Hebel: passive Ausführung (braucht DOM-Daten, Rekorder sammelt erst ab jetzt), längere Haltedauer mit wenigen Trades (wie S35), neue Testdaten (VAL nur mit Freigabe, oder Forward). Jeder weitere Test auf 2019/2020 schwächt dessen Aussagekraft.
 
 ## Backtest-Audit, Kontext-Atlas NQ+ES, Regime-Atlas – Studien 30–33 (Nacht 25./26.12.2026) – `feature/project-genesis`
 
