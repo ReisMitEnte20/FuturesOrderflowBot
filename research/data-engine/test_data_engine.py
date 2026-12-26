@@ -579,6 +579,31 @@ class ResourceGuardTests(unittest.TestCase):
         self.assertTrue(mem.endswith("GiB") or mem.endswith("MiB") or mem.endswith("GB") or mem.endswith("MB"), mem)
         self.assertEqual(int(thr), self.lim["threadsPerWorker"])
 
+    def test_clean_exit_archives_entry_abort_stays_visible(self):
+        GB = 1024 ** 3
+        with self._guard(lambda: (20 * GB, 0)) as g:
+            g.check()
+        self.assertEqual(self.rg.registered(self.tmp), [])                       # FERTIG -> Archiv
+        arch = os.path.join(self.tmp, "procs", self.rg.ARCHIVE_SUBDIR, os.path.basename(g.reg_path))
+        with open(arch, encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["status"], "FERTIG")
+        with self.assertRaises(self.rg.GuardAbort):
+            with self._guard(lambda: (2 * GB, 0)) as g2:
+                g2.check()
+        self.assertEqual([r["status"] for r in self.rg.registered(self.tmp)], ["ABGEBROCHEN"])   # bleibt sichtbar
+
+    def test_dead_entries_are_archived_on_enter_live_ones_stay(self):
+        GB = 1024 ** 3
+        d = os.path.join(self.tmp, "procs"); os.makedirs(d, exist_ok=True)
+        p = subprocess.Popen([sys.executable, "-c", "pass"]); p.wait()               # gesichert tote PID
+        with open(os.path.join(d, f"alt-{p.pid}.json"), "w", encoding="utf-8") as fh:
+            json.dump({"name": "alt", "pid": p.pid, "createTime": 1.0, "status": "RUNNING"}, fh)
+        with self._guard(lambda: (20 * GB, 0)) as g:
+            names = [r["name"] for r in self.rg.registered(self.tmp)]
+            self.assertEqual(names, ["t"])                                          # nur der eigene, lebende Eintrag
+            self.assertTrue(os.path.exists(os.path.join(d, self.rg.ARCHIVE_SUBDIR, f"alt-{p.pid}.json")))
+            self.assertEqual(self.rg.archive_dead(self.tmp), 0)                     # lebender Prozess wird nie verschoben
+
     def test_read_day_refuses_oversized_table(self):
         GB = 1024 ** 3
         p = os.path.join(self.tmp, "x.parquet"); pq.write_table(pa.table({"a": list(range(1000))}), p)

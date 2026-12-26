@@ -101,8 +101,35 @@ def registered(state_dir: str = STATE_DIR) -> list[dict]:
                 alive = False
         r["alive"] = alive
         r["rssBytes"] = _proc_tree_rss(r["pid"]) if alive else 0
+        r["_file"] = f
         out.append(r)
     return out
+
+
+ARCHIVE_SUBDIR = "_archiv"
+
+
+def _archive_entry(state_dir: str, fname: str) -> bool:
+    """Registrierung nach procs/_archiv verschieben (nichts wird geloescht). Gleichzeitige Verschiebung durch einen
+    anderen Prozess ist harmlos (Datei schon weg -> False)."""
+    src = os.path.join(state_dir, "procs", fname)
+    dst_dir = os.path.join(state_dir, "procs", ARCHIVE_SUBDIR)
+    os.makedirs(dst_dir, exist_ok=True)
+    try:
+        os.replace(src, os.path.join(dst_dir, fname))
+        return True
+    except OSError:
+        return False
+
+
+def archive_dead(state_dir: str = STATE_DIR) -> int:
+    """Eintraege beendeter Prozesse aus procs/ ins Archiv verschieben. Lebende Prozesse bleiben unberuehrt.
+    Grund: check() fragt bei jedem Aufruf jede Prozess-ID ab; 285 alte Eintraege kosteten 2,2 s je Aufruf (26.12.2026)."""
+    n = 0
+    for r in registered(state_dir):
+        if not r["alive"] and _archive_entry(state_dir, r["_file"]):
+            n += 1
+    return n
 
 
 def research_rss(state_dir: str = STATE_DIR) -> int:
@@ -170,12 +197,18 @@ class ResearchGuard:
         _lower_priority()
         if os.path.exists(self.ckpt_path):
             self.ckpt = _load_json(self.ckpt_path)
+        try:
+            archive_dead(self.state_dir)             # tote Eintraege anderer Laeufe ins Archiv -> check() bleibt schnell
+        except OSError:
+            pass
         self._register()
         return self
 
     def __exit__(self, et, ev, tb):
         self.status = "ABGEBROCHEN" if et is GuardAbort else ("FEHLER" if et else "FERTIG")
         self._save_ckpt(); self._register()
+        if self.status == "FERTIG":                  # sauber beendet: Eintrag ins Archiv (Abbrueche/Fehler bleiben sichtbar)
+            _archive_entry(self.state_dir, os.path.basename(self.reg_path))
         return False
 
     def _register(self):
@@ -281,7 +314,9 @@ def main(argv=None) -> int:
     if a[0] == "stop" and len(a) > 1:       # kontrollierter Abbruch eines eigenen Forschungsprozesses: stop <name-pid>
         p = os.path.join(STATE_DIR, "procs", a[1] + ".STOP")
         open(p, "w").write(_now()); print(p); return 0
-    print("Nutzung: resource_guard.py status | stop <name-pid>"); return 2
+    if a[0] == "archive":                   # beendete Eintraege ins Archiv verschieben (nichts loeschen)
+        print(json.dumps({"archived": archive_dead(), "remaining": len(registered())})); return 0
+    print("Nutzung: resource_guard.py status | stop <name-pid> | archive"); return 2
 
 
 if __name__ == "__main__":
