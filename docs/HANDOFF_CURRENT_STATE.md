@@ -23,6 +23,7 @@
   - Orakel: an Trendtagen „mit Tagesrichtung“ stark (+0,56/+1,81 R T60), „gegen“ stark negativ. Rücklauftage verlieren in beide Richtungen.
   - IB-Effizienz bis 10:30 kündigt Trendtage mäßig, aber stabil an.
   - Die Setup-Trendmerkmale erkennen die Tagesrichtung zu 80–90 %. Die Bewegung ist dann aber großteils schon gelaufen.
+  - Gegenprüfung mit eigenem Code bestanden: 80 Zufallstage exakt gleich (Typ, Maße, ATR20 kausal); O2/O3 Zelle für Zelle identisch.
 - **GIFs/Bilder:** 59b/60b (Schlussbild „Kontext-Prüfung“) liegen in `Downloads/GENESIS_GIFs_2026-12-25` und auf F:; dazu Atlas-Diagramme S30/S32 und das Regime-Diagramm S33 auf F:.
 - **Kein Kandidat, kein VAL-Antrag.**
 - **Nächster Schritt** (braucht Nutzerentscheidung):

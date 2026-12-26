@@ -390,7 +390,8 @@ Trendtage wurden seltener: 52 % 2022, 37 % im ersten Halbjahr 2024. Die Abfolge 
 | `1706ed8d` | Ergebnisse Studie 30 und 31, Prüfberichte A1/A2 |
 | `2099d7fd` | Ergebnis Studie 33 |
 | `579e2778` | Roll-Scan liest nie über das DEV-Ende hinaus (Prüfbefund A1-F7), 3 neue Tests |
-| dieser Commit | Ergebnis Studie 32 mit Gegenprüfung, Klarstellung „gleich gerichtet“ in Studie 30, dieser Bericht, Übergabe |
+| `ef020a03` | Ergebnis Studie 32 mit Gegenprüfung, Klarstellung „gleich gerichtet“ in Studie 30, dieser Bericht, Übergabe |
+| letzter Commit | Gegenprüfung Studie 33, Abschluss dieses Berichts |
 
 **Tests:**
 
@@ -400,7 +401,17 @@ Trendtage wurden seltener: 52 % 2022, 37 % im ersten Halbjahr 2024. Die Abfolge 
 - `test_roll_scan` 3/3 (neu), `test_data_engine` 74/74
 - `test_study32` 9/9, von mir nachgeprüft, dazu Freeze, Port-SHA, Kosten aus `config/` und ein eigener Zufallsvergleich (Abschnitt „Gegenprüfung“ in `STUDY32_ERGEBNIS_DEV.md`)
 
-Freeze-Prüfung vor jedem Lauf: ok.
+Freeze-Prüfung vor jedem Lauf: ok. Zum Schluss nochmals geprüft: Studien 30, 32 und 33 sind unverändert eingefroren, alle Tests oben grün.
+
+**Eigene Gegenprüfungen zum Schluss:**
+
+- **Studie 33:** 80 zufällige DEV-Tage mit eigenem Code direkt aus den 1-min-Balken nachgerechnet.
+  - Tagestyp 80 von 80 gleich. Alle Tagesmaße, die kausale ATR20 und die Lücke sind exakt gleich.
+  - Die Tabellen O2 (Orakel) und O3 (Früherkennung) sind Zelle für Zelle identisch.
+  - Details am Ende von `STUDY33_ERGEBNIS_DEV.md`.
+- **Studie 32:** Zahlen, Freeze, Port-SHA und Kosten geprüft, dazu ein eigener Zufallsvergleich (Abschnitt 5).
+- **GIFs 59b/60b und Abschnitt 7:** Alle Messwerte und Atlas-Werte stimmen mit den Rohzeilen der Studie 30 überein.
+  - Beispiele: 63 Ticks = 2,33 R; 17 min 44 s; 2,53 ATR; VWAP 1,34 R ≈ 43 Ticks; nächste starke Zone 1,09 R.
 
 **Sicherheit:**
 

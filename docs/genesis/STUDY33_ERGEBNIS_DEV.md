@@ -131,3 +131,17 @@ Anteil der Setups, die *mit* der späteren Tagesrichtung liefen:
 - Die Zellen in O2 sind klein (8–89 Setups).
 - Alles stammt aus DEV, es gibt keinen Test außerhalb.
 - Die Übergänge zählen nur aufeinanderfolgende Tage mit Typ. Feiertage werden übersprungen.
+
+## Gegenprüfung (26.12.2026, ~02:55 MEZ)
+
+Mit eigenem Code nachgerechnet, nur lesend. Grundlage waren die Definitionen im Protokoll, nicht `study33.py`:
+
+- **Tage:** 80 zufällig gezogene DEV-Tage wurden direkt aus den 1-min-Balken nachgerechnet.
+  - Tagestyp 80 von 80 gleich.
+  - O, H, L, C, Spanne, Richtung, Richtung der ersten Stunde, IB-Spanne, RTH-Minuten, DE und CLV sind exakt gleich.
+  - Die IB-Effizienz ist exakt gleich, gerechnet als Weg von Schluss zu Schluss ab der Eröffnung.
+- **Kausalität:** Die ATR20 ist bei allen geprüften Tagen das Mittel der 20 vorherigen Tage mit Typ, nie der Tag selbst. Die Eröffnungslücke ist exakt gleich.
+  - Bezug der Lücke ist der Schluss des vorigen Tages mit Typ. Nach einem Feiertags-Halbtag ist das also der Tag davor. Das betrifft nur den ersten Tag nach jedem der 30 Tage ohne Typ.
+- **Tage ohne Typ:** 10 Stichproben, alle Halbtage mit 210–225 RTH-Minuten.
+- **Auswertung:** Die O3-Terzilgrenzen und Typ-Anteile für IB-Effizienz, IB-Spanne und Lücke sind identisch. Die O2-Tabelle ist in jeder Zelle identisch (n und mittleres R; Population 554, davon 550 an Tagen mit Typ).
+- **Nachtrag aus Studie 32:** NQ und ES zusammenzulegen bringt weniger als erhofft. ES liefert nur 201 Setups, und die Merkmale wirken auf beiden Instrumenten nicht gleich (`STUDY32_ERGEBNIS_DEV.md`).

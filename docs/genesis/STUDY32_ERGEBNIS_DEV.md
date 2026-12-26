@@ -149,7 +149,7 @@ Vorzeichen der Spanne (mittleres R der obersten minus der untersten Klasse) in d
 - Studie 32 wählt keine Regel. Kein Merkmal erfüllt „gleiche Richtung über Instrumente“. Daraus folgt **kein Kandidat** für eine spätere Regel.
 - Studie 31 ist davon nicht berührt: Ihre mechanische Ableitung ergab K = 0, es gab keine Regel und keinen Lauf.
 
-## Gegenprüfung (Hauptsitzung, 26.12.2026 ~02:55 MEZ)
+## Gegenprüfung (Hauptsitzung, 26.12.2026 ~02:50 MEZ)
 
 Unabhängig vom ES-Agenten nachgeprüft, nur lesend:
 
