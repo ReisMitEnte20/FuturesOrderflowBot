@@ -1,6 +1,43 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-26, ~07:45 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-26, ~10:30 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## POI-Haltequote, Grünauer mit Login, historisches Orderbuch, Seite „Forschung“ repariert – `feature/project-genesis`
+
+- **POI-Frage (Nutzer-Korrektur 09:35):** Gemeint war, ob eine POI-Zone *generell* hält, nicht nur an bärischen Tagen.
+  - Antwort im Nachtrag `STUDY40_NACHTRAG_POI_KONTEXT.md`, Abschnitt „Hält eine POI-Zone generell?“ (`5152ce1d`).
+  - Methode: symmetrischer erster Durchgang ±N Ticks binnen 30 min gegen Zufallszeitpunkte.
+  - Ergebnis: Zonen halten zu ~50 %, genau wie Zufall (MNQ 50,2/50,1/49,2 % gegen 49,6/49,6/49,4 %). Bester Typ ist der Vortages-POC mit 52–53 %.
+  - Ein Abpraller bräuchte bei Ziel = Stop etwa 56 % (8 Punkte, MNQ). Register: `POSTHOC-POI-HOLDRATE`.
+- **Grünauer mit Login:**
+  - Der Nutzer hat sich selbst in einem getrennten Edge-Profil angemeldet (`A:\FOB-Data\_state\ig-session\`, nicht im Repo). Kein Passwort gesehen, keine Cookie-Werte gelesen.
+  - REST-Endpunkte antworten auch eingeloggt mit 404. Funktioniert hat passives Scrollen des Profils und Mitlesen der eigenen GraphQL-Antworten der Seite über CDP.
+  - **758 von 925 Beiträgen** (689 mit Text) liegen lokal unter `A:/FOB-Data/_state/research/gruenauer/`. Danach lädt Instagram nichts mehr nach.
+  - Rohdaten bleiben lokal. Auswertung: siehe nächster Eintrag, sobald fertig.
+- **Historisches Orderbuch:**
+  - Möglich ist nur ATAS Market Replay im Modus „Ticks und Orderbuch“ zusammen mit dem gebauten, nicht installierten `research/atas-depth-recorder`. Der schreibt nach `<Kontrakt>_replay` und markiert nie als echt.
+  - Wie weit die Historie reicht, ist unbekannt (lizenzabhängig; Forum: höchstens 1 Tag je Replay).
+  - Was es gibt, fällt fast sicher in die gesperrten Blöcke CMP/FWD. Für DOM-Forschung bräuchte es eine eigene Aufteilung als neue Registerversion.
+  - **Wartet auf Freigabe:** Installation plus ATAS-Neustart (Samstag, Markt zu) und ein Replay-Testtag, um die Reichweite zu messen.
+- **Seite „Forschung“ repariert** (`f2a396ff`; Nutzer: „kann null interagieren, sehe keine Trades“):
+  - **Ursache:** Ab S34 teilen alle Varianten einen Strategienamen, der Slug ignorierte die configId. Für S34–S41 gab es keine Trade-Ledger, und die Registerfelder heißen anders (`n`, `netUsd`, `meanDayUsd`×`days`).
+  - **Neu – Export:** `research/genesis-engine/export_ledger_s34.py` liest nur die gespeicherten Tagesergebnisse.
+    - Es schreibt 10 Ledger: S34, S35, S36, S37, S40 WF-300/900/1800 und S41 z2.0/2.5/3.0.
+    - Trades und Netto stimmen exakt mit dem Register.
+    - Jeder Trade trägt sein Instrument (MNQ/MES/Spread).
+    - 40 fehlende MNQ-Balkentage wurden für das Replay ergänzt.
+  - **Neu – Seite:** configId als Variantenname, t(Tag)-Spalte, Trades-Schaltfläche, Studien in voller Breite. Das Journal hat eine Instrument-Spalte, und MES-/Spread-Trades bekommen kein Replay auf MNQ-Balken.
+  - **Korrektur:** Die Kopfzeile meldete fälschlich „1 Kandidat bestanden → Validierung“. Das war S35, dessen Test 2019/2020 durchfiel. Ein DEV-Pass mit durchgefallenem Prüfblock zählt nicht mehr, „Bestanden (DEV)“ zeigt jetzt 0.
+  - **Tests:** npm 388/388, Vite-Build grün, dotnet 1.513/1.513.
+- **Übergabe-Paket** für eine neue Claude-Instanz: `F:\GENESIS_Claude_Uebergabe_2026-12-26\`.
+  - Enthält `00_GIGAPROMPT.md`, `01_KERN` (Lesereihenfolge), alle 310 MDs und alle MDs in einer Datei.
+  - Liegt nicht im Repo, Datenschutz geprüft.
+- **Register:** 127 Strategien, 215 Konfigurationen, 225 Läufe.
+- **Offen (Nutzer):**
+  1. Orderbuch-Replay-Test freigeben.
+  2. Klären, wo die „neuen NQ/ES-Daten“ liegen.
+  3. `roll_scan_partial.json` löschen?
+  4. C#-Backtests auf 0,50 umstellen?
 
 ## Studien 40–41 (Kontext-Modell, NQ–ES-Spread), POI-Kontext-Nachtrag, Grünauer vollständig – `feature/project-genesis`
 
