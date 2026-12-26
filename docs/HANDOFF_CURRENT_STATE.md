@@ -1,8 +1,8 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-26, ~05:40 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-26, ~05:45 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
 
-## Gebühr 0,50, schneller Wächter, Grünauer-Setup (S34) und Noise-Area-Momentum (S35) – `feature/project-genesis`
+## Gebühr 0,50, schneller Wächter, Studien 34–37 (Grünauer, Noise-Area, letzte halbe Stunde, ORB) – `feature/project-genesis`
 
 - **Gebühr (Nutzerentscheidung):** neue Studien rechnen 0,50 USD je Seite.
   - Quelle `config/propfirms/lucidflex-21d.json` (`feePerSideUsd`), MES gleich angenommen.
@@ -25,7 +25,14 @@
   - **DEV-Gate bestanden:** +21,91 USD/Tag, t 2,23, beide Hälften und beide Märkte positiv. Unabhängige Nachrechnung 294/294 identisch.
   - **Test 2019/2020 nicht bestanden:** +5,96 USD/Tag, t 0,49.
   - Größter Rückgang 2,3–2,8k schon bei 1 + 1 Kontrakten. Für die Lucid-50k-Regeln ungeeignet.
-- **Kein Kandidat, kein VAL-Antrag.** Register: 134 Läufe. Y2019/Y2020 sind jetzt einmal benutzt (S35).
+- **Studie 36** (frozen `eac419a4`, Ergebnis `cc446720`), Momentum der letzten halben Stunde (Vorzeichen Vortagesschluss → 15:30, Handel 15:30 → flat):
+  - DEV-Gate durchgefallen: −3,64 USD/Tag, t −0,80; DEV-B −11,20; MNQ −248, MES −2.718.
+  - Große Tagesbewegungen schneiden am schlechtesten ab, also umgekehrt zur Literatur. Test nicht geöffnet.
+- **Studie 37** (frozen `23c613b1`, Ergebnis `3068c185`), 5-Minuten-Opening-Range-Breakout (Seite = Farbe der ersten 5-min-Kerze, Stop am anderen Kerzenende, Ziel 10R):
+  - DEV-Gate durchgefallen: +3,69 USD/Tag, t 0,46; DEV-A +14,51, DEV-B −10,56; Netto-R je Trade +0,004; 78 % ausgestoppt.
+  - Test nicht geöffnet.
+- **Kein Kandidat, kein VAL-Antrag.** Register: 123 Strategien, 136 Läufe.
+  - Y2019/Y2020 wurden insgesamt schon für 8 Hypothesen genutzt (C02, S22B, S23, S24, S25, S28, S29, S35). Weitere Tests dort brauchen eine Mehrfachtest-Korrektur.
 - **Nächster Schritt** (Nutzerentscheidung): Weitere Hypothesen nur mit eigenem Protokoll. Jeder weitere Test auf 2019/2020 schwächt dessen Aussagekraft. Saubere neue Testdaten gibt es erst mit VAL (Freigabe nötig) oder Forward.
 
 ## Backtest-Audit, Kontext-Atlas NQ+ES, Regime-Atlas – Studien 30–33 (Nacht 25./26.12.2026) – `feature/project-genesis`
