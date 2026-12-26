@@ -1,0 +1,10 @@
+{
+ "version": "EXEC-V2.1",
+ "frozenUtc": "2026-12-26T16:56:34Z",
+ "rule": "Ausfuehrungspfad fuer NEXUS-Strategiestudien (V2.0 + Burst-Stop E6); Aenderungen nur als neue Version.",
+ "experimentRunsAtFreeze": 226,
+ "sha256": {
+  "research/nexus/exec_v21.py": "989c9fe917981395764733a854673c42ba84f67cead83b842914671916c0f114",
+  "research/nexus/test_exec_v21.py": "6cf9230d92dc0e13ec36c83b39ff41c55652a0f9e523206dc7c739217b6f5388"
+ }
+}
