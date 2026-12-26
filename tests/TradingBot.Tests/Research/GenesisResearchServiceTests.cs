@@ -84,6 +84,34 @@ public sealed class GenesisResearchServiceTests : IDisposable
     }
 
     [Theory]
+    [InlineData("S34-GRUENAUER-ES-FAILED-HIGH", "STUDY34")] [InlineData("S38-EVENT-LIBRARY", "STUDY38")]
+    [InlineData("STUDY22B/ORB-BASIS", "STUDY22B")] [InlineData("ORACLE", "ORACLE")] [InlineData("SMT-X", "SMT-X")] [InlineData("S1G", "S1G")]
+    public void Study_of_strategy_maps_short_study_names(string strategy, string study) => GenesisResearchService.StudyOf(strategy).Should().Be(study);
+
+    [Fact]
+    public void Short_study_names_find_protocol_and_result()
+    {
+        var repo = Path.Combine(_base, "repo_short");
+        var gen = Path.Combine(repo, "docs", "genesis");
+        Directory.CreateDirectory(Path.Combine(gen, "register"));
+        foreach (var f in new[] { "STUDY38_PROTOKOLL.md", "STUDY38_ERGEBNIS_DEV.md" })
+            File.WriteAllText(Path.Combine(gen, f), "x");
+        File.WriteAllLines(Path.Combine(gen, "register", "EXPERIMENT_LOG.jsonl"), new[]
+        {
+            """{"utc":"2026-12-26T04:55:00Z","strategy":"S38-EVENT-LIBRARY","configId":"BURST|120|CONT","block":"DEV","result":{"trades":7291,"meanDayUsd":-5.1,"tDay":-1.2,"eligible":false,"selected":false}}""",
+            """{"utc":"2026-12-26T04:55:01Z","strategy":"S38-EVENT-LIBRARY","configId":"LAG|1800|CONT","block":"DEV","result":{"trades":2123,"meanDayUsd":2.4,"tDay":0.28,"eligible":false,"selected":false}}""",
+        });
+        var tick = Path.Combine(_base, "TickDB_short");
+        Directory.CreateDirectory(tick);
+        var v = new GenesisResearchService(repo, new DataCenterService(tick, Path.Combine(tick, "_state")), _base).Get(DateTimeOffset.UtcNow);
+
+        var s = v.Studies.Single();
+        s.Study.Should().Be("STUDY38");
+        s.Variants.Should().Be(2);
+        (s.Protocol, s.ResultDoc).Should().Be(("STUDY38_PROTOKOLL.md", "STUDY38_ERGEBNIS_DEV.md"));
+    }
+
+    [Theory]
     [InlineData("10s", 10)] [InlineData("15m", 900)] [InlineData("1h", 3600)] [InlineData("x", 0)]
     public void Horizon_seconds(string h, int s) => GenesisResearchService.Seconds(h).Should().Be(s);
 

@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using TradingBot.DevDashboard.Services.DataCenter;
 
 namespace TradingBot.DevDashboard.Services.Research;
@@ -81,8 +83,17 @@ public sealed class GenesisResearchService
         return list;
     }
 
-    /// <summary>Studie = Präfix bis zum ersten „/“ (z. B. „PULSE/RETEST/T1D0“ → „PULSE“, „STUDY2/G05/OVR“ → „STUDY2“).</summary>
-    public static string StudyOf(string strategy) { var i = strategy.IndexOf('/'); return i > 0 ? strategy[..i] : strategy; }
+    /// <summary>Studie = Präfix bis zum ersten „/“ (z. B. „PULSE/RETEST/T1D0“ → „PULSE“, „STUDY2/G05/OVR“ → „STUDY2“).
+    /// Ab Studie 34 heißen Strategien „S34-…“; sie gehören zu „STUDY34“, damit Protokoll und Ergebnis gefunden werden.</summary>
+    public static string StudyOf(string strategy)
+    {
+        var i = strategy.IndexOf('/');
+        if (i > 0) return strategy[..i];
+        var m = ShortStudy.Match(strategy);
+        return m.Success ? "STUDY" + int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture) : strategy;
+    }
+
+    private static readonly Regex ShortStudy = new(@"^S([0-9]{1,4})-", RegexOptions.CultureInvariant);
 
     private (string? protocol, string? result) Docs(string study)
     {
