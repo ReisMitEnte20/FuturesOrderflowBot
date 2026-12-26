@@ -1,0 +1,11 @@
+{
+ "version": "STUDY41-v1",
+ "frozenUtc": "2026-12-26T06:04:03Z",
+ "rule": "Vor jedem Lauf mit Renditen eingefroren; DEV ohne Parametersuche (z 2,5; 2,0/3,0 nur beschreibend); VAL einmal nur nach bestandenem DEV-Gate (Freigabe Nutzer 26.12.2026); Aenderung nur als neue Version.",
+ "experimentRunsAtFreeze": 208,
+ "sha256": {
+  "docs/genesis/STUDY41_PROTOKOLL.md": "c751e4eb350d980607643eb69b54137b598cd9290ad5647ad1bf34def2707d9c",
+  "research/genesis-engine/study41.py": "23691f3f94cc570fe20a1ad41e495bea7f41994e88b0bab6b8e3e051cc4c833a",
+  "research/genesis-engine/test_study41.py": "954318a5e25f35f34f6be68be9a27fa85ead83f1c677ad458f15bb546a044c06"
+ }
+}
