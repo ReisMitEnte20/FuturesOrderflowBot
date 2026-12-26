@@ -1,6 +1,32 @@
 # Handoff — Aktueller Projektstand
 
-> Stand: **2026-12-26, ~03:00 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+> Stand: **2026-12-26, ~05:40 MEZ** (oberster Abschnitt). Historische Phasen siehe unten.
+
+## Gebühr 0,50, schneller Wächter, Grünauer-Setup (S34) und Noise-Area-Momentum (S35) – `feature/project-genesis`
+
+- **Gebühr (Nutzerentscheidung):** neue Studien rechnen 0,50 USD je Seite.
+  - Quelle `config/propfirms/lucidflex-21d.json` (`feePerSideUsd`), MES gleich angenommen.
+  - `config/fees/*.example.json` bleibt unverändert, damit eingefrorene Studien (0,39) und C#-Tests reproduzierbar bleiben. Eine neue Datei in `config/fees/` würde der C#-FeeProfileProvider automatisch laden.
+  - Offen: Sollen auch die C#-Dashboard-Backtests auf 0,50 umgestellt werden?
+- **Speicherwächter** (`e1a277cd`, Tests 76/76):
+  - Tote `procs`-Einträge wandern nach `procs/_archiv` (beim sauberen Ende und beim Start). 285 archiviert, `check()` jetzt ohne die 2–3 s Wartezeit.
+  - `roll_scan_DEV.json` gelöscht (freigegeben).
+  - Offen: `A:/FOB-Data/_state/roll_scan_partial.json` (54 Daten im reservierten Zeitraum) löschen? Nutzer fragen.
+- **Vorprüfungen (DEV, nur beschreibend):**
+  - IB-Richtung nach 10:30 trägt an gerichteten Tagen nicht mehr als an anderen (+0,05/+0,02 ATR). Deshalb wurde sie nicht getestet.
+  - Rücksetzer-Ereignisse bringen der S26-Abfolge kaum Setups. Der Engpass ist Absorption plus Flip.
+- **Grünauer-Recherche** (öffentliche Instagram-Embed-Seiten, kein Login):
+  - Er liest den ES und handelt den NQ (Absorption am Tageshoch über dem Vortageshoch, dann Short), 09:38–10:10 ET.
+  - Algo-Bot-Reel: Werbetrichter, kein Beleg.
+- **Studie 34** (frozen `0a1e95d6`, Ergebnis `d795d123`), Grünauer-Kernsetup mechanisch (ES-Hoch über Vortageshoch, Stillstand, Übernahme → MNQ dagegen):
+  - DEV-Gate klar durchgefallen: 1.212 Trades, Netto-R −0,25, Tages-t −5,8.
+  - Schon brutto negativ: Solche Ausbrüche laufen eher weiter. Test nicht geöffnet.
+- **Studie 35** (frozen `526a5e9d`, Ergebnis `6edead89`), Noise-Area-Momentum (Zarattini/Aziz/Barbon 2024) auf 1 MNQ + 1 MES:
+  - **DEV-Gate bestanden:** +21,91 USD/Tag, t 2,23, beide Hälften und beide Märkte positiv. Unabhängige Nachrechnung 294/294 identisch.
+  - **Test 2019/2020 nicht bestanden:** +5,96 USD/Tag, t 0,49.
+  - Größter Rückgang 2,3–2,8k schon bei 1 + 1 Kontrakten. Für die Lucid-50k-Regeln ungeeignet.
+- **Kein Kandidat, kein VAL-Antrag.** Register: 134 Läufe. Y2019/Y2020 sind jetzt einmal benutzt (S35).
+- **Nächster Schritt** (Nutzerentscheidung): Weitere Hypothesen nur mit eigenem Protokoll. Jeder weitere Test auf 2019/2020 schwächt dessen Aussagekraft. Saubere neue Testdaten gibt es erst mit VAL (Freigabe nötig) oder Forward.
 
 ## Backtest-Audit, Kontext-Atlas NQ+ES, Regime-Atlas – Studien 30–33 (Nacht 25./26.12.2026) – `feature/project-genesis`
 
