@@ -11,6 +11,8 @@ export interface GenExperiment {
 }
 export interface GenStudy {
   study: string; variants: number; passed: number; trades: number; bestNet: number | null; bestStrategy: string | null; lastUtc: string | null;
+  /** configId der besten DEV-Zeile (ab Studie 34 der eigentliche Variantenname). */
+  bestConfig?: string | null;
   experiments: GenExperiment[]; protocol: string | null; resultDoc: string | null;
 }
 export interface GenYear { year: string; complete: number; partial: number; closed: number; other: number; trades: number }
@@ -44,12 +46,44 @@ export const STUDY_META: Record<string, { title: string; what: string }> = {
   STUDY12: { title: "Studie 12", what: "Scalping 60 s–5 min tickgenau (Nachrichten, Sprünge, Stop-Läufe, Groß-Prints, Kaskaden)" },
   STUDY_C02X: { title: "C02X · 2019/2020", what: "Noise-Band unverändert auf reservierten Blöcken (einmalig) – nicht bestanden" },
   STUDY11: { title: "Studie 11", what: "Abdeckungs-Sweep: FOMC-Zyklus, Noise-Band (Tagesmomentum), Fehlausbruch in Trendrichtung" },
+  STUDY14: { title: "Studie 14", what: "Orderflow-Scalping mit Einstellungs-Suche" },
+  STUDY15: { title: "Studie 15", what: "Orderflow im Kontext: Zone × Absorption × Bubble, Zonen-Überlappung, Ausbruch/Retest" },
+  STUDY16: { title: "Studie 16", what: "Kontext-Regelsuche an Zonen (Walk-Forward)" },
+  STUDY17: { title: "Studie 17", what: "POI → Absorption → Aggression auf Range-Kerzen, im Kontext (Walk-Forward)" },
+  STUDY18: { title: "Studie 18", what: "Limit-Einstieg am POI, Orderflow-Management auf Range-Kerzen (Walk-Forward)" },
+  STUDY19: { title: "Studie 19", what: "POI-Durchbruch mit Fortsetzung, Orderflow-Kontext (Walk-Forward)" },
+  STUDY20: { title: "Studie 20", what: "POI-Absorption mit frühem Einstieg im Kerzen-Delta, Zeit-Ausstieg und Tagestrend" },
+  STUDY21: { title: "Studie 21", what: "NQ und ES zusammen: Divergenz-Rückkehr und SMT, Ausführung in MNQ" },
+  STUDY22: { title: "Studie 22", what: "NY-Opening-Range-Breakout mit Volumenprofil, gefiltertem Orderflow und Tagestrend" },
+  STUDY22B: { title: "Studie 22B", what: "ORB-Basis ohne Filter: Robustheit 2019, Stress 2020 (keine Auswahl)" },
+  STUDY23: { title: "Studie 23", what: "ORB mit korrektem Retest, harten Rauschfiltern und strukturellem Trailing-Stop" },
+  STUDY24: { title: "Studie 24", what: "Momentum der letzten halben Stunde (Retest von L4-M01 auf MNQ-Tickdaten)" },
+  STUDY25: { title: "Studie 25", what: "Strenge Multi-Chart-Abfolge: Retest → Absorption in der Zone → Aggression" },
+  STUDY26: { title: "Studie 26", what: "Alles im Kontext: Level-Konfluenz → Heavy Absorption → Delta- und Kerzen-Flip" },
+  STUDY27: { title: "Studie 27", what: "Studie 26 nur mit dem Tagestrend" },
+  STUDY28: { title: "Studie 28", what: "Studie-26-Regel ANY|TREND|0.4|POS|T60 außerhalb 2023/24 geprüft" },
+  STUDY29: { title: "Studie 29", what: "K02 außerhalb 2021–2024 geprüft" },
+  TRAIL1720: { title: "Trailing 17/20", what: "Trailing-Check auf den Einstiegen der Studien 17 und 20 (beschreibend, kein Gate)" },
+  STUDY34: { title: "Studie 34", what: "Grünauer-Kernsetup: gescheitertes Hoch über dem Vortageshoch im ES, Handel im NQ" },
+  STUDY35: { title: "Studie 35", what: "Intraday-Momentum „Noise Area“ auf NQ und ES (DEV bestanden, Prüfjahre 2019/2020 nicht)" },
+  STUDY36: { title: "Studie 36", what: "Momentum der letzten halben Stunde auf NQ und ES" },
+  STUDY37: { title: "Studie 37", what: "5-Minuten-Opening-Range-Breakout auf NQ und ES" },
+  STUDY38: { title: "Studie 38", what: "Normierte Orderflow-Ereignisse auf NQ und ES (Bibliothek, Auswahl genau einer Hypothese)" },
+  STUDY39: { title: "Studie 39", what: "Nachrichten-Schock 08:30 ET auf NQ und ES (Auswahl genau einer Hypothese)" },
+  STUDY40: { title: "Studie 40", what: "Kontext-Modell: Orderflow- und POI-Ereignisse im Tageskontext (Walk-Forward)" },
+  STUDY41: { title: "Studie 41", what: "NQ–ES-Spread: Intraday-Mean-Reversion mit beiden Beinen" },
 };
 export function studyTitle(id: string): string { return STUDY_META[id]?.title ?? id; }
 export function studyWhat(id: string): string { return STUDY_META[id]?.what ?? ""; }
 
 /** Variante ohne Studienpräfix („STUDY2/G05/OVR“ → „G05/OVR“). */
 export function variantName(strategy: string): string { const i = strategy.indexOf("/"); return i > 0 ? strategy.slice(i + 1) : strategy; }
+/** Anzeigename einer Registerzeile. Ab Studie 34 („S34-…“) teilen alle Varianten den Strategienamen – dort ist die configId
+ *  die Variante („WF|300“, „DEV|z2.5“); Prüfjahre bekommen den Block dazu („… · Y2019“). */
+export function variantLabel(e: Pick<GenExperiment, "strategy" | "configId" | "block">): string {
+  if (/^S\d{1,4}-/.test(e.strategy) && e.configId) return e.block && e.block !== "DEV" ? `${e.configId} · ${e.block}` : e.configId;
+  return variantName(e.strategy);
+}
 
 /** Varianten mit Handelsergebnis zuerst, absteigend nach Netto; ohne Netto (z. B. G01-Messung) ans Ende. */
 export function sortExperiments(xs: GenExperiment[]): GenExperiment[] {

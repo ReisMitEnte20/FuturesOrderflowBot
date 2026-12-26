@@ -400,6 +400,7 @@ def write_index(out: str = OUT) -> str:
             items.append({"slug": m["slug"], "study": m["study"], "variant": m["variant"], "title": m["title"], "block": m["block"],
                           "verdict": m["verdict"], "inRegister": m["inRegister"], "trades": s["trades"], "net": s["net"],
                           "netS2": s["netS2"], "pf": s["pf"], "maxDrawdown": c["maxDrawdown"], "from": m["from"], "to": m["to"],
+                          "instrument": m.get("instrument"),
                           "priority": [slug(*p) for p in PRIORITY].index(m["slug"]) if m["slug"] in [slug(*p) for p in PRIORITY] else None})
     p = os.path.join(out, "_index.json")
     with open(p, "w", encoding="utf-8") as fh:

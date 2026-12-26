@@ -10,10 +10,10 @@ import { DataNotice, Panel, Pill, PnlText } from "@/components/cc/ui";
 import { cn } from "@/lib/utils";
 import { fmtBytes, fmtInt } from "@/lib/dataCenterApi";
 import {
-  blockLine, fetchGenesis, headline, horizonSeries, minHold, SEGMENT_LABEL, sortExperiments, studyTitle, studyWhat, variantName, verdictOf, yearShare,
+  blockLine, fetchGenesis, headline, horizonSeries, minHold, SEGMENT_LABEL, sortExperiments, studyTitle, studyWhat, variantLabel, variantName, verdictOf, yearShare,
   type GenCost, type GenStudy, type GenView,
 } from "@/lib/genesisApi";
-import { GEN_SLUG_RE, replayHref, reportHref, slugOfStrategy } from "@/lib/genesisLedger";
+import { GEN_SLUG_RE, replayHref, reportHref, slugOfExperiment } from "@/lib/genesisLedger";
 import { GenesisReport, useLedgerIndex } from "@/components/results/GenesisReport";
 import { CandidateCard } from "@/components/results/GenesisCandidates";
 import { replayTradeHref, tradesApi } from "@/lib/genesisTrades";
@@ -69,7 +69,11 @@ function VerdictPill({ e }: { e: Parameters<typeof verdictOf>[0] }) {
 
 function StudyRow({ s, open, onToggle, ledger, selected, onPick, replay }: { s: GenStudy; open: boolean; onToggle: () => void; ledger: Set<string>; selected: string | null; onPick: (slug: string) => void; replay?: { count: number | null; checkedOk: number | null } }) {
   const rows = useMemo(() => sortExperiments(s.experiments), [s.experiments]);
-  const traded = s.experiments.filter((e) => e.trades != null).length;
+  const traded = s.experiments.filter((e) => e.trades != null || e.net != null).length;
+  const [all, setAll] = useState(false);
+  const LIMIT = 12;
+  const shown = all ? rows : rows.slice(0, LIMIT);
+  const withList = rows.filter((e) => { const k = slugOfExperiment(e); return k != null && ledger.has(k); }).length;
   return (
     <div className="border-b border-[var(--cc-line)] last:border-b-0" data-testid={`study-${s.study}`}>
       {replay && (
@@ -84,46 +88,57 @@ function StudyRow({ s, open, onToggle, ledger, selected, onPick, replay }: { s: 
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[13px] font-semibold text-[var(--fg)]">{studyTitle(s.study)}</span>
             {s.passed > 0 ? <Pill tone="ok">{s.passed} bestanden</Pill> : traded > 0 ? <Pill tone="error">0 von {traded} bestanden</Pill> : <Pill tone="muted">Messung</Pill>}
-            <span className="cc-num text-[11px] text-[var(--cc-muted)]">{s.variants} Einträge · {fmtInt(s.trades)} Trades</span>
+            <span className="cc-num text-[11px] text-[var(--cc-muted)]">{s.variants} Einträge · {s.trades > 0 ? fmtInt(s.trades) : "–"} Trades</span>
+            {withList > 0 && <span className="rounded border border-[rgba(47,211,198,0.45)] px-1.5 text-[10.5px] text-[var(--cc-accent)]">{withList} mit Trade-Liste</span>}
           </div>
           <div className="mt-0.5 text-[11.5px] text-[var(--fg-dim)]">{studyWhat(s.study)}</div>
         </div>
         <div className="hidden flex-shrink-0 text-right sm:block">
           <div className="cc-label">bestes Netto (DEV)</div>
           <div className="text-[12px]">{s.bestNet != null ? <PnlText value={s.bestNet} /> : "–"}</div>
-          {s.bestStrategy && <div className="cc-num text-[10.5px] text-[var(--cc-muted)]">{variantName(s.bestStrategy)}</div>}
+          {s.bestStrategy && <div className="cc-num text-[10.5px] text-[var(--cc-muted)]">{s.bestConfig && /^S\d{1,4}-/.test(s.bestStrategy) ? s.bestConfig : variantName(s.bestStrategy)}</div>}
         </div>
       </button>
       {open && (
         <div className="px-3 pb-3">
           <div className="overflow-x-auto">
-            <table className="cc-table min-w-[620px]">
-              <thead><tr><th>Variante</th><th className="num">Trades</th><th className="num">Netto</th><th className="num">PF</th><th className="num">p (Holm)</th><th>Zeitraum</th><th>Ergebnis</th></tr></thead>
+            <table className="cc-table min-w-[700px]">
+              <thead><tr><th>Variante</th><th className="num">Trades</th><th className="num">Netto</th><th className="num">PF</th><th className="num" title="t-Wert der Tagesergebnisse (Register)">t (Tag)</th><th className="num">p (Holm)</th><th>Zeitraum</th><th>Ergebnis</th><th aria-label="Details" /></tr></thead>
               <tbody>
-                {rows.map((e, i) => {
-                  const slug = slugOfStrategy(e.strategy);
-                  const has = ledger.has(slug);
+                {shown.map((e, i) => {
+                  const slug = slugOfExperiment(e);
+                  const has = slug != null && ledger.has(slug);
+                  const pick = () => { if (slug) onPick(slug); };
                   return (
-                  <tr key={`${e.strategy}|${e.utc}|${i}`} className={cn("cc-row", has && "cursor-pointer", selected === slug && "bg-[rgba(47,211,198,0.10)]")} data-testid={has ? `variant-row-${slug}` : undefined}
-                    tabIndex={has ? 0 : undefined} role={has ? "button" : undefined} title={has ? "Details öffnen: Kurve, Jahre, Gate, Trades, Replay" : "Keine Trade-Liste exportiert"}
-                    onClick={has ? () => onPick(slug) : undefined} onKeyDown={has ? (ev) => ev.key === "Enter" && onPick(slug) : undefined}>
-                    <td className="cc-num text-[12px]">{variantName(e.strategy)}{has && <ChevronRight className="ml-1 inline h-3 w-3 text-[var(--cc-accent)]" />}</td>
+                  <tr key={`${e.strategy}|${e.utc}|${i}`} className={cn("cc-row", has && "cursor-pointer hover:bg-[rgba(47,211,198,0.06)]", has && selected === slug && "bg-[rgba(47,211,198,0.12)]")} data-testid={has ? `variant-row-${slug}` : undefined}
+                    tabIndex={has ? 0 : undefined} role={has ? "button" : undefined} title={has ? "Details öffnen: Kurve, Jahre, Trades, Replay" : "Für diese Zeile gibt es keine Trade-Liste (Prüfjahr, Messung oder Auswahl-Variante)"}
+                    onClick={has ? pick : undefined} onKeyDown={has ? (ev) => ev.key === "Enter" && pick() : undefined}>
+                    <td className={cn("cc-num whitespace-nowrap text-[12px]", has ? "text-[var(--fg)]" : "text-[var(--fg-dim)]")}>{variantLabel(e)}</td>
                     <td className="num cc-num">{fmtInt(e.trades)}</td>
-                    <td className="num">{e.net != null ? <PnlText value={e.net} /> : "–"}</td>
+                    <td className="num whitespace-nowrap">{e.net != null ? <PnlText value={e.net} /> : "–"}</td>
                     <td className="num cc-num">{fmtNum(e.pf)}</td>
+                    <td className={cn("num cc-num", typeof e.result?.tDay === "number" && e.result.tDay <= -2 ? "text-[var(--cc-down)]" : typeof e.result?.tDay === "number" && e.result.tDay >= 2 ? "text-[var(--cc-up)]" : "")}>{typeof e.result?.tDay === "number" ? fmtNum(e.result.tDay, 2) : "–"}</td>
                     <td className="num cc-num">{fmtNum(e.pHolm, 3)}</td>
-                    <td className="cc-num text-[11px] text-[var(--fg-dim)]">{e.block ?? ""} {e.from && e.to ? `${e.from} – ${e.to}` : ""}</td>
+                    <td className="cc-num whitespace-nowrap text-[11px] text-[var(--fg-dim)]">{e.block ?? ""} {e.from && e.to ? `${e.from} – ${e.to}` : ""}</td>
                     <td><VerdictPill e={e} /></td>
+                    <td className="text-right">{has
+                      ? <span className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-md border border-[var(--cc-accent)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--cc-accent)]">Trades<ChevronRight className="h-3 w-3" /></span>
+                      : <span className="text-[10.5px] text-[var(--cc-muted)]">–</span>}</td>
                   </tr>
                   );
                 })}
               </tbody>
             </table>
+            {rows.length > LIMIT && (
+              <button className="cc-btn mt-2 !h-7 !px-3 text-[11.5px]" onClick={() => setAll((x) => !x)} data-testid={`variants-more-${s.study}`}>
+                {all ? "Weniger anzeigen" : `Alle ${rows.length} Varianten anzeigen (${rows.length - LIMIT} weitere)`}
+              </button>
+            )}
           </div>
           <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-[var(--fg-dim)]">
             {s.protocol && <span className="inline-flex items-center gap-1"><FileText className="h-3.5 w-3.5" />Protokoll: docs/genesis/{s.protocol}</span>}
             {s.resultDoc && <span className="inline-flex items-center gap-1"><FileText className="h-3.5 w-3.5" />Ergebnis: docs/genesis/{s.resultDoc}</span>}
-            <span>Netto nach Gebühren und 1 Tick Slippage je Seite (M0). „bestanden“ = alle vorregistrierten Gates.</span>
+            <span>Netto nach Gebühren und 1 Tick Slippage je Seite (M0). „bestanden“ = alle vorregistrierten Gates. t (Tag) = t-Wert der Tagesergebnisse; ab |t| ≥ 2 farbig.</span>
           </div>
         </div>
       )}
@@ -283,7 +298,7 @@ export default function Forschung() {
     n.set("study", openStudy === id ? "-" : id);
     setParams(n, { replace: true });
   };
-  const traded = v.studies.flatMap((s) => s.experiments).filter((e) => e.trades != null).length;
+  const traded = v.studies.flatMap((s) => s.experiments).filter((e) => e.trades != null || e.net != null).length;
   return (
     <div className="flex flex-col gap-3 p-2 md:p-3" data-testid="forschung">
       <section className={cn("cc-panel flex flex-wrap items-center gap-3 px-3 py-2.5", h.tone === "ok" ? "border-[rgba(38,199,154,0.45)]" : "border-[rgba(245,158,59,0.4)]")} role="status">
@@ -316,11 +331,11 @@ export default function Forschung() {
         </Panel>
       )}
 
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_440px]">
+      <div className="flex flex-col gap-3">
         <Panel title="Studien & Varianten" actions={<span className="text-[10.5px] text-[var(--cc-muted)]">Studie öffnen → Variante anklicken für Details</span>}>
           {studies.length === 0 ? <DataNotice kind="empty">Register leer.</DataNotice> : studies.map((s) => <StudyRow key={s.study} s={s} replay={replayable[s.study]} open={openStudy === s.study} onToggle={() => toggle(s.study)} ledger={ledgerSlugs} selected={gv} onPick={(slug) => { setQ({ gv: slug, gcmp: null }); window.setTimeout(() => document.querySelector('[data-testid="forschung-detail"]')?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }} />)}
         </Panel>
-        <div className="flex min-w-0 flex-col gap-3">
+        <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
           <CostPanel c={v.cost} />
           <CoveragePanel v={v} />
         </div>

@@ -112,6 +112,59 @@ public sealed class GenesisResearchServiceTests : IDisposable
     }
 
     [Theory]
+    [InlineData("""{"trades":10258,"netUsd":-20319.25,"meanDayUsd":-33.2,"tDay":-3.8}""", 10258L, -20319.25)]   // ab Studie 40
+    [InlineData("""{"days":621,"meanDayUsd":21.91,"tDay":2.2}""", null, 13606.11)]                              // Studien 35–37
+    [InlineData("""{"n":1212,"meanNetR":-0.25,"tDay":-5.8}""", 1212L, null)]                                     // Studie 34 (nur R)
+    [InlineData("""{"trades":6639,"meanDayUsd":-36.04,"tDay":-4.9}""", 6639L, null)]                              // ohne Tage: kein Netto
+    [InlineData("""{"trades":70,"net":-146.6}""", 70L, -146.6)]                                                   // alte Studien
+    public void Register_result_keys_of_newer_studies_map_to_trades_and_net(string json, long? trades, double? net)
+    {
+        var res = System.Text.Json.Nodes.JsonNode.Parse(json);
+        GenesisResearchService.TradesOf(res).Should().Be(trades);
+        if (net is null) GenesisResearchService.NetOf(res).Should().BeNull();
+        else GenesisResearchService.NetOf(res).Should().BeApproximately(net.Value, 0.001);
+    }
+
+    [Fact]
+    public void Dev_pass_refuted_by_a_failed_check_block_is_not_a_survivor()
+    {
+        var repo = Path.Combine(_base, "repo_refuted");
+        var gen = Path.Combine(repo, "docs", "genesis");
+        Directory.CreateDirectory(Path.Combine(gen, "register"));
+        File.WriteAllLines(Path.Combine(gen, "register", "EXPERIMENT_LOG.jsonl"), new[]
+        {
+            """{"utc":"2026-12-26T05:00:00Z","strategy":"S35-NOISE-AREA-MOMENTUM","configId":"H35|noise14|vwap|30min","block":"DEV","result":{"passed":true,"days":621,"meanDayUsd":21.91,"tDay":2.226}}""",
+            """{"utc":"2026-12-26T05:00:01Z","strategy":"S35-NOISE-AREA-MOMENTUM","configId":"H35|noise14|vwap|30min","block":"Y2019","result":{"days":97,"meanDayUsd":-3.43,"tDay":-0.395,"verdictPooled":false}}""",
+            """{"utc":"2026-12-26T05:00:02Z","strategy":"S99-OTHER","configId":"A","block":"DEV","result":{"passed":true,"trades":300,"netUsd":10.0}}""",
+        });
+        var tick = Path.Combine(_base, "TickDB_refuted");
+        Directory.CreateDirectory(tick);
+        var v = new GenesisResearchService(repo, new DataCenterService(tick, Path.Combine(tick, "_state")), _base).Get(DateTimeOffset.UtcNow);
+        v.Survivors.Should().Be(1);                                   // nur S99; S35 ist durch den Prüfblock 2019 widerlegt
+        v.Studies.Single(s => s.Study == "STUDY35").Passed.Should().Be(0);
+        v.Studies.Single(s => s.Study == "STUDY99").Passed.Should().Be(1);
+    }
+
+    [Fact]
+    public void Best_dev_entry_names_its_config_for_single_strategy_studies()
+    {
+        var repo = Path.Combine(_base, "repo_best");
+        var gen = Path.Combine(repo, "docs", "genesis");
+        Directory.CreateDirectory(Path.Combine(gen, "register"));
+        File.WriteAllLines(Path.Combine(gen, "register", "EXPERIMENT_LOG.jsonl"), new[]
+        {
+            """{"utc":"2026-12-26T06:00:00Z","strategy":"S41-NQES-SPREAD","configId":"DEV|z2.5","block":"DEV","result":{"passed":false,"trades":2541,"netUsd":-37036.25}}""",
+            """{"utc":"2026-12-26T06:00:01Z","strategy":"S41-NQES-SPREAD","configId":"DEV|z3.0","block":"DEV","result":{"passed":null,"trades":914,"netUsd":-12860.0}}""",
+        });
+        var tick = Path.Combine(_base, "TickDB_best");
+        Directory.CreateDirectory(tick);
+        var s = new GenesisResearchService(repo, new DataCenterService(tick, Path.Combine(tick, "_state")), _base).Get(DateTimeOffset.UtcNow).Studies.Single();
+        s.Trades.Should().Be(2541 + 914);
+        s.BestNet.Should().Be(-12860.0);
+        s.BestConfig.Should().Be("DEV|z3.0");
+    }
+
+    [Theory]
     [InlineData("10s", 10)] [InlineData("15m", 900)] [InlineData("1h", 3600)] [InlineData("x", 0)]
     public void Horizon_seconds(string h, int s) => GenesisResearchService.Seconds(h).Should().Be(s);
 

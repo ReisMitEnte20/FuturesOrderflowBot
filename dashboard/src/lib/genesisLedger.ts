@@ -6,6 +6,8 @@ import { apiUrl } from "./apiBase.ts";
 export interface LedgerItem {
   slug: string; study: string; variant: string; title: string; block: string; verdict: "passed" | "failed" | "diagnostic" | "unknown";
   inRegister: boolean; trades: number; net: number; netS2: number | null; pf: number | null; maxDrawdown: number; from: string | null; to: string | null;
+  /** Ab Studie 34 im Index; fehlt bei älteren Ledgern (dort immer MNQ). */
+  instrument?: string | null;
   priority: number | null;
 }
 export interface LedgerCandidate {
@@ -22,6 +24,8 @@ export interface LedgerTrade {
   n: number; day: string; side: "Long" | "Short"; qty: number; signalUtc: string | null; entryUtc: string | null; exitUtc: string | null;
   entryEt: string | null; exitEt: string | null; entry: number | null; exit: number | null; grossTicks: number; grossUsd: number; feesUsd: number;
   slippageTicks: number; slippageUsd: number; netUsd: number; netS2Usd: number | null; exitReason: string; segment: string | null; holdMin: number;
+  /** Ab Studie 34: MNQ, MES oder „MNQ+MES“ (Spread). Ältere Ledger handeln nur MNQ und lassen das Feld weg. */
+  instrument?: string;
   block?: string;
 }
 export interface LedgerMeta {
@@ -62,6 +66,20 @@ export function slugOfStrategy(strategy: string): string {
   const i = strategy.indexOf("/");
   return i > 0 ? `${strategy.slice(0, i)}__${strategy.slice(i + 1).replace(/\//g, "-")}` : strategy;
 }
+/** configId → Variante im Slug: alles außer A–Z a–z 0–9 - wird „-“, höchstens 24 Zeichen
+ *  (gleiche Regel wie research/genesis-engine/export_ledger_s34.py → variant_of). „DEV|z2.5“ → „DEV-z2-5“. */
+export function variantOfConfig(configId: string): string {
+  return configId.replace(/[^A-Za-z0-9-]+/g, "-").replace(/-{2,}/g, "-").replace(/^-+|-+$/g, "").slice(0, 24).replace(/-+$/, "");
+}
+/** Ledger-Slug einer Registerzeile. Ab Studie 34 heißen Strategien „S34-…“ und alle Varianten einer Studie teilen den Namen –
+ *  dort unterscheidet erst die configId. Ein Ledger gibt es nur für den DEV-Block (Prüfjahre → null, nicht anklickbar). */
+export function slugOfExperiment(e: { strategy: string; configId?: string | null; block?: string | null }): string | null {
+  const m = /^S(\d{1,4})-/.exec(e.strategy);
+  if (!m) return slugOfStrategy(e.strategy);
+  if (!e.configId || (e.block != null && e.block !== "DEV")) return null;
+  const v = variantOfConfig(e.configId);
+  return v ? `STUDY${Number(m[1])}__${v}` : null;
+}
 
 export const ledgerApi = {
   index: (signal?: AbortSignal) => getJson<LedgerIndex>("/api/research/genesis/ledger", "Forschungs-Ledger", signal),
@@ -94,12 +112,15 @@ export function monthYear(d: string | null | undefined): string {
 /** Klartext der Einheit: Zeitraum, Länge, 1 Kontrakt, Kostenannahme – überall gleich formuliert. */
 export function unitNote(m: Pick<LedgerMeta, "block" | "from" | "to" | "years" | "instrument" | "qty">): string {
   const yrs = m.years != null ? ` (${m.years.toLocaleString("de-DE", { maximumFractionDigits: 1 })} Jahre)` : "";
-  return `Netto über ${m.block} ${monthYear(m.from)}–${monthYear(m.to)}${yrs}, ${m.qty} ${m.instrument}-Kontrakt, nach Gebühren + 1 Tick Slippage je Seite`;
+  const what = m.instrument.includes("Spread") ? "Paar-Trades aus 2 MNQ gegen MES"
+    : m.instrument.includes("+") ? `${m.qty} Kontrakt je Trade (MNQ oder MES)` : `${m.qty} ${m.instrument}-Kontrakt`;
+  return `Netto über ${m.block} ${monthYear(m.from)}–${monthYear(m.to)}${yrs}, ${what}, nach Gebühren + 1 Tick Slippage je Seite`;
 }
 
 /** Kurzetikett für Listen: „Forschung · DEV 01.2021–06.2024 · 1 MNQ · nach Kosten“. */
-export function sourceTag(m: Pick<LedgerItem, "block" | "from" | "to">): string {
-  return `Forschung · ${m.block} ${monthYear(m.from)}–${monthYear(m.to)} · 1 MNQ · nach Kosten`;
+export function sourceTag(m: Pick<LedgerItem, "block" | "from" | "to"> & { instrument?: string | null }): string {
+  const ins = !m.instrument || m.instrument === "MNQ" ? "1 MNQ" : m.instrument.includes("Spread") ? "Spread MNQ/MES" : "MNQ + MES";
+  return `Forschung · ${m.block} ${monthYear(m.from)}–${monthYear(m.to)} · ${ins} · nach Kosten`;
 }
 
 /** Gate-Schlüssel des Berichts → lesbare Zeile. Unbekannte Schlüssel bleiben sichtbar (nichts verschwindet). */
@@ -187,6 +208,9 @@ export function replayMarks(rows: DayBars["rows"], trades: readonly LedgerTrade[
   };
   return trades.map((t) => ({ n: t.n, side: t.side, entrySlot: idx(t.entryUtc), exitSlot: idx(t.exitUtc), entry: t.entry, exit: t.exit, net: t.netUsd }));
 }
+
+/** Das Replay zeigt MNQ-1-Minuten-Balken: nur MNQ-Trades passen auf diesen Chart (MES/Spread ab Studie 34 nicht). */
+export function onMnqChart(t: Pick<LedgerTrade, "instrument">): boolean { return !t.instrument || t.instrument === "MNQ"; }
 
 /** Handelstage einer Variante (sortiert) und Nachbarn eines Tages. */
 export function tradeDays(trades: readonly Pick<LedgerTrade, "day">[]): string[] { return [...new Set(trades.map((t) => t.day))].sort(); }

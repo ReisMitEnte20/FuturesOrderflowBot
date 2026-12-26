@@ -1,7 +1,7 @@
 // Forschung (GENESIS): ehrliche Kopfzeile, Sortierung der Varianten, Urteil je Registerzeile, Kostenhülle.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { headline, sortExperiments, verdictOf, variantName, studyTitle, blockLine, horizonSeries, minHold, yearShare } from "../src/lib/genesisApi.ts";
+import { headline, sortExperiments, verdictOf, variantLabel, variantName, studyTitle, blockLine, horizonSeries, minHold, yearShare } from "../src/lib/genesisApi.ts";
 
 test("Kopfzeile: ohne Überlebende kein Erfolg behauptet", () => {
   assert.equal(headline({ survivors: 0, registerEntries: 26 }).tone, "warn");
@@ -23,6 +23,10 @@ test("Varianten: absteigend nach Netto, ohne Netto ans Ende; Namen ohne Präfix"
   assert.deepEqual(sortExperiments(xs).map((x) => x.strategy), ["S/B", "S/A", "S/G01"]);
   assert.equal(variantName("STUDY2/G05/OVR"), "G05/OVR");
   assert.equal(variantName("ORACLE"), "ORACLE");
+  assert.equal(variantLabel({ strategy: "S40-CONTEXT-MODEL", configId: "WF|300", block: "DEV" }), "WF|300");
+  assert.equal(variantLabel({ strategy: "S35-NOISE-AREA-MOMENTUM", configId: "H35|noise14|vwap|30min", block: "Y2019" }), "H35|noise14|vwap|30min · Y2019");
+  assert.equal(variantLabel({ strategy: "STUDY2/G05/OVR", configId: "x", block: "DEV" }), "G05/OVR");
+  assert.equal(studyTitle("STUDY41"), "Studie 41");
   assert.equal(studyTitle("STUDY2"), "Studie 2");
   assert.equal(studyTitle("XYZ"), "XYZ");
 });

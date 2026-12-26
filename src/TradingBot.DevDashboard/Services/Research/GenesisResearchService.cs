@@ -26,7 +26,7 @@ public sealed class GenesisResearchService
         long? Trades, double? Net, double? Pf, double? PHolm, bool? Passed, JsonNode? Result);
 
     public sealed record StudyGroup(string Study, int Variants, int Passed, long Trades, double? BestNet, string? BestStrategy, string? LastUtc,
-        IReadOnlyList<Experiment> Experiments, string? Protocol, string? ResultDoc);
+        IReadOnlyList<Experiment> Experiments, string? Protocol, string? ResultDoc, string? BestConfig = null);
 
     public sealed record YearCoverage(string Year, int Complete, int Partial, int Closed, int Other, long Trades);
 
@@ -58,6 +58,14 @@ public sealed class GenesisResearchService
     private static bool? B(JsonNode? n, string k) => n?[k] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : null;
     private static string? S(JsonNode? n, string k) => n?[k] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
+    /// <summary>Trades je Registerzeile: „trades“, ab Studie 34 teils „n“. Fehlt beides, bleibt es leer (nie geschätzt).</summary>
+    public static long? TradesOf(JsonNode? res) => L(res, "trades") ?? L(res, "n");
+
+    /// <summary>Netto (USD) je Registerzeile: „net“, ab Studie 40 „netUsd“; Studien 35–37 speichern nur „meanDayUsd“ über „days“
+    /// Handelstage – dann ist das Netto genau deren Produkt (reine Umrechnung der Registerwerte, keine Hochrechnung).</summary>
+    public static double? NetOf(JsonNode? res) =>
+        D(res, "net") ?? D(res, "netUsd") ?? (D(res, "meanDayUsd") is { } m && D(res, "days") is { } d ? Math.Round(m * d, 2) : null);
+
     /// <summary>Liest das Register zeilenweise (Datei bleibt klein; defekte Zeilen werden übersprungen, nie repariert).</summary>
     public IReadOnlyList<Experiment> ReadRegister()
     {
@@ -78,7 +86,7 @@ public sealed class GenesisResearchService
             var res = n["result"];
             var passed = B(res, "pass") ?? B(res, "passP1") ?? B(res, "passed");
             list.Add(new Experiment(S(n, "utc") ?? "", StudyOf(strategy), strategy, S(n, "configId"), S(n, "from"), S(n, "to"), S(n, "block"),
-                L(res, "trades"), D(res, "net"), D(res, "pf"), D(res, "pHolm"), passed, res?.DeepClone()));
+                TradesOf(res), NetOf(res), D(res, "pf"), D(res, "pHolm"), passed, res?.DeepClone()));
         }
         return list;
     }
@@ -107,9 +115,18 @@ public sealed class GenesisResearchService
         return (Find($"{key}_PROTOKOLL.md"), Find($"{key}_ERGEBNIS*.md"));
     }
 
+    /// <summary>Strategie + Konfiguration, deren Prüfblock (alles außer DEV, z. B. Y2019/Y2020, später VAL) durchgefallen ist.
+    /// Ein DEV-Pass solcher Zeilen ist widerlegt und zählt nicht als bestanden – Studie 35: „DEV-Gate bestanden, Test 2019/2020
+    /// nicht bestanden … nicht bestätigt. Kein Kandidat.“ (STUDY35_ERGEBNIS.md).</summary>
+    public static HashSet<(string Strategy, string? ConfigId)> Refuted(IEnumerable<Experiment> reg) =>
+        reg.Where(e => e.Block is { Length: > 0 } b && b != "DEV" && (e.Passed == false || B(e.Result, "verdictPooled") == false))
+           .Select(e => (e.Strategy, e.ConfigId)).ToHashSet();
+
     public View Get(DateTimeOffset now)
     {
         var reg = ReadRegister();
+        var refuted = Refuted(reg);
+        bool Survives(Experiment e) => e.Passed == true && !refuted.Contains((e.Strategy, e.ConfigId));
         var studies = reg.GroupBy(e => e.Study).Select(g =>
         {
             var exps = g.ToList();
@@ -117,8 +134,8 @@ public sealed class GenesisResearchService
             // (Y2019/Y2020) sind Prüfblöcke und dürfen nicht als bestes Ergebnis erscheinen (Audit 2026-12-25).
             var best = exps.Where(e => e.Net is not null && e.Block == "DEV").OrderByDescending(e => e.Net).FirstOrDefault();
             var (proto, resDoc) = Docs(g.Key);
-            return new StudyGroup(g.Key, exps.Count, exps.Count(e => e.Passed == true), exps.Sum(e => e.Trades ?? 0), best?.Net, best?.Strategy,
-                exps.Max(e => e.Utc), exps, proto, resDoc);
+            return new StudyGroup(g.Key, exps.Count, exps.Count(Survives), exps.Sum(e => e.Trades ?? 0), best?.Net, best?.Strategy,
+                exps.Max(e => e.Utc), exps, proto, resDoc, best?.ConfigId);
         }).OrderBy(s => s.LastUtc, StringComparer.Ordinal).ToList();
 
         var dv = _dc.Get(now, DataCenterService.SourceGenesis);
@@ -156,7 +173,7 @@ public sealed class GenesisResearchService
             catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { cost = null; }
         }
 
-        return new View(reg.Count, reg.Count(e => e.Passed == true), studies, cov, cost,
+        return new View(reg.Count, reg.Count(Survives), studies, cov, cost,
             new Blocks("2021-01-01 – 2024-06-30", "2. Hj. 2024", "2025 (einmalig)", "2026", "ab 2026-12-14"),
             _repoRoot is null ? "Repo-Wurzel nicht gefunden – Register nicht lesbar." : null);
     }

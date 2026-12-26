@@ -2,7 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  GEN_SLUG_RE, candidateTone, etHm, gateRows, monthYear, neighbourDays, parseSlug, replayHref, replayMarks, reportHref, slugOfStrategy, sortItems,
+  GEN_SLUG_RE, candidateTone, etHm, gateRows, monthYear, neighbourDays, onMnqChart, parseSlug, replayHref, replayMarks, reportHref, slugOfExperiment, slugOfStrategy,
+  sortItems, variantOfConfig,
   sourceTag, toClosed, tradeDays, unitNote, windowRows,
 } from "../src/lib/genesisLedger.ts";
 
@@ -15,10 +16,26 @@ test("Kennung: Register-Strategie ↔ Ledger-Slug, URL-Prüfung", () => {
   for (const bad of ["../x", "STUDY5__", "study5__C02", "STUDY5__C0/2", "STUDY5__-x"]) assert.ok(!GEN_SLUG_RE.test(bad), bad);
 });
 
+test("Ab Studie 34: Slug aus configId, nur DEV, gleiche Regel wie der Python-Export", () => {
+  assert.equal(variantOfConfig("DEV|z2.5"), "DEV-z2-5");
+  assert.equal(variantOfConfig("WF-RIDGE|300"), "WF-RIDGE-300");
+  assert.equal(variantOfConfig("H37|ORB5|stopExt|10R|EOD"), "H37-ORB5-stopExt-10R-EOD");      // genau 24 Zeichen
+  assert.equal(variantOfConfig("POSTHOC-ABSORB-CONT|MNQ|300"), "POSTHOC-ABSORB-CONT-MNQ");   // gekürzt, ohne „-“ am Ende
+  assert.equal(slugOfExperiment({ strategy: "S41-NQES-SPREAD", configId: "DEV|z2.5", block: "DEV" }), "STUDY41__DEV-z2-5");
+  assert.equal(slugOfExperiment({ strategy: "S35-NOISE-AREA-MOMENTUM", configId: "H35|noise14|vwap|30min", block: "Y2019" }), null);
+  assert.equal(slugOfExperiment({ strategy: "S40-CONTEXT-MODEL", configId: null, block: "DEV" }), null);
+  assert.equal(slugOfExperiment({ strategy: "STUDY5/N03/HI", configId: "x", block: "DEV" }), "STUDY5__N03-HI");     // alte Studien unverändert
+  for (const s of ["STUDY41__DEV-z2-5", "STUDY35__H35-noise14-vwap-30min", "STUDY37__H37-ORB5-stopExt-10R-EOD"]) assert.ok(GEN_SLUG_RE.test(s), s);
+  assert.ok(onMnqChart({}) && onMnqChart({ instrument: "MNQ" }));
+  assert.ok(!onMnqChart({ instrument: "MES" }) && !onMnqChart({ instrument: "MNQ+MES" }));
+});
+
 test("Einheit klar benannt: Zeitraum, Jahre, 1 Kontrakt, Kosten", () => {
   const m = { block: "DEV", from: "2021-01-04", to: "2024-06-28", years: 3.48, instrument: "MNQ", qty: 1 };
   assert.equal(unitNote(m), "Netto über DEV 01.2021–06.2024 (3,5 Jahre), 1 MNQ-Kontrakt, nach Gebühren + 1 Tick Slippage je Seite");
   assert.equal(sourceTag(m), "Forschung · DEV 01.2021–06.2024 · 1 MNQ · nach Kosten");
+  assert.equal(sourceTag({ ...m, instrument: "MNQ+MES" }), "Forschung · DEV 01.2021–06.2024 · MNQ + MES · nach Kosten");
+  assert.equal(sourceTag({ ...m, instrument: "MNQ+MES (Spread)" }), "Forschung · DEV 01.2021–06.2024 · Spread MNQ/MES · nach Kosten");
   assert.equal(monthYear(null), "–");
 });
 

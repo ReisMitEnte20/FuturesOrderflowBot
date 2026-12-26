@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { money, num, pct } from "@/lib/backtestingApi";
 import { equitySeries, tradeFigures } from "@/lib/runView";
 import {
-  VERDICT_LABEL, candidateTone, gateRows, ledgerApi, monthYear, replayHref, sortItems, sourceTag, toClosed, unitNote,
+  VERDICT_LABEL, candidateTone, gateRows, ledgerApi, monthYear, onMnqChart, replayHref, sortItems, sourceTag, toClosed, unitNote,
   type LedgerDetail, type LedgerIndex, type LedgerItem, type LedgerMetrics, type LedgerTrade,
 } from "@/lib/genesisLedger";
 import { EquityPanel, HBars, KpiPanel, MonteCarloContent, OverviewGrid, RobustnessPanel, useMonteCarlo, type RobustTab } from "./RunResults";
@@ -331,6 +331,9 @@ function Journal({ trades, onReplay }: { trades: LedgerTrade[]; onReplay: (day: 
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
   const view = rows.slice(page * PAGE, page * PAGE + PAGE);
   const sel = "h-8 rounded-md border border-[var(--line-2)] bg-[var(--bg-2)] px-2 text-[12px] text-[var(--fg)]";
+  const multi = useMemo(() => trades.some((t) => !onMnqChart(t)), [trades]);
+  const heads = ["#", "Tag", "Seite", ...(multi ? ["Instrument"] : []), "Einstieg (ET)", "Ausstieg (ET)", "Einstieg", "Ausstieg", "Ticks", "Netto S1", "Grund", "Halten", ""];
+  const right = new Set(["Einstieg", "Ausstieg", "Ticks", "Netto S1"]);
   return (
     <section className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3" data-testid="gen-journal">
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -346,13 +349,14 @@ function Journal({ trades, onReplay }: { trades: LedgerTrade[]; onReplay: (day: 
       </div>
       <div className="overflow-x-auto"><table className="w-full text-[12px]">
         <thead><tr className="text-left text-[11px] text-[var(--fg-faint)]">
-          {["#", "Tag", "Seite", "Einstieg (ET)", "Ausstieg (ET)", "Einstieg", "Ausstieg", "Ticks", "Netto S1", "Grund", "Halten", ""].map((h, i) => <th key={i} className={cn("px-2 py-1 font-normal", i >= 5 && i <= 8 && "text-right")}>{h}</th>)}
+          {heads.map((h, i) => <th key={i} className={cn("px-2 py-1 font-normal", right.has(h) && "text-right")}>{h}</th>)}
         </tr></thead>
         <tbody>{view.map((t) => (
           <tr key={t.n} className="border-t border-[var(--line)] hover:bg-[var(--bg-2)]" data-testid="gen-trade-row">
             <td className="mono px-2 py-1 text-[var(--fg-dim)]">{t.n}</td>
             <td className="mono px-2 text-[var(--fg)]">{t.day}</td>
             <td className={cn("px-2", t.side === "Long" ? "text-[var(--key)]" : "text-[var(--red)]")}>{t.side}</td>
+            {multi && <td className="mono px-2 text-[var(--fg-dim)]" title={t.segment ?? undefined}>{t.instrument ?? "MNQ"}</td>}
             <td className="mono px-2 text-[var(--fg)]">{t.entryEt?.slice(11, 16) ?? "–"}</td>
             <td className="mono px-2 text-[var(--fg)]">{t.exitEt?.slice(11, 16) ?? "–"}</td>
             <td className="mono px-2 text-right text-[var(--fg)]">{t.entry == null ? "–" : num(t.entry, 2)}</td>
@@ -361,11 +365,13 @@ function Journal({ trades, onReplay }: { trades: LedgerTrade[]; onReplay: (day: 
             <td className={cn("mono px-2 text-right", tone(t.netUsd))}>{money(t.netUsd)}</td>
             <td className="px-2 text-[var(--fg-dim)]">{t.exitReason}</td>
             <td className="mono px-2 text-[var(--fg-dim)]">{num(t.holdMin, 0)}′</td>
-            <td className="px-2"><button onClick={() => onReplay(t.day, t.n)} className="rounded border border-[var(--cyan)] px-2 py-0.5 text-[11px] text-[var(--cyan)]" data-testid="gen-trade-replay">Replay</button></td>
+            <td className="px-2">{onMnqChart(t)
+              ? <button onClick={() => onReplay(t.day, t.n)} className="rounded border border-[var(--cyan)] px-2 py-0.5 text-[11px] text-[var(--cyan)]" data-testid="gen-trade-replay">Replay</button>
+              : <span className="text-[11px] text-[var(--fg-faint)]" title="Replay zeigt MNQ-Balken – für MES-/Spread-Trades gibt es keinen passenden Chart">kein Chart</span>}</td>
           </tr>
         ))}</tbody>
       </table></div>
-      <p className="mt-1 text-[11px] text-[var(--fg-dim)]">Einstieg/Ausstieg = Füllpreise der Studie inklusive 1 Tick Slippage je Seite; Ticks = Differenz dieser Füllpreise; Netto S1 zusätzlich nach Gebühren.</p>
+      <p className="mt-1 text-[11px] text-[var(--fg-dim)]">Einstieg/Ausstieg = Füllpreise der Studie inklusive 1 Tick Slippage je Seite; Ticks = Differenz dieser Füllpreise; Netto S1 zusätzlich nach Gebühren.{multi && " Spread-Trades (Studie 41): Ticks = NQ-Bein je Kontrakt, Netto = beide Beine; Details im Tooltip der Instrument-Spalte."}</p>
     </section>
   );
 }

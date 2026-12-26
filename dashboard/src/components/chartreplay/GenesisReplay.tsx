@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { money, num } from "@/lib/backtestingApi";
-import { ledgerApi, neighbourDays, replayMarks, sourceTag, tradeDays, unitNote, windowRows, etHm, type DayBars } from "@/lib/genesisLedger";
+import { ledgerApi, neighbourDays, onMnqChart, replayMarks, sourceTag, tradeDays, unitNote, windowRows, etHm, type DayBars } from "@/lib/genesisLedger";
 import { TickReplayChart, type ReplayMarker, type ReplaySlot, type ReplayZone } from "@/components/research/TickReplayChart";
 import { useVariant } from "@/components/results/GenesisReport";
 
@@ -12,7 +12,9 @@ export function GenesisReplay({ slug, day, n, onBack, onPick }: {
   slug: string; day: string | null; n: number | null; onBack: () => void; onPick: (day: string, n: number | null) => void;
 }) {
   const v = useVariant(slug);
-  const trades = useMemo(() => v.data?.trades ?? [], [v.data]);
+  const all = useMemo(() => v.data?.trades ?? [], [v.data]);
+  const trades = useMemo(() => all.filter(onMnqChart), [all]); // MES-/Spread-Trades passen nicht auf den MNQ-Chart
+  const hidden = all.length - trades.length;
   const days = useMemo(() => tradeDays(trades), [trades]);
   const cur = day ?? (n != null ? trades.find((t) => t.n === n)?.day : null) ?? days[0] ?? null;
   const dayTrades = useMemo(() => trades.filter((t) => t.day === cur), [trades, cur]);
@@ -79,6 +81,7 @@ export function GenesisReplay({ slug, day, n, onBack, onPick }: {
             : <TickReplayChart slots={slots} currentSlot={null} lastPrice={null} follow={false} height={520} markers={markers} zones={zones} delta={delta}
                 selectedSlot={marks.find((x) => x.n === focusN)?.entrySlot ?? null} />}
           {noPrices && <p className="px-2 text-[11px] text-[var(--gold)]">Für diese Studie sind keine Füllpreise gespeichert – markiert ist nur der Haltezeitraum.</p>}
+          {hidden > 0 && <p className="px-2 text-[11px] text-[var(--fg-dim)]">{hidden} MES-/Spread-Trades sind hier ausgeblendet – der Chart zeigt MNQ-Balken. Sie stehen vollständig im Trade-Journal.</p>}
         </div>
         <div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-2" data-testid="gen-replay-trades">
           <div className="mb-1 text-[13px] font-semibold text-[var(--fg)]">Trades am {cur ?? "–"} · {dayTrades.length}</div>
