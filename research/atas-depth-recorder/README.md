@@ -3,6 +3,13 @@
 **Stand: Version 1.0.0. Gebaut und offline getestet, NICHT installiert, lief noch nie in ATAS.** Was hier über das Verhalten
 von ATAS steht, stammt aus Metadaten und IL der installierten ATAS-Bibliotheken. Im laufenden ATAS ist nichts davon beobachtet.
 
+**Nachprüfung 26.12.2026:**
+- Im ATAS-Indikatorordner liegt keine `FobDepthRecorder.dll`, unter dem Tick-Ordner gibt es keinen `depth`-Ordner.
+- Neu: Offline-Prüfer `research/data-engine/depth_check.py` und eine getrennte Auswertung für später genehmigte Replay-Dateien,
+  `depth_replay_eval.py`. Machbarkeit und Entscheidungsvorlage: `docs/genesis/DOM_HISTORIE_MACHBARKEIT.md`.
+- **Achtung:** Laut ATAS-Hilfe wirkt Market Replay auf das ganze Plattformfenster („the whole platform window works according to
+  the recording time“). Ein Replay-Test darf deshalb nicht im Fenster einer laufenden Live-Aufnahme stattfinden.
+
 Der ATAS-Indikator schreibt ab dem Start das echte L2-Orderbuch (DOM) des Chart-Instruments lokal mit. Daraus soll später ein
 Warteschlangen- bzw. Limit-Fill-Modell entstehen.
 
@@ -218,7 +225,9 @@ entfernt er die Ebene.
 - `IOnlineDataProvider.GetMarketDepthSnapshotsAsync(MarketDepthSnapshotRequest request, CancellationToken cancellation = default)`
   → `Task<IEnumerable<MarketDepthSnapshot>>`.
   - Anfrage: `From`, `To`, `Period`. Antwort: `Bids`, `Asks`, `StartTime`.
-  - Liefert möglicherweise historische Orderbuch-Snapshots.
+  - Laut offizieller Doku ist die Antwort „the end state of market depth over a specified time period“. Das sind periodische
+    Snapshots, keine Folge von Änderungen.
+  - Die Methode selbst ist nicht dokumentiert. Berechtigung und Historie sind ungeprüft; nie aufgerufen.
 - Market-by-Order: `MarketByOrdersChanged`, `SubscribeMarketByOrdersData()`, `MarketByOrder` mit `ExchangeOrderId`, `Priority`
   und `Type` (Snapshot/New/Change/Delete).
   - Würde die echte Warteschlangenposition liefern.

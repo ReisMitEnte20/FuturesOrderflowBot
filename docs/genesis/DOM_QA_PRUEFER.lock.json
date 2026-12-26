@@ -1,0 +1,12 @@
+{
+ "version": "DOMQA-v1",
+ "frozenUtc": "2026-12-26T10:15:03Z",
+ "rule": "Qualitaetsstufen und Replay-QA fuer Orderbuch-Dateien vor dem ersten Replay-Datensatz eingefroren; Aenderung nur als neue Version",
+ "experimentRunsAtFreeze": 226,
+ "sha256": {
+  "research/data-engine/depth_check.py": "ef2e9b3ee8a9845e5ff2c8bb9c050324be0d3351777fbec52a49ee13fa46ae86",
+  "research/data-engine/depth_replay_eval.py": "5cbac91bafcd64420fd033553dd1d64f9a054f43708907ede80c73dcdbaf6dd7",
+  "research/data-engine/depth_testfiles.py": "29998ab651e85f26296bfe73d213a8c0aa5fba3a2367c813332be69141089b4f",
+  "research/data-engine/test_depth_check.py": "3be5d35082a1752a426d5f5d713ccfd05aa23ba12c18bc32494f369e47684412"
+ }
+}
